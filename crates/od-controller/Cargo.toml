@@ -1,6 +1,6 @@
 [package]
 name = "od-controller"
-description = "MIDI controller layer for OpenDJDecks: mapping format, actions, LED feedback"
+description = "Controller layer for OpenDJDecks (MIDI and USB HID): mapping format, actions, LED feedback"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -25,6 +25,14 @@ midir = { version = "0.11", optional = true }
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"
 
+# HID controllers are read through hidraw (poll and non-blocking reads).
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
 [[example]]
 name = "midi_monitor"
+required-features = ["midi-io"]
+
+[[example]]
+name = "hid_monitor"
 required-features = ["midi-io"]

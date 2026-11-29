@@ -53,7 +53,9 @@ usb_product_id = 0x0041    # optional, informational
 ```
 
 Port name matching is the primary key. USB IDs are reported alongside the
-connection when the device is visible on the USB bus.
+connection when the device is visible on the USB bus. A controller read over
+USB HID ([HID inputs](#hid-inputs)) is found by its USB IDs instead; its
+`port_names` may be empty.
 
 ### Channel sets
 
@@ -260,6 +262,53 @@ library, `tempo_fx.release` engages Echo Out while held, `tempo_fx.auto_beat`
 returns a tapped unit to the deck tempo, `channel_fx.next` / `toggle` step
 through the Channel FX, and `sampler.pad` / `stop` address the bank shown in
 the sampler panel (`sampler.bank_*`).
+
+## HID inputs
+
+Some controllers are USB HID devices rather than MIDI devices. They send a
+few input reports, each starting with its report ID, that hold the state of
+many controls at once. A `[[hid_input]]` entry names one control in them:
+
+```toml
+[device.match]
+port_names = []
+usb_vendor_id = 0x17CC
+usb_product_id = 0x2420
+
+[[hid_input]]
+name = "Play/Pause"
+report = 0x01      # report ID
+byte = 0x04        # offset of the first byte; the report ID is byte 0
+mask = 0x20        # bits of the control, one run of bits (default: all)
+deck = 1
+action = "deck.play_pause"
+
+[[hid_input]]
+name = "Channel fader"
+report = 0x02
+byte = 0x2B
+size = 2           # bytes, little-endian: 1 (default), 2 or 4
+range = 0x0FFF     # value at the end of travel (default: all mask bits set)
+deck = 1
+action = "mixer.fader"
+```
+
+Keys `name`, `deck`, `action`, `args`, `shift`, `invert`, `takeover`,
+`verify` and `confirmed` work as for MIDI inputs; a deck or mixer action
+needs `deck`. `mode` is `button` (pressed while any bit of the field is set),
+`absolute` (the value divided by `range`) or `relative` (a counter: the
+change since the previous report, wrapping around at the width of the mask,
+for encoders and platters); the default comes from the action.
+
+Each new report is compared with the previous report of the same ID and
+only the controls that changed are sent. The first report of an ID only
+sets the starting point for buttons and counters; positions are sent at
+once (soft takeover applies as usual).
+
+On Linux the device is read through `/dev/hidrawN`, read-only; the user
+needs read access to that node (a udev rule with `TAG+="uaccess"` for the
+USB IDs). Nothing is sent to an HID controller yet, so it shows no lights.
+Other systems do not read HID controllers yet.
 
 ## Outputs
 

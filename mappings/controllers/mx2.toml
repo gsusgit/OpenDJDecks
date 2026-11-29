@@ -1,0 +1,417 @@
+# OpenDJDecks controller mapping: MX2 (2 decks, USB HID)
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Authored independently for OpenDJDecks in its own schema (see
+# docs/controller-mappings.md, "HID inputs"). Compatible with the Native
+# Instruments Traktor Kontrol MX2; the model name is used only to name the
+# hardware this file is compatible with.
+#
+# The unit is a USB HID device (vendor usage page 0xFF01). It also shows a
+# class-compliant MIDI port, but its controls arrive in three HID input
+# reports, so this file reads those:
+#
+#   report 0x01  buttons as bits (bytes 0x01..0x0B), browse/beat jump/loop
+#                encoders as 4-bit counters (bytes 0x0C..0x0E)
+#   report 0x02  knobs and faders, 16 bits little-endian each from byte
+#                0x01, 0 .. 0x0FFF
+#   report 0x03  per deck a 32-bit platter timer and a 32-bit platter
+#                counter (deck 1 at 0x04 / 0x08, deck 2 at 0x0C / 0x10);
+#                the unit sends it all the time, not only on movement
+#
+# Byte offsets count the report ID as byte 0.
+#
+# Report facts: [D] the report descriptor and reports of the owner's unit
+# (sizes and value ranges); [M] a Mixxx HID mapping for this model
+# (GPL-2.0-or-later), used only for which control sits at which offset and
+# bit, the 0x0FFF range and the platter's 1024 counts per turn.
+#
+# First set: transport, mixer and platters. Pads, pad modes, effects,
+# beat jump/loop encoders, the master knob and every light are not mapped
+# yet (lights need output report 0x80, not used yet).
+# Entries with `verify = true` have not been checked on a unit with
+# OpenDJDecks (direction or behaviour unknown).
+
+schema = 1
+
+[device]
+id = "mx2"
+name = "MX2"
+vendor = "Native Instruments"
+model = "Traktor Kontrol MX2"
+decks = 2
+module = "jog-controller"
+sources = [
+  "Report descriptor and input reports of the owner's unit",
+  "Mixxx HID mapping for this model (facts only)",
+]
+
+[device.match]
+# Read over USB HID only: the MIDI port is not used.
+port_names = []
+usb_vendor_id = 0x17CC
+usb_product_id = 0x2420
+
+[options]
+soft_takeover = true
+takeover_threshold = 0.03
+jog_ticks_per_revolution = 1024
+
+# ---------------------------------------------------------------- deck 1
+[[hid_input]]
+name = "Shift"
+report = 0x01
+byte = 0x02
+mask = 0x10
+deck = 1
+action = "deck.shift"
+
+[[hid_input]]
+name = "Sync"
+report = 0x01
+byte = 0x02
+mask = 0x20
+deck = 1
+action = "deck.sync"
+
+[[hid_input]]
+name = "Master"
+report = 0x01
+byte = 0x02
+mask = 0x40
+deck = 1
+action = "deck.master"
+
+[[hid_input]]
+name = "Key lock"
+report = 0x01
+byte = 0x02
+mask = 0x80
+deck = 1
+action = "deck.keylock"
+
+[[hid_input]]
+name = "Cue"
+report = 0x01
+byte = 0x04
+mask = 0x10
+deck = 1
+action = "deck.cue"
+
+[[hid_input]]
+name = "Play/Pause"
+report = 0x01
+byte = 0x04
+mask = 0x20
+deck = 1
+action = "deck.play_pause"
+
+[[hid_input]]
+name = "Browse press"
+report = 0x01
+byte = 0x0A
+mask = 0x04
+deck = 1
+action = "deck.load"
+
+[[hid_input]]
+name = "Browse rotate"
+report = 0x01
+byte = 0x0C
+mask = 0x0F
+action = "browse.rotate"
+verify = true
+
+[[hid_input]]
+name = "Jog touch"
+report = 0x01
+byte = 0x0B
+mask = 0x01
+deck = 1
+action = "deck.jog_touch"
+
+[[hid_input]]
+name = "Jog platter"
+report = 0x03
+byte = 0x08
+size = 4
+deck = 1
+shift = false
+action = "deck.jog_turn"
+args = { mode = "scratch" }
+verify = true
+
+[[hid_input]]
+name = "Jog platter (shift)"
+report = 0x03
+byte = 0x08
+size = 4
+deck = 1
+shift = true
+action = "deck.jog_turn"
+args = { mode = "search" }
+verify = true
+
+[[hid_input]]
+name = "Tempo"
+report = 0x02
+byte = 0x31
+size = 2
+range = 0x0FFF
+deck = 1
+action = "deck.tempo"
+verify = true
+
+# ---------------------------------------------------------------- deck 2
+[[hid_input]]
+name = "Shift"
+report = 0x01
+byte = 0x06
+mask = 0x04
+deck = 2
+action = "deck.shift"
+
+[[hid_input]]
+name = "Sync"
+report = 0x01
+byte = 0x06
+mask = 0x08
+deck = 2
+action = "deck.sync"
+
+[[hid_input]]
+name = "Master"
+report = 0x01
+byte = 0x06
+mask = 0x10
+deck = 2
+action = "deck.master"
+
+[[hid_input]]
+name = "Key lock"
+report = 0x01
+byte = 0x06
+mask = 0x20
+deck = 2
+action = "deck.keylock"
+
+[[hid_input]]
+name = "Cue"
+report = 0x01
+byte = 0x08
+mask = 0x04
+deck = 2
+action = "deck.cue"
+
+[[hid_input]]
+name = "Play/Pause"
+report = 0x01
+byte = 0x08
+mask = 0x08
+deck = 2
+action = "deck.play_pause"
+
+[[hid_input]]
+name = "Browse press"
+report = 0x01
+byte = 0x0A
+mask = 0x20
+deck = 2
+action = "deck.load"
+
+[[hid_input]]
+name = "Browse rotate"
+report = 0x01
+byte = 0x0D
+mask = 0xF0
+action = "browse.rotate"
+verify = true
+
+[[hid_input]]
+name = "Jog touch"
+report = 0x01
+byte = 0x0B
+mask = 0x02
+deck = 2
+action = "deck.jog_touch"
+
+[[hid_input]]
+name = "Jog platter"
+report = 0x03
+byte = 0x10
+size = 4
+deck = 2
+shift = false
+action = "deck.jog_turn"
+args = { mode = "scratch" }
+verify = true
+
+[[hid_input]]
+name = "Jog platter (shift)"
+report = 0x03
+byte = 0x10
+size = 4
+deck = 2
+shift = true
+action = "deck.jog_turn"
+args = { mode = "search" }
+verify = true
+
+[[hid_input]]
+name = "Tempo"
+report = 0x02
+byte = 0x33
+size = 2
+range = 0x0FFF
+deck = 2
+action = "deck.tempo"
+verify = true
+
+# ---------------------------------------------------------------- mixer
+[[hid_input]]
+name = "Trim"
+report = 0x02
+byte = 0x11
+size = 2
+range = 0x0FFF
+deck = 1
+action = "mixer.trim"
+
+[[hid_input]]
+name = "EQ high"
+report = 0x02
+byte = 0x13
+size = 2
+range = 0x0FFF
+deck = 1
+action = "mixer.eq_high"
+
+[[hid_input]]
+name = "EQ mid"
+report = 0x02
+byte = 0x15
+size = 2
+range = 0x0FFF
+deck = 1
+action = "mixer.eq_mid"
+
+[[hid_input]]
+name = "EQ low"
+report = 0x02
+byte = 0x17
+size = 2
+range = 0x0FFF
+deck = 1
+action = "mixer.eq_low"
+
+[[hid_input]]
+name = "Filter"
+report = 0x02
+byte = 0x19
+size = 2
+range = 0x0FFF
+deck = 1
+action = "mixer.channel_fx"
+
+[[hid_input]]
+name = "Channel fader"
+report = 0x02
+byte = 0x2B
+size = 2
+range = 0x0FFF
+deck = 1
+action = "mixer.fader"
+
+[[hid_input]]
+name = "Headphone cue"
+report = 0x01
+byte = 0x08
+mask = 0x80
+deck = 1
+action = "mixer.cue"
+
+[[hid_input]]
+name = "Trim"
+report = 0x02
+byte = 0x1B
+size = 2
+range = 0x0FFF
+deck = 2
+action = "mixer.trim"
+
+[[hid_input]]
+name = "EQ high"
+report = 0x02
+byte = 0x1D
+size = 2
+range = 0x0FFF
+deck = 2
+action = "mixer.eq_high"
+
+[[hid_input]]
+name = "EQ mid"
+report = 0x02
+byte = 0x1F
+size = 2
+range = 0x0FFF
+deck = 2
+action = "mixer.eq_mid"
+
+[[hid_input]]
+name = "EQ low"
+report = 0x02
+byte = 0x21
+size = 2
+range = 0x0FFF
+deck = 2
+action = "mixer.eq_low"
+
+[[hid_input]]
+name = "Filter"
+report = 0x02
+byte = 0x23
+size = 2
+range = 0x0FFF
+deck = 2
+action = "mixer.channel_fx"
+
+[[hid_input]]
+name = "Channel fader"
+report = 0x02
+byte = 0x2D
+size = 2
+range = 0x0FFF
+deck = 2
+action = "mixer.fader"
+
+[[hid_input]]
+name = "Headphone cue"
+report = 0x01
+byte = 0x09
+mask = 0x08
+deck = 2
+action = "mixer.cue"
+
+[[hid_input]]
+name = "Crossfader"
+report = 0x02
+byte = 0x2F
+size = 2
+range = 0x0FFF
+action = "crossfader"
+
+[[hid_input]]
+name = "Headphone mix"
+report = 0x02
+byte = 0x27
+size = 2
+range = 0x0FFF
+action = "headphone_mix"
+
+[[hid_input]]
+name = "Headphone level"
+report = 0x02
+byte = 0x29
+size = 2
+range = 0x0FFF
+action = "headphone_level"
+verify = true

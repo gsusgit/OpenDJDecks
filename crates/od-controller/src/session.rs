@@ -1,5 +1,6 @@
-//! I/O-free controller state machine: raw MIDI in → actions out, feedback in
-//! → MIDI out. The I/O layer (`io`) and the tests drive it directly.
+//! I/O-free controller state machine: raw MIDI or HID input reports in →
+//! actions out, feedback in → MIDI out. The I/O layer (`io`) and the tests
+//! drive it directly.
 
 use crate::action::{ControlAction, DeckAction, ParamTarget};
 use crate::device_module::{DeviceModule, ModuleContext, module_for};
@@ -48,6 +49,8 @@ pub struct ControllerSession {
     last_deck_button: Option<(u8, u8, u8, usize, u8, Instant)>,
     /// Until when messages count as the answer to the `[[init]]` request.
     answer_until: Option<Instant>,
+    /// The last HID input report per report ID.
+    hid_last: HashMap<u8, Vec<u8>>,
 }
 
 /// How long after connecting the unit's answer to the position request
@@ -82,6 +85,7 @@ impl ControllerSession {
             active,
             last_deck_button: None,
             answer_until: None,
+            hid_last: HashMap::new(),
         }
     }
 
@@ -214,6 +218,72 @@ impl ControllerSession {
                 });
                 continue;
             }
+            if b.template.is_shift
+                && let (Some(slot), InputValue::Button { pressed, .. }) = (b.slot, iv)
+            {
+                self.shift.insert(slot, pressed);
+            }
+            if b.takeover
+                && let Some((target, v)) = action.param()
+                && !self.takeover.input(target, target.to_unit(v))
+            {
+                res.hits.push(MappingHit {
+                    binding: b.name.clone(),
+                    action: Some(action),
+                    suppressed: Some("soft takeover"),
+                    verify: b.verify,
+                });
+                continue;
+            }
+            if let ControlAction::Deck {
+                deck,
+                action: DeckAction::DeckSelect,
+            } = action
+            {
+                self.select_deck(deck);
+            }
+            res.hits.push(MappingHit {
+                binding: b.name.clone(),
+                action: Some(action.clone()),
+                suppressed: None,
+                verify: b.verify,
+            });
+            raw_actions.push(action);
+        }
+        for a in raw_actions {
+            self.module.on_action(&ctx, a, &mut res.actions);
+        }
+        res
+    }
+
+    /// Processes one HID input report (report ID first, as read from the
+    /// device). Controls that changed since the previous report of the same
+    /// ID go through the same steps as a MIDI input: shift condition, soft
+    /// takeover, deck selection and the device module.
+    pub fn handle_hid_report(&mut self, report: &[u8]) -> Processed {
+        let mut res = Processed::default();
+        let Some(&id) = report.first() else {
+            return res;
+        };
+        let old = self.hid_last.insert(id, report.to_vec());
+        let mapping = self.mapping.clone();
+        let ctx = ModuleContext { mapping: &mapping };
+        let mut raw_actions = Vec::new();
+        for &idx in mapping.hid_inputs_in(id) {
+            let b = &mapping.hid_inputs[idx];
+            let Some(iv) = crate::hid::decode(&b.field, b.decode, b.invert, old.as_deref(), report)
+            else {
+                continue;
+            };
+            if let Some(want) = b.shift
+                && self.shift_held(b.slot) != want
+            {
+                continue;
+            }
+            let deck = self.resolve_deck(b.slot);
+            let Some(action) = b.template.produce(deck, iv) else {
+                continue;
+            };
             if b.template.is_shift
                 && let (Some(slot), InputValue::Button { pressed, .. }) = (b.slot, iv)
             {

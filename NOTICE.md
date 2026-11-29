@@ -36,6 +36,6 @@ them is included.
 | Analysis file folder names | Function published in [baken-export](https://crates.io/crates/baken-export), which credits the fourfour project. Independent implementation | MIT |
 | Library XML | Official format documentation for developers | - |
 | Encrypted page format | [SQLCipher documentation](https://www.zetetic.net/sqlcipher/sqlcipher-api/) | - |
-| Controller MIDI messages | [Mixxx](https://github.com/mixxxdj/mixxx) controller mappings, as facts only. Each mapping file lists its sources and marks unconfirmed entries with `verify = true` | GPL-2.0-or-later |
+| Controller MIDI messages and HID report layouts | [Mixxx](https://github.com/mixxxdj/mixxx) controller mappings, as facts only. Each mapping file lists its sources and marks unconfirmed entries with `verify = true` | GPL-2.0-or-later |
 
 OpenDJDecks contains no key for encrypted libraries and does not fetch one.

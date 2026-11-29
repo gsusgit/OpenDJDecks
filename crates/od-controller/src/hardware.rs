@@ -86,6 +86,10 @@ pub fn controls(m: &Mapping) -> Vec<ControlStatus> {
             let name = without_deck(&b.name).to_string();
             (ControlKind::Input, name, HwStatus::of(b.verify, b.confirmed))
         })
+        .chain(m.hid_inputs.iter().map(|b| {
+            let name = without_deck(&b.name).to_string();
+            (ControlKind::Input, name, HwStatus::of(b.verify, b.confirmed))
+        }))
         .chain(m.outputs.iter().map(|b| {
             (ControlKind::Light, light_name(&b.name), HwStatus::of(b.verify, b.confirmed))
         }));
@@ -314,14 +318,16 @@ pub fn controller_list_markdown(
                 model_status(&c, false)
             )
         };
+        let found_by = match (m.is_hid(), d.matching.usb_vendor_id, d.matching.usb_product_id) {
+            (true, Some(v), Some(p)) => format!("{} `{v:04X}:{p:04X}`", t("USB HID, IDs", "USB-HID, IDs")),
+            _ => format!("{} {}", t("MIDI port name", "MIDI-Portname"), names.join(", ")),
+        };
         s.push_str(&format!(
-            "| {} {} | {} | {} | {} {} | {status} |\n",
+            "| {} {} | {} | {} | {found_by} | {status} |\n",
             t("compatible with", "kompatibel mit"),
             d.name,
             d.decks,
             t("built in", "eingebaut"),
-            t("MIDI port name", "MIDI-Portname"),
-            names.join(", "),
         ));
     }
     for tpl in templates {

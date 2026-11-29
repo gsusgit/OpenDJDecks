@@ -1,0 +1,268 @@
+//! HID mapping tests driven by synthetic input reports, laid out as the
+//! reports of the mapped unit (report ID first).
+
+use od_controller::action::*;
+use od_controller::mapping::Mapping;
+use od_controller::session::ControllerSession;
+use std::sync::Arc;
+
+fn mx2() -> ControllerSession {
+    let p = od_controller::bundled_mappings_dir().join("controllers/mx2.toml");
+    ControllerSession::new(Arc::new(
+        Mapping::load(&p).unwrap_or_else(|e| panic!("mx2: {e}")),
+    ))
+}
+
+/// Report 0x01 (buttons) with the given (byte, bits) set.
+fn buttons(set: &[(usize, u8)]) -> Vec<u8> {
+    let mut r = vec![0u8; 15];
+    r[0] = 0x01;
+    for (i, b) in set {
+        r[*i] |= b;
+    }
+    r
+}
+
+/// Report 0x02 (knobs and faders) with the given (byte, value) words.
+fn knobs(set: &[(usize, u16)]) -> Vec<u8> {
+    let mut r = vec![0u8; 53];
+    r[0] = 0x02;
+    for (i, v) in set {
+        r[*i..*i + 2].copy_from_slice(&v.to_le_bytes());
+    }
+    r
+}
+
+/// Report 0x03 (platters) with the counters of deck 1 and deck 2.
+fn platters(d1: u32, d2: u32) -> Vec<u8> {
+    let mut r = vec![0u8; 20];
+    r[0] = 0x03;
+    r[0x08..0x0C].copy_from_slice(&d1.to_le_bytes());
+    r[0x10..0x14].copy_from_slice(&d2.to_le_bytes());
+    r
+}
+
+fn deck(deck: u8, action: DeckAction) -> ControlAction {
+    ControlAction::Deck { deck, action }
+}
+
+#[test]
+fn the_mapping_is_found_by_usb_ids_only() {
+    let s = mx2();
+    let m = s.mapping();
+    assert!(m.is_hid());
+    assert!(m.matches_usb(0x17CC, 0x2420));
+    assert!(!m.matches_port("Traktor MX2 MIDI 1"));
+    assert!(m.inputs.is_empty());
+    assert!(!m.device().sources.is_empty());
+}
+
+#[test]
+fn play_cue_and_sync_per_deck() {
+    let mut s = mx2();
+    // The first report is the starting point only.
+    assert!(s.handle_hid_report(&buttons(&[])).actions.is_empty());
+    let a = s.handle_hid_report(&buttons(&[(0x04, 0x20)])).actions;
+    assert_eq!(a, vec![deck(1, DeckAction::PlayPause)]);
+    assert!(
+        s.handle_hid_report(&buttons(&[])).actions.is_empty(),
+        "release of play"
+    );
+    let a = s.handle_hid_report(&buttons(&[(0x08, 0x04)])).actions;
+    assert_eq!(a, vec![deck(2, DeckAction::CuePress)]);
+    let a = s.handle_hid_report(&buttons(&[])).actions;
+    assert_eq!(a, vec![deck(2, DeckAction::CueRelease)]);
+    // Sync on both decks in one report.
+    let a = s
+        .handle_hid_report(&buttons(&[(0x02, 0x20), (0x06, 0x08)]))
+        .actions;
+    assert_eq!(
+        a,
+        vec![deck(1, DeckAction::Sync), deck(2, DeckAction::Sync)]
+    );
+}
+
+#[test]
+fn a_button_held_while_connecting_is_no_press() {
+    let mut s = mx2();
+    assert!(
+        s.handle_hid_report(&buttons(&[(0x04, 0x20)]))
+            .actions
+            .is_empty()
+    );
+    assert!(
+        s.handle_hid_report(&buttons(&[(0x04, 0x20)]))
+            .actions
+            .is_empty()
+    );
+}
+
+#[test]
+fn faders_knobs_and_crossfader() {
+    let mut s = mx2();
+    let a = s
+        .handle_hid_report(&knobs(&[(0x2B, 0x0FFF), (0x2F, 0x0800)]))
+        .actions;
+    assert!(
+        a.contains(&ControlAction::Mixer {
+            channel: 1,
+            action: MixerAction::Fader(1.0)
+        }),
+        "{a:?}"
+    );
+    assert!(
+        a.iter()
+            .any(|x| matches!(x, ControlAction::Crossfader(v) if (v - 0.5).abs() < 0.01)),
+        "{a:?}"
+    );
+    // Only what changed comes again.
+    let a = s
+        .handle_hid_report(&knobs(&[(0x2B, 0x0FF0), (0x2F, 0x0800)]))
+        .actions;
+    assert_eq!(a.len(), 1, "{a:?}");
+    assert!(matches!(
+        a[0],
+        ControlAction::Mixer {
+            channel: 1,
+            action: MixerAction::Fader(_)
+        }
+    ));
+    let a = s
+        .handle_hid_report(&knobs(&[(0x2B, 0x0FF0), (0x2F, 0x0800), (0x1D, 0x0FF0)]))
+        .actions;
+    assert!(
+        matches!(
+            a[..],
+            [ControlAction::Mixer {
+                channel: 2,
+                action: MixerAction::EqHigh(_)
+            }]
+        ),
+        "{a:?}"
+    );
+}
+
+#[test]
+fn platters_turn_and_search_with_shift() {
+    let mut s = mx2();
+    assert!(s.handle_hid_report(&platters(100, 0)).actions.is_empty());
+    // 1024 counts per turn arrive as the controller layer's 720.
+    let a = s.handle_hid_report(&platters(100 + 1024, 0)).actions;
+    assert_eq!(
+        a,
+        vec![deck(
+            1,
+            DeckAction::JogTurn {
+                ticks: 720,
+                mode: JogMode::Scratch
+            }
+        )]
+    );
+    // Backwards across the wrap of the counter.
+    let mut s = mx2();
+    s.handle_hid_report(&platters(0, 2));
+    let a = s
+        .handle_hid_report(&platters(0, 2u32.wrapping_sub(1024)))
+        .actions;
+    assert_eq!(
+        a,
+        vec![deck(
+            2,
+            DeckAction::JogTurn {
+                ticks: -720,
+                mode: JogMode::Scratch
+            }
+        )]
+    );
+    // SHIFT on deck 1 held: its platter searches.
+    s.handle_hid_report(&buttons(&[]));
+    let a = s.handle_hid_report(&buttons(&[(0x02, 0x10)])).actions;
+    assert_eq!(a, vec![deck(1, DeckAction::Shift(true))]);
+    s.handle_hid_report(&platters(0, 2u32.wrapping_sub(1024)));
+    let a = s
+        .handle_hid_report(&platters(1024, 2u32.wrapping_sub(1024)))
+        .actions;
+    assert!(
+        matches!(
+            a[..],
+            [ControlAction::Deck {
+                deck: 1,
+                action: DeckAction::JogTurn {
+                    mode: JogMode::Search,
+                    ..
+                }
+            }]
+        ),
+        "{a:?}"
+    );
+}
+
+#[test]
+fn browse_encoder_counts_in_its_nibble() {
+    let mut s = mx2();
+    s.handle_hid_report(&buttons(&[(0x0C, 0x0F)]));
+    // 15 → 0 is one step forward; the other nibble (deck 2) did not move.
+    let a = s.handle_hid_report(&buttons(&[])).actions;
+    assert!(
+        matches!(
+            a[..],
+            [ControlAction::Browse(BrowseAction::Rotate { delta: 1, .. })]
+        ),
+        "{a:?}"
+    );
+    let a = s.handle_hid_report(&buttons(&[(0x0D, 0xF0)])).actions;
+    assert!(
+        matches!(
+            a[..],
+            [ControlAction::Browse(BrowseAction::Rotate {
+                delta: -1,
+                ..
+            })]
+        ),
+        "{a:?}"
+    );
+}
+
+#[test]
+fn reports_of_other_ids_or_too_short_send_nothing() {
+    let mut s = mx2();
+    assert!(s.handle_hid_report(&[]).actions.is_empty());
+    assert!(s.handle_hid_report(&[0x7F, 1, 2, 3]).actions.is_empty());
+    s.handle_hid_report(&buttons(&[]));
+    assert!(s.handle_hid_report(&[0x01, 0xFF]).actions.is_empty());
+}
+
+#[test]
+fn bad_hid_entries_are_rejected() {
+    let base = "schema = 1\n[device]\nid = \"x\"\nname = \"x\"\nvendor = \"x\"\nmodel = \"x\"\ndecks = 2\n\
+                [device.match]\nport_names = []\nusb_vendor_id = 1\nusb_product_id = 2\n";
+    for (entry, why) in [
+        (
+            "report = 1\nbyte = 1\nmask = 0x05\naction = \"deck.play_pause\"\ndeck = 1",
+            "mask with a gap",
+        ),
+        (
+            "report = 1\nbyte = 0\naction = \"deck.play_pause\"\ndeck = 1",
+            "byte 0 is the report ID",
+        ),
+        (
+            "report = 1\nbyte = 1\nsize = 3\naction = \"crossfader\"",
+            "size 3",
+        ),
+        (
+            "report = 1\nbyte = 1\naction = \"deck.play_pause\"",
+            "deck action without deck",
+        ),
+        (
+            "report = 2\nbyte = 1\nsize = 2\nrange = 0x10000\naction = \"crossfader\"",
+            "range beyond the mask",
+        ),
+        (
+            "report = 2\nbyte = 1\nsize = 2\nmode = \"absolute14\"\naction = \"crossfader\"",
+            "absolute14",
+        ),
+    ] {
+        let toml = format!("{base}[[hid_input]]\n{entry}\n");
+        assert!(Mapping::from_toml_str(&toml).is_err(), "{why}");
+    }
+}

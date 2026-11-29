@@ -5,6 +5,10 @@
 //! messages into [`ControllerEvent::Action`]s, and renders feedback pushed
 //! with [`ControllerManager::send_feedback`] into diffed, rate-limited MIDI.
 //! All midir objects live on the controller thread.
+//!
+//! On Linux the same thread also looks for USB HID controllers whose mapping
+//! has `[[hid_input]]` entries (by USB IDs, `hid_io`), reads their input
+//! reports and sends the same events. Nothing is sent to an HID controller.
 
 use crate::action::ControlAction;
 use crate::feedback::ControlFeedback;
@@ -141,6 +145,14 @@ struct RawIn {
     port: String,
     stamp: u64,
     bytes: Vec<u8>,
+}
+
+/// A USB HID controller being read.
+#[cfg(target_os = "linux")]
+struct HidConnected {
+    _reader: crate::hid_io::HidReader,
+    session: ControllerSession,
+    device: String,
 }
 
 struct Connected {
@@ -301,6 +313,12 @@ fn run(
     let mut conns: HashMap<String, Connected> = HashMap::new();
     let mut announced: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut last_scan: Option<Instant> = None;
+    #[cfg(target_os = "linux")]
+    let (hid_tx, hid_rx) = crossbeam_channel::unbounded::<crate::hid_io::HidIn>();
+    #[cfg(target_os = "linux")]
+    let mut hid: HashMap<String, HidConnected> = HashMap::new();
+    #[cfg(target_os = "linux")]
+    let mut hid_failed: std::collections::HashSet<String> = std::collections::HashSet::new();
 
     while !stop.load(Ordering::Relaxed) {
         let now = Instant::now();
@@ -324,6 +342,40 @@ fn run(
                 &events,
                 &monitor,
             );
+            #[cfg(target_os = "linux")]
+            rescan_hid(&mappings, &mut hid, &mut hid_failed, &hid_tx, &events);
+        }
+
+        // HID input.
+        #[cfg(target_os = "linux")]
+        while let Ok(m) = hid_rx.try_recv() {
+            match m {
+                crate::hid_io::HidIn::Report {
+                    node,
+                    stamp_us,
+                    bytes,
+                } => {
+                    let Some(c) = hid.get_mut(&node) else {
+                        continue;
+                    };
+                    for action in c.session.handle_hid_report(&bytes).actions {
+                        let _ = events.send(ControllerEvent::Action {
+                            device: c.device.clone(),
+                            action,
+                            timestamp_us: stamp_us,
+                        });
+                    }
+                }
+                crate::hid_io::HidIn::Gone { node, error } => {
+                    if let Some(c) = hid.remove(&node) {
+                        tracing::info!("HID controller gone: {node} ({error})");
+                        let _ = events.send(ControllerEvent::Disconnected {
+                            device: c.device,
+                            port: node,
+                        });
+                    }
+                }
+            }
         }
 
         // Input.
@@ -362,6 +414,14 @@ fn run(
                     && let Some(s) = c.session.as_mut()
                 {
                     s.feedback(&fb);
+                }
+            }
+            // HID controllers show nothing yet, but soft takeover needs the
+            // engine's values.
+            #[cfg(target_os = "linux")]
+            for c in hid.values_mut() {
+                if dev.as_ref().is_none_or(|d| *d == c.device) {
+                    c.session.feedback(&fb);
                 }
             }
         }
@@ -523,6 +583,83 @@ fn rescan(
                 _input: input,
                 output,
                 session,
+                device,
+            },
+        );
+    }
+}
+
+/// Opens the USB HID controllers that a mapping names by USB IDs (one per
+/// mapping) and closes those unplugged. A node that cannot be opened is
+/// reported once, until it goes away.
+#[cfg(target_os = "linux")]
+fn rescan_hid(
+    mappings: &[Arc<Mapping>],
+    conns: &mut HashMap<String, HidConnected>,
+    failed: &mut std::collections::HashSet<String>,
+    tx: &Sender<crate::hid_io::HidIn>,
+    events: &Sender<ControllerEvent>,
+) {
+    if !mappings.iter().any(|m| m.is_hid()) {
+        return;
+    }
+    let devices = crate::hid_io::list_hidraw();
+    failed.retain(|n| devices.iter().any(|d| d.node == *n));
+    let gone: Vec<String> = conns
+        .keys()
+        .filter(|n| !devices.iter().any(|d| d.node == **n))
+        .cloned()
+        .collect();
+    for node in gone {
+        if let Some(c) = conns.remove(&node) {
+            tracing::info!("HID controller gone: {node}");
+            let _ = events.send(ControllerEvent::Disconnected {
+                device: c.device,
+                port: node,
+            });
+        }
+    }
+    for dev in &devices {
+        if conns.contains_key(&dev.node) || failed.contains(&dev.node) {
+            continue;
+        }
+        let Some(m) = mappings
+            .iter()
+            .find(|m| m.is_hid() && m.matches_usb(dev.vendor_id, dev.product_id))
+        else {
+            continue;
+        };
+        let device = m.device().id.clone();
+        if conns.values().any(|c| c.device == device) {
+            continue;
+        }
+        let reader = match crate::hid_io::HidReader::open(dev, tx.clone()) {
+            Ok(r) => r,
+            Err(e) => {
+                failed.insert(dev.node.clone());
+                let _ = events.send(ControllerEvent::Error(format!(
+                    "open {} ({}): {e}",
+                    dev.path.display(),
+                    m.device().name
+                )));
+                continue;
+            }
+        };
+        let channel_faders = m.hid_inputs.iter().any(|b| b.template.name == "mixer.fader");
+        let _ = events.send(ControllerEvent::Connected {
+            device: device.clone(),
+            port: dev.node.clone(),
+            usb: Some((dev.vendor_id, dev.product_id)),
+            channel_faders,
+            decks: m.device().decks,
+            asks_positions: false,
+        });
+        tracing::info!("HID controller connected: {device} on {}", dev.node);
+        conns.insert(
+            dev.node.clone(),
+            HidConnected {
+                _reader: reader,
+                session: ControllerSession::new(m.clone()),
                 device,
             },
         );

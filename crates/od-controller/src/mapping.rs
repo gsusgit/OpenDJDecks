@@ -4,6 +4,7 @@
 
 use crate::action::{CrossfaderSide, PadMode, StemPart};
 use crate::feedback::{DeckElement, FeedbackTarget, MixerElement};
+use crate::hid::{HidDecode, HidField};
 use crate::midi::{MidiAddr, MsgKind};
 use crate::templates::{ActionTemplate, Natural, parse_action};
 use od_core::CueColor;
@@ -67,6 +68,11 @@ pub struct MappingFile {
     pub inputs: Vec<InputSpec>,
     #[serde(default, rename = "output")]
     pub outputs: Vec<OutputSpec>,
+    /// Controls in the input reports of a USB HID controller (see
+    /// [`crate::hid`]). Such a mapping is found by `usb_vendor_id` and
+    /// `usb_product_id`.
+    #[serde(default, rename = "hid_input")]
+    pub hid_inputs: Vec<HidInputSpec>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -90,7 +96,8 @@ pub struct DeviceSection {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MatchSpec {
-    /// Case-insensitive substrings of the MIDI port name.
+    /// Case-insensitive substrings of the MIDI port name. Empty for a
+    /// controller found over USB HID only.
     pub port_names: Vec<String>,
     #[serde(default)]
     pub usb_vendor_id: Option<u16>,
@@ -277,6 +284,49 @@ fn one() -> u8 {
     1
 }
 
+/// One control in the input reports of a USB HID controller.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HidInputSpec {
+    #[serde(default)]
+    pub name: Option<String>,
+    /// Report ID.
+    pub report: u8,
+    /// Offset of the control's first byte, counted with the report ID at 0.
+    pub byte: usize,
+    /// Bytes, read little-endian: 1 (default), 2 or 4.
+    #[serde(default = "one")]
+    pub size: u8,
+    /// Bits of the value that belong to the control (one run of bits);
+    /// default all.
+    #[serde(default)]
+    pub mask: Option<u32>,
+    /// Value of a knob or fader at its end (`absolute`); default the
+    /// largest value the mask allows.
+    #[serde(default)]
+    pub range: Option<u32>,
+    /// Deck or mixer channel (1-based) of a deck or mixer action.
+    #[serde(default)]
+    pub deck: Option<u8>,
+    /// `button`, `absolute` or `relative` (a counter that wraps around);
+    /// default from the action.
+    #[serde(default)]
+    pub mode: Option<InputMode>,
+    pub action: String,
+    #[serde(default)]
+    pub args: Table,
+    #[serde(default)]
+    pub shift: Option<bool>,
+    #[serde(default)]
+    pub invert: bool,
+    #[serde(default)]
+    pub takeover: Option<bool>,
+    #[serde(default)]
+    pub verify: bool,
+    #[serde(default)]
+    pub confirmed: bool,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OutputMode {
@@ -370,6 +420,22 @@ pub struct InputBinding {
     pub template: Arc<ActionTemplate>,
 }
 
+/// One compiled HID input binding.
+#[derive(Debug, Clone)]
+pub struct HidBinding {
+    pub name: String,
+    pub field: HidField,
+    pub decode: HidDecode,
+    /// Deck slot (1-based) the binding is attached to.
+    pub slot: Option<u8>,
+    pub shift: Option<bool>,
+    pub invert: bool,
+    pub takeover: bool,
+    pub verify: bool,
+    pub confirmed: bool,
+    pub template: Arc<ActionTemplate>,
+}
+
 /// One expanded output binding.
 #[derive(Debug, Clone)]
 pub struct OutputBinding {
@@ -400,8 +466,10 @@ pub struct Mapping {
     pub file: MappingFile,
     pub inputs: Vec<InputBinding>,
     pub outputs: Vec<OutputBinding>,
+    pub hid_inputs: Vec<HidBinding>,
     input_index: HashMap<MidiAddr, Vec<usize>>,
     output_index: HashMap<FeedbackTarget, Vec<usize>>,
+    hid_index: HashMap<u8, Vec<usize>>,
 }
 
 impl Mapping {
@@ -461,6 +529,21 @@ impl Mapping {
             .unwrap_or(&[])
     }
 
+    /// HID input bindings that read report `report`.
+    pub fn hid_inputs_in(&self, report: u8) -> &[usize] {
+        self.hid_index
+            .get(&report)
+            .map(Vec::as_slice)
+            .unwrap_or(&[])
+    }
+
+    /// Whether the controller is read over USB HID (the mapping has
+    /// `[[hid_input]]` entries and names its USB IDs).
+    pub fn is_hid(&self) -> bool {
+        let m = &self.file.device.matching;
+        !self.hid_inputs.is_empty() && m.usb_vendor_id.is_some() && m.usb_product_id.is_some()
+    }
+
     pub fn outputs_for(&self, target: &FeedbackTarget) -> &[usize] {
         self.output_index
             .get(target)
@@ -514,6 +597,12 @@ impl Mapping {
                     .filter(|b| b.verify)
                     .map(|b| format!("out {} [{}]", b.name, b.addr)),
             )
+            .chain(self.hid_inputs.iter().filter(|b| b.verify).map(|b| {
+                format!(
+                    "hid {} [report 0x{:02X} byte 0x{:02X} mask 0x{:X}]",
+                    b.name, b.field.report, b.field.byte, b.field.mask
+                )
+            }))
             .collect();
         v.dedup();
         v
@@ -757,6 +846,66 @@ impl Mapping {
             }
         }
 
+        let mut hid_inputs = Vec::new();
+        for (n, spec) in file.hid_inputs.iter().enumerate() {
+            let entry = spec
+                .name
+                .clone()
+                .unwrap_or_else(|| format!("hid input #{n} ({})", spec.action));
+            let err = |msg: String| MappingError::Entry {
+                entry: entry.clone(),
+                msg,
+            };
+            let field = HidField::new(spec.report, spec.byte, spec.size, spec.mask).map_err(err)?;
+            let template = parse_action(&spec.action, &spec.args)?;
+            if template.needs_deck && spec.deck.is_none() {
+                return Err(err("deck action needs `deck`".into()));
+            }
+            let mode = spec.mode.unwrap_or(match template.natural {
+                Natural::Button => InputMode::Button,
+                Natural::Absolute => InputMode::Absolute,
+                Natural::Relative => InputMode::Relative,
+            });
+            let decode = match mode {
+                InputMode::Button => HidDecode::Button,
+                InputMode::Absolute => {
+                    let range = spec.range.unwrap_or(field.max());
+                    if range == 0 || range > field.max() {
+                        return Err(err(format!("range {range} does not fit the mask")));
+                    }
+                    HidDecode::Absolute { range }
+                }
+                InputMode::Relative => HidDecode::Relative,
+                InputMode::Absolute14 => {
+                    return Err(err("absolute14 is for MIDI; use `size = 2`".into()));
+                }
+            };
+            let takeover = spec
+                .takeover
+                .unwrap_or(file.options.soft_takeover && mode == InputMode::Absolute);
+            let name = spec.name.clone().unwrap_or_else(|| spec.action.clone());
+            let name = match spec.deck {
+                Some(d) if template.needs_deck => format!("{name} (deck {d})"),
+                _ => name,
+            };
+            hid_inputs.push(HidBinding {
+                name,
+                field,
+                decode,
+                slot: spec.deck,
+                shift: spec.shift,
+                invert: spec.invert,
+                takeover,
+                verify: spec.verify,
+                confirmed: spec.confirmed,
+                template: Arc::new(template),
+            });
+        }
+        let mut hid_index: HashMap<u8, Vec<usize>> = HashMap::new();
+        for (i, b) in hid_inputs.iter().enumerate() {
+            hid_index.entry(b.field.report).or_default().push(i);
+        }
+
         let mut input_index: HashMap<MidiAddr, Vec<usize>> = HashMap::new();
         for (i, b) in inputs.iter().enumerate() {
             input_index.entry(b.addr).or_default().push(i);
@@ -772,8 +921,10 @@ impl Mapping {
             file,
             inputs,
             outputs,
+            hid_inputs,
             input_index,
             output_index,
+            hid_index,
         })
     }
 }

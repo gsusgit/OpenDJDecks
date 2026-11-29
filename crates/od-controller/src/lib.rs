@@ -8,6 +8,9 @@
 //!   soft takeover, device module hooks, feedback rendering).
 //! - [`output`]: diffed, rate-limited LED/meter output.
 //! - [`monitor`] and [`learn`]: MIDI monitor and MIDI learn.
+//! - [`hid`]: controls in the input reports of USB HID controllers
+//!   (`[[hid_input]]`), I/O-free; `hid_io` (feature `midi-io`, Linux) finds
+//!   such controllers by USB IDs and reads their reports through hidraw.
 //! - [`guided`]: guided setup for controllers without a mapping, from the
 //!   class templates in `mappings/templates/`.
 //! - `io` (feature `midi-io`): midir port discovery, hot-plug, threads, and
@@ -22,6 +25,9 @@ pub mod device_module;
 pub mod feedback;
 pub mod guided;
 pub mod hardware;
+pub mod hid;
+#[cfg(all(feature = "midi-io", target_os = "linux"))]
+pub mod hid_io;
 #[cfg(feature = "midi-io")]
 pub mod io;
 pub mod learn;
