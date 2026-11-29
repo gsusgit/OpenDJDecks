@@ -18,6 +18,18 @@ use crate::track::{HotCue, TrackData};
 
 /// Audio length of one jog platter revolution (33⅓ rpm record).
 pub const SECONDS_PER_REVOLUTION: f64 = 1.8;
+
+/// Pitch bend from turning the platter when it does not scratch (not
+/// touched, or bend mode): extra speed per revolution per second of turn.
+/// A turn moves the track ahead or back by this many seconds per
+/// revolution (a sixteenth of a turn: 5 ms).
+pub const JOG_BEND_PER_REV_PER_S: f64 = 0.08;
+
+/// Time over which turned revolutions are spread before they become a
+/// speed. Platter turns reach the engine in batches (once per window frame,
+/// up to 33 ms in low-CPU mode); taken as arriving within one audio block
+/// they made short bends of many per cent.
+const JOG_BEND_SPREAD_S: f64 = 0.06;
 /// Time constant with which scratch movement follows the jog.
 const SCRATCH_SMOOTHING_S: f64 = 0.012;
 /// A platter let go while it still turns this far from the play speed (as a
@@ -1565,10 +1577,15 @@ impl Deck {
                 self.censor_left = Some(left);
             }
         }
-        // Jog bend in bend mode / outer ring: proportional to turn speed.
-        let v = self.jog_bend_accum / block_s.max(1e-6); // rev/s
-        self.jog_bend_accum = 0.0;
-        let target_bend = (v * 0.25).clamp(-0.9, 0.9);
+        // Jog bend in bend mode / outer ring: proportional to turn speed,
+        // the turned revolutions spread over JOG_BEND_SPREAD_S.
+        let mut take = self.jog_bend_accum * (1.0 - (-block_s / JOG_BEND_SPREAD_S).exp());
+        if (self.jog_bend_accum - take).abs() < 1e-7 {
+            take = self.jog_bend_accum;
+        }
+        self.jog_bend_accum -= take;
+        let v = take / block_s.max(1e-6); // rev/s
+        let target_bend = (v * JOG_BEND_PER_REV_PER_S).clamp(-0.9, 0.9);
         let a = (-block_s / 0.05).exp();
         self.jog_bend = self.jog_bend * a + target_bend * (1.0 - a);
         if self.jog_bend.abs() < 1e-5 {

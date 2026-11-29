@@ -532,6 +532,33 @@ fn scratch_follows_jog() {
     assert!((st.speed - 1.0).abs() < 1e-9);
 }
 
+/// Turning a playing platter without touching it bends the speed a little:
+/// a sixteenth of a turn arriving at once (one window frame of platter
+/// steps) is a bend of a few per cent at most and moves the track ahead by
+/// about 5 ms, not a jump.
+#[test]
+fn an_untouched_platter_nudges_gently() {
+    let mut rig = Rig::new(2);
+    for d in 0..2 {
+        rig.deck(d, DeckCommand::Load(ramp_track(1, 30.0, 120.0)));
+        rig.deck(d, DeckCommand::Seek { seconds: 5.0 });
+        rig.deck(d, DeckCommand::Play);
+    }
+    rig.render(10);
+    rig.deck(0, DeckCommand::JogTurn(1.0 / 16.0));
+    let mut top: f64 = 0.0;
+    for _ in 0..400 {
+        rig.render(1);
+        top = top.max(rig.state().decks[0].speed);
+    }
+    let st = rig.state();
+    assert!(!st.decks[0].scratching);
+    assert!(top > 1.005 && top < 1.05, "top speed {top}");
+    let ahead = st.decks[0].position - st.decks[1].position;
+    assert!((ahead - 0.005).abs() < 0.0005, "ahead {ahead}");
+    assert!((st.decks[0].speed - 1.0).abs() < 1e-9);
+}
+
 /// A spinback: the platter is let go while it still spins backwards; the
 /// track follows it until it stops sending, then plays on.
 #[test]
