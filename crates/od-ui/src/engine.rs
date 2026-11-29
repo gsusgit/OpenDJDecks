@@ -24,6 +24,9 @@ pub(crate) struct EngineHost {
     /// The app the frame tick drives (set when it starts).
     me: std::rc::Weak<App>,
     last_feedback: Instant,
+    /// When starting audio last failed: the next automatic try waits
+    /// [`START_RETRY`] (see [`retry_due`]).
+    start_failed: Option<Instant>,
 }
 
 impl Default for EngineHost {
@@ -37,6 +40,7 @@ impl Default for EngineHost {
             period: crate::low_cpu::FRAME_FULL,
             me: std::rc::Weak::new(),
             last_feedback: Instant::now(),
+            start_failed: None,
         }
     }
 }
@@ -55,17 +59,40 @@ pub(crate) fn snapshot(app: &App) -> Option<EngineState> {
     app.engine.borrow_mut().engine.as_mut().map(|e| *e.state())
 }
 
+/// How long after a failed start audio is not tried again by itself.
+/// Many callers ask for audio (every controller message, every mixer
+/// change); a start looks at every audio device, which takes up to a
+/// second with several USB interfaces, so trying again on each of them
+/// would hold up the window.
+const START_RETRY: Duration = Duration::from_secs(5);
+
+/// Whether a start may be tried now, `failed` being when the last one
+/// failed.
+pub(crate) fn retry_due(failed: Option<Instant>, now: Instant) -> bool {
+    failed.is_none_or(|t| now.saturating_duration_since(t) >= START_RETRY)
+}
+
 /// Starts audio on first use, then applies the deck and mixer settings
-/// (Preferences) to the new engine.
+/// (Preferences) to the new engine. After a failed start, further calls
+/// within [`START_RETRY`] return false at once.
 pub(crate) fn ensure_engine(app: &App) -> bool {
     if app.engine.borrow().engine.is_some() {
         return true;
     }
+    if !retry_due(app.engine.borrow().start_failed, Instant::now()) {
+        return false;
+    }
     let started = start_engine(app);
+    app.engine.borrow_mut().start_failed = (!started).then(Instant::now);
     if started {
         crate::preferences::apply_engine_settings(app);
     }
     started
+}
+
+/// The next [`ensure_engine`] tries at once (the audio settings changed).
+pub(crate) fn allow_start(app: &App) {
+    app.engine.borrow_mut().start_failed = None;
 }
 
 /// Starts audio. Prefers the controller's audio interface.
@@ -78,8 +105,16 @@ fn start_engine(app: &App) -> bool {
     let audio = app.state.borrow().settings.audio.clone();
     let mut cfg = audio_config(&audio, crate::low_cpu::on(app));
     if cfg.device.is_none() {
+        // Only devices that can play: a sound card also lists entries
+        // without outputs under its plain name, and those cannot be opened
+        // for playback.
         let devices: Vec<String> = od_audio_io::list_devices(od_audio_io::Backend::Default)
-            .map(|devs| devs.into_iter().map(|d| d.name).collect())
+            .map(|devs| {
+                devs.into_iter()
+                    .filter(|d| d.max_output_channels > 0)
+                    .map(|d| d.name)
+                    .collect()
+            })
             .unwrap_or_default();
         cfg.device = controller_audio(&devices, &crate::controller::midi_inputs(app));
     }
@@ -120,6 +155,7 @@ fn start_engine(app: &App) -> bool {
 /// The audio device built into a connected controller: the one whose name
 /// matches a MIDI input's ("XYZ MIDI 1" → "XYZ"), whatever the brand; else a
 /// device named like the bundled four-deck and two-deck controllers.
+/// `devices` are the devices that can play (with outputs).
 pub(crate) fn controller_audio(devices: &[String], midi_inputs: &[String]) -> Option<String> {
     let base = |s: &str| {
         let s = s.to_lowercase();
@@ -694,5 +730,38 @@ mod controller_audio_tests {
             controller_audio(&v(&["Speakers", "DDJ-FLX10"]), &[]).as_deref(),
             Some("DDJ-FLX10")
         );
+    }
+
+    /// Linux (ALSA): a USB mixer lists its playback device as "Name, USB
+    /// Audio" and also an entry without outputs under its plain name, which
+    /// matched the MIDI port "Name:Name MIDI 1 36:0" and could not be
+    /// opened, so audio never started. Only devices with outputs are
+    /// offered now; the mixer's own outputs are not taken from the main
+    /// interface by a name match.
+    #[test]
+    fn a_usb_mixer_on_linux_leaves_the_main_output_alone() {
+        let playable = v(&[
+            "Default ALSA Output (currently PipeWire Media Server)",
+            "PipeWire Sound Server",
+            "Scarlett 2i2 USB, USB Audio",
+            "Traktor MX2, USB Audio",
+        ]);
+        let ports = v(&["Midi Through:Midi Through Port-0 14:0", "Traktor MX2:Traktor MX2 MIDI 1 36:0"]);
+        assert_eq!(controller_audio(&playable, &ports), None);
+        // Before: the entry without outputs was offered and chosen.
+        let mut all = playable.clone();
+        all.push("Traktor MX2".into());
+        assert_eq!(controller_audio(&all, &ports).as_deref(), Some("Traktor MX2"));
+    }
+
+    #[test]
+    fn a_failed_start_waits_before_the_next_try() {
+        use super::{START_RETRY, retry_due};
+        use std::time::{Duration, Instant};
+        let t = Instant::now();
+        assert!(retry_due(None, t));
+        assert!(!retry_due(Some(t), t));
+        assert!(!retry_due(Some(t), t + START_RETRY - Duration::from_millis(1)));
+        assert!(retry_due(Some(t), t + START_RETRY));
     }
 }

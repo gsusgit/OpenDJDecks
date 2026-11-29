@@ -308,8 +308,9 @@ pub(crate) fn apply_settings(app: &App) {
             reopen(app, Target::Device(configured(app)));
             crate::preferences::refresh_live(app);
         }
-        // Headless, not started yet, or lost (the next try uses the setting).
-        _ => {}
+        // Headless, not started yet, or lost (the next try uses the
+        // setting, at once even after a failed start).
+        _ => crate::engine::allow_start(app),
     }
 }
 
