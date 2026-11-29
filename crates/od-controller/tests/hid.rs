@@ -142,6 +142,36 @@ fn faders_knobs_and_crossfader() {
     );
 }
 
+/// The tempo faders read the other way round from the unit's values: the
+/// lowest value is the fastest tempo. The channel faders do not.
+#[test]
+fn tempo_faders_are_inverted() {
+    let tempo = |a: &[ControlAction], d: u8| {
+        a.iter().find_map(|x| match x {
+            ControlAction::Deck {
+                deck,
+                action: DeckAction::Tempo(v),
+            } if *deck == d => Some(*v),
+            _ => None,
+        })
+    };
+    let mut s = mx2();
+    let a = s
+        .handle_hid_report(&knobs(&[(0x31, 0x0000), (0x33, 0x0FFF), (0x2B, 0x0FFF)]))
+        .actions;
+    assert_eq!(tempo(&a, 1), Some(1.0), "{a:?}");
+    assert_eq!(tempo(&a, 2), Some(-1.0), "{a:?}");
+    assert!(a.contains(&ControlAction::Mixer {
+        channel: 1,
+        action: MixerAction::Fader(1.0)
+    }));
+    let a = s
+        .handle_hid_report(&knobs(&[(0x31, 0x0FFF), (0x33, 0x0000), (0x2B, 0x0FFF)]))
+        .actions;
+    assert_eq!(tempo(&a, 1), Some(-1.0), "{a:?}");
+    assert_eq!(tempo(&a, 2), Some(1.0), "{a:?}");
+}
+
 #[test]
 fn platters_turn_and_search_with_shift() {
     let mut s = mx2();

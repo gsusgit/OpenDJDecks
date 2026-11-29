@@ -159,6 +159,7 @@ size = 2
 range = 0x0FFF
 deck = 1
 action = "deck.tempo"
+invert = true
 verify = true
 
 # ---------------------------------------------------------------- deck 2
@@ -264,6 +265,7 @@ size = 2
 range = 0x0FFF
 deck = 2
 action = "deck.tempo"
+invert = true
 verify = true
 
 # ---------------------------------------------------------------- mixer
