@@ -194,6 +194,7 @@ release.
 | `deck.phrase_start` | press | | `PhraseStart`: a cued, paused deck starts on the master deck's next phrase; a second press cancels |
 | `deck.bpm_half`, `deck.bpm_double` | press | | `BpmScale(0.5)` / `BpmScale(2.0)`: the track's grid at half or double the tempo (one undo step) |
 | `deck.beat_jump` | press | `beats` (signed) | |
+| `deck.beat_jump_step` | relative | | `BeatJumpSteps { steps }`: as the deck's −N / +N buttons, once per step: a beat jump of the deck's beat jump size (4 at start, set in the Beat Jump pad mode), back for negative steps; a running loop moves along |
 | `deck.search` | momentary | `forward` (bool) | |
 | `deck.slip`, `deck.vinyl`, `deck.reverse`, `deck.load` | press | | |
 | `deck.censor` | momentary | | `Censor(bool)` |

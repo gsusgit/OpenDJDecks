@@ -660,6 +660,13 @@ fn deck_action(app: &App, d: usize, action: DeckAction) {
         DeckAction::BeatJump { beats } => Some(DeckCommand::BeatJump {
             beats: beats as f64,
         }),
+        // The −N / +N buttons, once per step.
+        DeckAction::BeatJumpSteps { steps } => {
+            for _ in 0..steps.unsigned_abs() {
+                engine::deck_cmd(app, d, DeckCommand::BeatJumpStep { forward: steps > 0 });
+            }
+            None
+        }
         DeckAction::Slip => Some(DeckCommand::SetSlip(!s.slip)),
         DeckAction::Reverse => Some(DeckCommand::SetReverse(!s.reverse)),
         DeckAction::CutIn(on) => {

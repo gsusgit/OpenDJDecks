@@ -185,6 +185,7 @@ pub const ACTION_NAMES: &[&str] = &[
     "deck.bpm_half",
     "deck.bpm_double",
     "deck.beat_jump",
+    "deck.beat_jump_step",
     "deck.search",
     "deck.slip",
     "deck.vinyl",
@@ -448,6 +449,13 @@ pub fn parse_action(name: &str, args: &Table) -> Result<ActionTemplate, MappingE
             let beats = a.f32("beats")?;
             (Button, deck_press(DeckAction::BeatJump { beats }))
         }
+        "deck.beat_jump_step" => (
+            Relative,
+            deck_with(|v| {
+                let steps = v.ticks();
+                (steps != 0).then_some(DeckAction::BeatJumpSteps { steps })
+            }),
+        ),
         "deck.search" => {
             let forward = a.bool_or("forward", true)?;
             (

@@ -488,6 +488,31 @@ fn controller_loop_keys_halve_and_double_a_running_loop() {
 
 /// [H1] 4 BEAT/EXIT: with a running IN/OUT loop one press leaves it; with no
 /// loop one press sets a 4-beat loop, and a held roll stays.
+/// A beat jump encoder: each step is the deck's +N / −N button (N = the
+/// beat jump size, 4 at start; not the loop size).
+#[test]
+fn controller_beat_jump_encoder_steps_like_the_buttons() {
+    use od_controller::{ControlAction, DeckAction};
+    let ui = Ui::open((1440, 900));
+    perform(&ui);
+    with_grid(&ui, ui.fx.tracks[0].0);
+    load(&ui, 0, 0);
+    let beat = |ui: &Ui| snapshot(ui).decks[0].beat;
+    // A jump size of one beat keeps the jumps within the short track.
+    crate::engine::deck_cmd(&ui.app, 0, od_engine::DeckCommand::SetBeatJumpSize(1.0));
+    crate::engine::deck_cmd(&ui.app, 0, od_engine::DeckCommand::Seek { seconds: 2.0 });
+    assert!(ui.wait_until(5.0, |u| (snapshot(u).decks[0].position - 2.0).abs() < 0.1));
+    let b0 = beat(&ui);
+    let act = |ui: &Ui, steps: i32| {
+        let action = DeckAction::BeatJumpSteps { steps };
+        crate::controller::handle_action(&ui.app, ControlAction::Deck { deck: 1, action });
+    };
+    act(&ui, 2);
+    assert!(ui.wait_until(5.0, |u| (beat(u) - (b0 + 2.0)).abs() < 0.05), "b0 {b0} now {}", beat(&ui));
+    act(&ui, -1);
+    assert!(ui.wait_until(5.0, |u| (beat(u) - (b0 + 1.0)).abs() < 0.05), "b0 {b0} now {}", beat(&ui));
+}
+
 /// A loop encoder: turning sets the loop size (and resizes a running
 /// loop), pushing starts a loop of that size or leaves the running one.
 #[test]

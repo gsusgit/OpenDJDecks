@@ -165,6 +165,21 @@ fn loop_encoders_size_and_toggle() {
     assert!(!a.iter().any(|x| matches!(x, ControlAction::Deck { action: DeckAction::LoopToggle, .. })), "{a:?}");
 }
 
+/// The beat jump encoders: deck 1 in the high nibble of 0x0C (the browse
+/// encoder has the low one), deck 2 in the low nibble of 0x0E (the loop
+/// encoder has the high one); one jump step per count, push not mapped.
+#[test]
+fn beat_jump_encoders_step() {
+    let mut s = mx2();
+    assert!(s.handle_hid_report(&buttons(&[(0x0C, 0xF5), (0x0E, 0x30)])).actions.is_empty());
+    // Deck 1: 0xF -> 0x0 is one step forward; the browse nibble stays.
+    let a = s.handle_hid_report(&buttons(&[(0x0C, 0x05), (0x0E, 0x30)])).actions;
+    assert_eq!(a, vec![deck(1, DeckAction::BeatJumpSteps { steps: 1 })]);
+    // Deck 2: one step back; the loop nibble stays.
+    let a = s.handle_hid_report(&buttons(&[(0x0C, 0x05), (0x0E, 0x3F)])).actions;
+    assert_eq!(a, vec![deck(2, DeckAction::BeatJumpSteps { steps: -1 })]);
+}
+
 /// The master knob (report 0x02, word at 0x25) is the master level: fully
 /// open is 1.0 (unity), as on the other mappings.
 #[test]

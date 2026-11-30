@@ -279,6 +279,11 @@ pub enum DeckAction {
     BeatJump {
         beats: f32,
     },
+    /// As the deck's −N / +N buttons, once per step: a beat jump of the
+    /// deck's beat jump size, back for `steps < 0` (a beat jump encoder).
+    BeatJumpSteps {
+        steps: i32,
+    },
     Search {
         forward: bool,
         pressed: bool,
