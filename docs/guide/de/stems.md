@@ -11,10 +11,12 @@ OpenDJDecks kann einen Track in vier Stems trennen: Vocals, Instrumente, Drums u
 
 ## Tracks trennen
 
-Es gibt zwei Wege:
+Stems entstehen nur, wenn du sie anforderst, und zwar im Voraus: Beim Laden, mit einer Stem-Taste oder nach dem Modell-Download wird nichts getrennt.
 
-- **Beim Laden:** Sobald das [Modell installiert ist](#der-einmalige-download-des-modells), lade einen Track auf ein Deck. Er spielt wie immer; die Leiste über den Pads zeigt **SPLIT** und einen Prozentwert, während die Stems entstehen. Die Stem-Tasten bleiben an ihrem Platz, gedimmt, bis die Stems da sind, und du kannst die ganze Zeit spielen.
-- **Im Voraus:** Wähle in Prepare Tracks, Rechtsklick, **Stems trennen** (`⌥⇧⌘S`). Das läuft im Hintergrund, und das Band unten zeigt den Fortschritt.
+- Wähle in Prepare Tracks, Rechtsklick, **Stems trennen** (`⌥⇧⌘S`) oder **Stems für die ganze Liste trennen**. Das läuft im Hintergrund mit allen Kernen, und das Band unten zeigt den Fortschritt. Die Tracks müssen dafür nicht auf einem Deck liegen. Solange ein Deck spielt, wartet die Warteschlange; sie läuft ein paar Sekunden nach dem Stopp der Decks weiter.
+- Im Prepare-Player legt die Trenn-Taste im STEMS-Werkzeug den Track in dieselbe Warteschlange.
+
+Ein Track auf einem Deck übernimmt seine Stems, sobald sie fertig sind.
 
 ## Stems fertig vor dem Gig
 
@@ -31,7 +33,7 @@ Damit du siehst, wo jeder Track steht, schalte die Spalte **STEMS** ein (Rechtsk
 
 Die Stem-Tasten am Deck sagen dasselbe: **WARTET** mit einer gestrichelten gelben Linie an jeder Taste, solange der Track auf seine Reihe wartet, und die Tasten füllen sich von links nach rechts, während er getrennt wird. Ein Track, den ein Deck selbst trennt, steht ebenfalls in der Spalte.
 
-Lädst du einen Track ohne Stems dort, wo Stems in Gebrauch waren (der Track davor hatte welche, oder ein anderes Deck spielt mit Stems), warnt dich das Deck: Die Leiste sagt gelb **KEINE STEMS**, eine gelbe Linie liegt unter den Tasten, und die Statuszeile sagt, was zu tun ist. Drück eine Stem-Taste, um ihn sofort zu trennen, oder bereite die Liste vor dem nächsten Gig vor.
+Lädst du einen Track ohne Stems dort, wo Stems in Gebrauch waren (der Track davor hatte welche, oder ein anderes Deck spielt mit Stems), warnt dich das Deck: Die Leiste sagt gelb **KEINE STEMS**, eine gelbe Linie liegt unter den Tasten, und die Statuszeile sagt, was zu tun ist. Eine Stem-Taste trennt einen Track ohne Stems nicht, sie sagt es nur: Trenne ihn in der Bibliothek mit **Stems trennen**, oder bereite die Liste vor dem nächsten Gig vor.
 
 ## Die Stems am Deck benutzen
 
@@ -78,9 +80,9 @@ Nutzt ein Stick das OpenDJDecks-Format, werden die Stems beim Sync mit kopiert. 
 
 ## Der einmalige Download des Modells
 
-Ab Version 0.7 fragt OpenDJDecks, bevor etwas heruntergeladen wird. Das Trennmodell (etwa 158 MB) ist nicht Teil der App. Wenn du ohne Modell zum ersten Mal eine Stem-Taste drückst, einen Mixer-Kanal auf **STEM** stellst oder **Stems trennen** wählst, sagt dir ein Dialog, was gebraucht wird, und bietet **JETZT LADEN** und **JETZT NICHT** an. Deine Musik bleibt auf deinem Computer; nur das Modell kommt einmalig herunter, danach funktionieren Stems ohne Internet.
+Ab Version 0.7 fragt OpenDJDecks, bevor etwas heruntergeladen wird. Das Trennmodell (etwa 158 MB) ist nicht Teil der App. Wenn du ohne Modell zum ersten Mal **Stems trennen** wählst, sagt dir ein Dialog, was gebraucht wird, und bietet **JETZT LADEN** und **JETZT NICHT** an. Deine Musik bleibt auf deinem Computer; nur das Modell kommt einmalig herunter, danach funktionieren Stems ohne Internet.
 
-Während ein Deck spielt oder ein Mix aufgenommen wird, deckt kein Dialog den Bildschirm zu. Ein schmaler Hinweis unter der oberen Leiste bietet den Download an, der Dialog folgt, sobald die Musik stoppt. **JETZT NICHT** gilt für den Rest der Sitzung: Von selbst fragt nichts mehr, und ein Druck auf eine Stem-Taste bringt den Hinweis mit dem Download zurück.
+Während ein Deck spielt oder ein Mix aufgenommen wird, deckt kein Dialog den Bildschirm zu. Ein schmaler Hinweis unter der oberen Leiste bietet den Download an, der Dialog folgt, sobald die Musik stoppt. **JETZT NICHT** gilt für den Rest der Sitzung: Von selbst fragt nichts mehr, und **Stems trennen** bringt den Hinweis mit dem Download zurück.
 
 Der Download läuft im Hintergrund, der Fortschritt steht im selben Hinweis, und du kannst weiterspielen. **ABBRECHEN** stoppt ihn, das nächste **HERUNTERLADEN** macht an dieser Stelle weiter. Die Prüfsumme des Modells wird geprüft, bevor es benutzt wird. Alles Weitere steht unter **Einstellungen › Analyse › Stems**, auch die Größe auf der Festplatte und **MODELL ENTFERNEN**. Das Entfernen des Modells entfernt bereits getrennte Stems nicht.
 
@@ -93,6 +95,6 @@ Ab Version 0.7 lässt ein abgebrochener Download Stems nicht dauerhaft kaputt zu
 1. Öffne **Einstellungen › Analyse**. Im Abschnitt **Stems** steht als Status **Unvollständig** oder **Beschädigt**.
 2. Bei **Unvollständig** drücke **HERUNTERLADEN**: Der Download macht an der Stelle weiter, an der er stehen blieb.
 3. Hilft das nicht oder steht dort **Beschädigt**, drücke **LÖSCHEN UND NEU LADEN**. Das entfernt zuerst jede unvollständige, beschädigte oder alte Modelldatei und beginnt von vorn.
-4. Warte, bis als Status **Installiert** steht, und drücke dann noch einmal eine Stem-Taste. Tracks, die schon auf einem Deck liegen, werden automatisch getrennt.
+4. Warte, bis als Status **Installiert** steht. Tracks, die du ohne Modell mit **Stems trennen** gewählt hast, laufen jetzt weiter; Tracks auf den Decks werden nicht von selbst getrennt.
 
 Stand im Hinweis **Keine Internetverbindung**, prüfe zuerst dein Netzwerk. Stand dort, dass **nicht genug Platz** auf der Festplatte ist, schaffe Platz und drücke **NOCHMAL**. Das Entfernen oder erneute Laden des Modells rührt bereits getrennte Stems nie an.

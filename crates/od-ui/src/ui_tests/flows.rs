@@ -329,7 +329,8 @@ fn start_recording() {
     });
 }
 
-/// Separate a loaded track and mute its vocals.
+/// A loaded track is never separated by itself; once the library has
+/// separated it, the deck takes the parts and VOCAL mutes the vocals.
 #[test]
 fn separate_stems() {
     let ui = Ui::open((1440, 900));
@@ -345,19 +346,26 @@ fn separate_stems() {
         "deck 1 loads, got `{}`",
         deck_title(&ui, 1)
     );
-    // With the model installed separation is queued on load; the strip
-    // says so and the stem controls stay in place, dimmed.
-    let queued = ui.wait_until(10.0, |u| {
-        deck_views(u)
-            .into_iter()
-            .any(|d| d.deck == 1 && d.stems_busy)
-            || u.app.decks.borrow().stems_requested()
-    });
-    assert!(queued, "separation job queued on load");
+    // Even with the model installed nothing is separated on load: the
+    // stem controls stay in place, dimmed, and nothing is queued.
+    ui.pump(500);
     assert!(
-        ui.has("deck1.stem.vocal"),
-        "VOCAL stays visible while separating"
+        !ui.app.decks.borrow().stems_requested()
+            && !deck_views(&ui).into_iter().any(|d| d.deck == 1 && d.stems_busy),
+        "no separation on load"
     );
+    assert_eq!(crate::stems_batch::count().total, 0, "nor in the library queue");
+    assert!(ui.has("deck1.stem.vocal"), "VOCAL stays visible without parts");
+    // A part key only says where stems come from.
+    ui.click("deck1.stem.vocal.request");
+    ui.pump(100);
+    assert!(
+        ui.app.ui.get_status_text().contains("Separate stems"),
+        "the key points to the library: {}",
+        ui.app.ui.get_status_text()
+    );
+    assert!(!ui.app.decks.borrow().stems_requested(), "and separates nothing");
+    assert_eq!(crate::stems_batch::count().total, 0);
     // The separator (ONNX model, tested in od-stems) finishes the job the
     // way the worker does: the parts land in the stem cache and the worker
     // reports them done. Here the mix stands in for the parts (vocals =

@@ -11,10 +11,12 @@ OpenDJDecks can split a track into four stems: vocals, instruments, drums and ba
 
 ## Separate tracks
 
-There are two ways:
+Stems are only made when you ask for them, ahead of time: nothing is separated on load, by a stem key or after the model download.
 
-- **On load:** once the [model is installed](#the-one-time-model-download), load a track on a deck. It plays as usual; the strip above the pads shows **SPLIT** and a percentage while the stems are being made. The stem keys stay in place, dimmed, until the stems exist, and you can play the whole time.
-- **Ahead of time:** select tracks in Prepare, right-click and choose **Separate stems** (`⌥⇧⌘S`). They are done in the background and the band at the bottom shows the progress.
+- Select tracks in Prepare, right-click and choose **Separate stems** (`⌥⇧⌘S`), or **Separate stems for the whole list**. They are done in the background with every core, and the band at the bottom shows the progress. The tracks do not need to be on a deck. While a deck plays the queue waits, and it goes on a few seconds after the decks stop.
+- In the Prepare player, **SEPARATE** in the STEMS tool adds the track to the same queue.
+
+A track on a deck takes its stems as soon as they are done.
 
 ## Stems ready before the gig
 
@@ -31,7 +33,7 @@ To see where each track stands, turn on the **STEMS** column (right-click the co
 
 The stem keys on a deck say the same: **QUEUED** with a dashed yellow line along each key while the track waits for its turn, and the keys fill from left to right while it is separated. A track separated by a deck itself shows in the column too.
 
-If you load a track without stems where stems were in use (the track it replaces had them, or another deck plays with stems), the deck warns you: the strip says **NO STEMS** in yellow with a yellow line under the keys, and the status line tells you what to do. Press a stem key to separate it there and then, or prepare the list before the next gig.
+If you load a track without stems where stems were in use (the track it replaces had them, or another deck plays with stems), the deck warns you: the strip says **NO STEMS** in yellow with a yellow line under the keys, and the status line tells you what to do. A stem key on a track without stems only says so: separate it in the library with **Separate stems**, or prepare the list before the next gig.
 
 ## Use the stems on a deck
 
@@ -78,9 +80,9 @@ When a stick uses the OpenDJDecks format, the stems are copied to it with the sy
 
 ## The one-time model download
 
-From version 0.7, OpenDJDecks asks before it downloads anything. The separation model (about 158 MB) is not part of the app. The first time you press a stem key, switch a mixer channel to **STEM** or choose **Separate stems** without the model, a dialog tells you what is needed and offers **DOWNLOAD NOW** and **NOT NOW**. Your music stays on your computer; only the model comes down, once, and from then on stems work without internet.
+From version 0.7, OpenDJDecks asks before it downloads anything. The separation model (about 158 MB) is not part of the app. The first time you choose **Separate stems** without the model, a dialog tells you what is needed and offers **DOWNLOAD NOW** and **NOT NOW**. Your music stays on your computer; only the model comes down, once, and from then on stems work without internet.
 
-While a deck plays or a mix records, no dialog covers the screen. A slim notice under the top bar offers the download, and the dialog follows when the music stops. **NOT NOW** holds for the rest of the session: nothing asks again by itself, and pressing a stem key brings back the notice with the download on it.
+While a deck plays or a mix records, no dialog covers the screen. A slim notice under the top bar offers the download, and the dialog follows when the music stops. **NOT NOW** holds for the rest of the session: nothing asks again by itself, and choosing **Separate stems** brings back the notice with the download on it.
 
 The download runs in the background with progress in the same notice and you can keep playing; **CANCEL** stops it, and the next **DOWNLOAD** carries on where it stopped. The model's checksum is verified before it is used. Everything is in **Preferences › Analysis › Stems**, including the size on disk and **REMOVE MODEL**. Removing the model does not remove stems you already separated.
 
@@ -93,6 +95,6 @@ From version 0.7, a download that stopped never leaves stems broken for good, an
 1. Open **Preferences › Analysis**. In the **Stems** section the status says **Incomplete** or **Damaged**.
 2. For **Incomplete**, press **DOWNLOAD**: it picks up where it stopped.
 3. If that does not help, or the status says **Damaged**, press **DELETE AND DOWNLOAD AGAIN**. It removes every partial, damaged or old model file first and starts from nothing.
-4. Wait until the status says **Installed**, then press a stem key again. Tracks already on a deck are separated automatically.
+4. Wait until the status says **Installed**. Tracks you chose with **Separate stems** while the model was missing go ahead now; tracks on the decks are not separated by themselves.
 
 If the notice said **No internet connection**, check your network first. If it said there was **not enough free disk space**, make room and press **RETRY**. Removing or downloading the model again never touches stems you already separated.

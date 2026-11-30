@@ -117,7 +117,16 @@ fn set_background(app: &App, pause: bool) {
 
 /// Frame tick: keep awake and pause background work while decks play.
 pub(crate) fn frame(app: &App, state: &od_engine::EngineState) {
-    let playing = decks_playing(app, state);
+    update(app, decks_playing(app, state));
+}
+
+/// Frame tick without a running engine: nothing plays, so paused
+/// background work (the stem queue) resumes after [`RESUME_AFTER`].
+pub(crate) fn frame_without_engine(app: &App) {
+    update(app, false);
+}
+
+fn update(app: &App, playing: bool) {
     let change = BUSY.with(|b| {
         let mut b = b.borrow_mut();
         if playing {

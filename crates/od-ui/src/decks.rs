@@ -882,7 +882,7 @@ fn prepare_in_background(
                     own: own_error.map(Err),
                 });
             } else if stems_follow {
-                // Neither own files nor the cache fit after all: separate.
+                // Neither own files nor the cache fit after all: the mix stays.
                 let _ = tx.send(Prepared {
                     deck,
                     data: mix,
@@ -972,14 +972,8 @@ pub(crate) fn receive_prepared(app: &App) {
             note_own_stems(app, deck, pr.own.as_ref());
         }
         if pr.swap == Some(Swap::NoStems) {
-            if deck != PREVIEW_DECK && app.decks.borrow().loaded_id(deck) == Some(pr.data.id) {
-                let source = app.decks.borrow().loaded[deck]
-                    .as_ref()
-                    .map(|m| (m.id, m.source.clone()));
-                if let Some((id, source)) = source {
-                    request_stems(app, id, &source);
-                }
-            }
+            // No parts in the cache after all: the deck keeps the mix and
+            // says NO STEMS; separation only runs from the library.
             continue;
         }
         if let Some(why) = pr.swap {
@@ -1023,9 +1017,6 @@ pub(crate) fn receive_prepared(app: &App) {
         let title = meta.title.clone();
         let musical_key = meta.musical_key;
         let active_loop = active_loop(&meta.source.cues);
-        if needs_stems && deck != PREVIEW_DECK {
-            request_stems(app, meta.id, &meta.source);
-        }
         let warn = needs_stems && app.decks.borrow().stems_expected[deck];
         if !needs_stems {
             app.decks.borrow_mut().stems_expected[deck] = false;
@@ -1114,7 +1105,7 @@ pub(crate) fn stems_warning(title: &str, deck: usize, separating: bool) -> Strin
         )
     } else {
         od_i18n::trf(
-            "No stems for {} on deck {}: press a stem key to separate it, or prepare the set ahead",
+            "No stems for {} on deck {}: separate it in the library first (Separate stems)",
             &[&title, &(deck + 1)],
         )
     }
@@ -1388,57 +1379,6 @@ impl Decks {
     /// A separation job was queued (the worker exists).
     pub(crate) fn stems_requested(&self) -> bool {
         self.stem_worker.is_some()
-    }
-}
-
-/// Queues stem separation of a loaded track (desktop profile only). Without
-/// the model nothing happens: loading a track never asks for a download;
-/// a part key does ([`crate::stems_model::request`]).
-#[cfg(feature = "separation")]
-fn request_stems(app: &App, track: TrackId, src: &TrackSource) {
-    if app.state.borrow().config.lite || !crate::stems_model::ready(app) {
-        return;
-    }
-    let mut d = app.decks.borrow_mut();
-    if d.stem_progress.contains_key(&track) {
-        return;
-    }
-    let cache = d.stem_cache.clone();
-    // Low-CPU mode keeps half the cores free (set when the worker starts).
-    let threads = crate::low_cpu::separation_threads(
-        crate::low_cpu::on(app),
-        std::thread::available_parallelism().map_or(2, |n| n.get()),
-    );
-    let worker = d.stem_worker.get_or_insert_with(|| {
-        let mut opts = od_stems::StemWorkerOptions::default();
-        opts.separator.threads = threads;
-        od_stems::StemWorker::spawn(cache, opts)
-    });
-    worker.enqueue(od_stems::StemJob {
-        track,
-        path: src.path.clone(),
-        hash: src.hash.clone(),
-    });
-    worker.prioritize(track);
-    d.stem_progress.insert(track, 0.0);
-}
-
-#[cfg(not(feature = "separation"))]
-fn request_stems(_app: &App, _track: TrackId, _src: &TrackSource) {}
-
-/// Queues the tracks on `deck` (all decks: `None`) that have no parts yet.
-pub(crate) fn request_loaded_stems(app: &App, deck: Option<usize>) {
-    let wanted: Vec<(TrackId, TrackSource)> = {
-        let d = app.decks.borrow();
-        (0..DECKS)
-            // The player's deck only when asked for by name ([66]).
-            .filter(|i| deck.map_or(*i != PREVIEW_DECK, |x| x == *i))
-            .filter(|i| d.engine_data[*i].as_ref().is_some_and(|t| !t.has_stems()))
-            .filter_map(|i| d.loaded[i].as_ref().map(|m| (m.id, m.source.clone())))
-            .collect()
-    };
-    for (id, source) in wanted {
-        request_stems(app, id, &source);
     }
 }
 

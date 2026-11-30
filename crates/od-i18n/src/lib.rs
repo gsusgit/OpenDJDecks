@@ -1452,7 +1452,7 @@ const DE: &[(&str, &str)] = &[
     ("Could not set the key: {}", "Tonart ließ sich nicht setzen: {}"),
     ("Deck {}: only {} plays", "Deck {}: nur {} spielt"),
     ("No stems yet for {} on deck {}: separating now, the stem keys work when it is done", "Noch keine Stems für {} auf Deck {}: wird jetzt getrennt, die Stem-Tasten gehen, sobald es fertig ist"),
-    ("No stems for {} on deck {}: press a stem key to separate it, or prepare the set ahead", "Keine Stems für {} auf Deck {}: eine Stem-Taste drücken, um ihn zu trennen, oder das Set vorher vorbereiten"),
+    ("No stems for {} on deck {}: separate it in the library first (Separate stems)", "Keine Stems für {} auf Deck {}: zuerst in der Bibliothek trennen (Stems trennen)"),
     ("QUEUED", "WARTET"),
     ("READY", "BEREIT"),
     ("FAILED", "FEHLER"),

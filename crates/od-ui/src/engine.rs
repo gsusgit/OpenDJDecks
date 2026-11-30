@@ -545,6 +545,7 @@ fn frame(app: &App) {
         player::project_controls(app, state.as_ref());
     }
     let Some(state) = state else {
+        crate::perform_lock::frame_without_engine(app);
         // Before audio starts: empty deck plates, so the layout is complete.
         if app.ui.get_mode() == "perform" {
             decks::show_empty(app);

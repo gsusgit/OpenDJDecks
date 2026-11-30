@@ -209,9 +209,14 @@ pub(crate) fn wire_player(app: &std::rc::Rc<App>) {
         toggle_audition(&a, decks::PREVIEW_DECK, stem);
     });
     let w = std::rc::Rc::downgrade(app);
+    // The player's SEPARATE asks for this track by hand: it joins the
+    // library's queue (as "Separate stems" does).
     g.on_separate(move || {
         if let Some(a) = w.upgrade() {
-            crate::stems_model::part_pressed(&a, decks::PREVIEW_DECK);
+            let id = a.decks.borrow().loaded_id(decks::PREVIEW_DECK);
+            if let Some(id) = id {
+                crate::stems_batch::separate(&a, &[id]);
+            }
         }
     });
 }

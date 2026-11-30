@@ -117,6 +117,13 @@ fn press_part_key(ui: &Ui) {
     ui.pump(50);
 }
 
+/// Asks for the model the way the library's "Separate stems" does (part
+/// keys never ask: they only point to the library).
+fn ask(ui: &Ui) {
+    crate::stems_model::request(&ui.app, &[]);
+    ui.pump(50);
+}
+
 #[test]
 fn loading_a_track_never_asks() {
     let ui = Ui::open((1440, 900));
@@ -131,13 +138,45 @@ fn loading_a_track_never_asks() {
     assert!(!ui.app.decks.borrow().stems_requested());
 }
 
+/// A part key on a track without stems only says so: no dialog, no
+/// download, and with the model installed no separation either.
 #[test]
-fn a_part_key_opens_the_dialog_and_not_now_is_respected() {
+fn a_part_key_only_points_to_the_library() {
     let ui = Ui::open((1440, 900));
     let mock = Mock::new(&[]);
     let _dir = open(&ui, &mock);
     perform(&ui);
+    load_first(&ui);
+    ui.pump(300);
     press_part_key(&ui);
+    assert!(!ui.has("app.stems.prompt"), "no dialog from a part key");
+    assert!(!ui.has("app.stems"), "no notice either");
+    assert!(
+        ui.app.ui.get_status_text().contains("Separate stems"),
+        "says where stems come from: {}",
+        ui.app.ui.get_status_text()
+    );
+    assert_eq!(mock.requests(), 0);
+    // The model arrives: the track on the deck stays as it is.
+    ask(&ui);
+    ui.click("app.stems.prompt.download");
+    assert!(ui.wait_until(30.0, |u| status(u) == ModelStatus::Installed
+        && phase(u) == Phase::Idle));
+    ui.pump(300);
+    assert!(!ui.app.decks.borrow().stems_requested(), "no separation after the install");
+    assert_eq!(crate::stems_batch::count().total, 0);
+    press_part_key(&ui);
+    assert!(!ui.app.decks.borrow().stems_requested(), "nor from a part key");
+    assert_eq!(crate::stems_batch::count().total, 0);
+}
+
+#[test]
+fn asking_opens_the_dialog_and_not_now_is_respected() {
+    let ui = Ui::open((1440, 900));
+    let mock = Mock::new(&[]);
+    let _dir = open(&ui, &mock);
+    perform(&ui);
+    ask(&ui);
     assert!(ui.has("app.stems.prompt"), "the dialog asks");
     assert!(ui.has("app.stems.prompt.download") && ui.has("app.stems.prompt.later"));
     let text = super::harness::find_all(&ui.app.ui, "app.stems.prompt.text")
@@ -155,7 +194,7 @@ fn a_part_key_opens_the_dialog_and_not_now_is_respected() {
     assert!(!ui.has("app.stems.prompt"));
     assert!(ui.app.stems_model.borrow().declined);
     // Pressing again: no dialog for the rest of the session, only the notice.
-    press_part_key(&ui);
+    ask(&ui);
     assert!(!ui.has("app.stems.prompt"), "NOT NOW holds for the session");
     assert!(
         ui.has("app.stems.later") && ui.has("app.stems.download"),
@@ -175,7 +214,7 @@ fn while_music_plays_only_a_notice_then_the_dialog() {
     assert!(ui.wait_until(10.0, |u| {
         crate::engine::snapshot(&u.app).is_some_and(|s| s.decks[0].playing)
     }));
-    press_part_key(&ui);
+    ask(&ui);
     assert!(
         !ui.has("app.stems.prompt"),
         "no modal dialog while music plays"
@@ -202,7 +241,7 @@ fn download_runs_in_the_background_and_ends_installed() {
     let mock = Mock::new(&[]);
     let _dir = open(&ui, &mock);
     perform(&ui);
-    press_part_key(&ui);
+    ask(&ui);
     ui.click("app.stems.prompt.download");
     assert!(!ui.has("app.stems.prompt"), "the dialog closes at once");
     assert!(
@@ -221,7 +260,7 @@ fn a_failed_download_offers_retry_and_help() {
     let mock = Mock::new(&[503]);
     let _dir = open(&ui, &mock);
     perform(&ui);
-    press_part_key(&ui);
+    ask(&ui);
     ui.click("app.stems.prompt.download");
     assert!(ui.wait_until(30.0, |u| phase(u)
         == Phase::Failed(FetchFailure::Server(503))));

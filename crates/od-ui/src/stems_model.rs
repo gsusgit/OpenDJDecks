@@ -354,14 +354,18 @@ pub(crate) fn request(app: &App, tracks: &[TrackId]) -> bool {
     false
 }
 
-/// A part key or the STEM switch of `deck` was pressed without parts.
+/// A part key or the STEM switch of `deck` was pressed without parts: it
+/// only says so. Separation never starts from a deck; the library's
+/// "Separate stems" does it ahead of the set.
 pub(crate) fn part_pressed(app: &App, deck: usize) {
-    if app.decks.borrow().stems_pending(deck) {
+    let Some((track, title)) = app.decks.borrow().loaded(deck).map(|m| (m.id, m.title.clone())) else {
+        return;
+    };
+    // The library is on it: the deck shows QUEUED or the percentage.
+    if crate::stems_batch::is_queued(track) || crate::stems_batch::running(track).is_some() {
         return;
     }
-    if request(app, &[]) {
-        crate::decks::request_loaded_stems(app, Some(deck));
-    }
+    app.status(crate::decks::stems_warning(&title, deck, false));
 }
 
 /// Separation found the model damaged (from the workers' events).
@@ -611,8 +615,9 @@ fn receive(app: &App, msg: Msg) {
             };
             refresh(app);
             app.status("Stem model installed");
-            // What was asked for while the model was missing goes ahead now.
-            crate::decks::request_loaded_stems(app, None);
+            // The library tracks asked for while the model was missing go
+            // ahead now; tracks on the decks are never separated by
+            // themselves.
             if !wanted.is_empty() {
                 crate::stems_batch::separate(app, &wanted);
             }
