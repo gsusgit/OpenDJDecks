@@ -114,6 +114,12 @@ pub enum FeedbackTarget {
     TempoFxRelease {
         unit: u8,
     },
+    /// Tempo FX unit `unit` acts on mixer channel `channel` (1-based; the
+    /// whole channel or one of its parts).
+    TempoFxAssigned {
+        unit: u8,
+        channel: u8,
+    },
     /// Channel FX selection button, by effect name.
     ChannelFx(String),
     /// FX part button: on while the Channel FX acts on that part (every

@@ -23,7 +23,7 @@ Which controllers OpenDJDecks knows and how far each is confirmed. A model count
 |---|---|---|---|---|
 | compatible with DDJ-FLX10 | 4 | built in | MIDI port name `DDJ-FLX10` | partly confirmed: 10 verified, 461 partial, 14 untested |
 | compatible with DDJ-FLX4 | 2 | built in | MIDI port name `DDJ-FLX4` | not confirmed: 0 verified, 219 partial, 2 untested |
-| compatible with MX2 | 2 | built in | USB HID, IDs `17CC:2420` | not confirmed: 0 verified, 17 partial, 34 untested |
+| compatible with MX2 | 2 | built in | USB HID, IDs `17CC:2420` | not confirmed: 0 verified, 17 partial, 38 untested |
 | Any two-deck entry-level controller | 2 | guided setup, template `two-deck-entry` (76 controls) | the port of the unit you set up | not confirmed: your own capture, nobody else's unit |
 | Any two-deck battle-style controller | 2 | guided setup, template `two-deck-battle` (74 controls) | the port of the unit you set up | not confirmed: your own capture, nobody else's unit |
 | Any four-deck controller | 4 | guided setup, template `four-deck` (134 controls) | the port of the unit you set up | not confirmed: your own capture, nobody else's unit |
@@ -97,7 +97,7 @@ A few DDJ-FLX10 controls are verified on one unit: browsing and loading, PLAY, h
 |---|---|---|---|---|
 | DDJ-FLX10 | 485 | 10 | 461 | 14 |
 | DDJ-FLX4 | 221 | 0 | 219 | 2 |
-| MX2 | 51 | 0 | 17 | 34 |
+| MX2 | 55 | 0 | 17 | 38 |
 
 ### DDJ-FLX10
 
@@ -870,4 +870,8 @@ A few DDJ-FLX10 controls are verified on one unit: browsing and loading, PLAY, h
 | Headphone level | input | untested |
 | TT (vinyl mode) | input | untested |
 | JOG (CD mode) | input | untested |
+| FX 1 assign (channel 1) | input | untested |
+| FX 2 assign (channel 1) | input | untested |
+| FX 1 assign (channel 2) | input | untested |
+| FX 2 assign (channel 2) | input | untested |
 <!-- hardware-status:end -->

@@ -1238,6 +1238,13 @@ pub fn parse_target(
         "tempo_fx.release" => FeedbackTarget::TempoFxRelease {
             unit: u("unit").unwrap_or(1),
         },
+        "tempo_fx.assigned" => FeedbackTarget::TempoFxAssigned {
+            unit: u("unit").unwrap_or(1),
+            channel: match u("channel")? {
+                0 => return Err(targ_err(name, "channel is 1-based")),
+                c => c,
+            },
+        },
         "channel_fx" => FeedbackTarget::ChannelFx(s("effect")?),
         "channel_fx.part" => FeedbackTarget::ChannelFxPart({
             let st = s("stem")?;

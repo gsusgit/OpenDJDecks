@@ -453,6 +453,9 @@ pub enum TempoFxAction {
     Select(String),
     /// Route the unit to a mixer channel (1-based) or `0` for master.
     Assign(u8),
+    /// The channel's FX key for this unit (1-based channel): the unit goes
+    /// to the channel, or back to master when it is there already.
+    AssignToggle(u8),
     /// A build-up that reaches its top on the next 8, 16 or 32 bar line
     /// (press again: off).
     BuildUp(u8),

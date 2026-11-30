@@ -231,6 +231,7 @@ release.
 | `tempo_fx.level` | absolute | `unit` | |
 | `tempo_fx.select` | press | `effect` (name), `unit` | |
 | `tempo_fx.assign` | press | `channel` (0 = master), `unit` | |
+| `tempo_fx.assign_toggle` | press | `channel` (1-based), `unit` | the unit goes to the channel; pressed while it is there (whole channel or a part), back to master |
 | `tempo_fx.build_up` | press | `bars` = `8` / `16` / `32` (default 16), `unit` | `BuildUp(bars)`: a build-up that peaks on the next line of that many bars and drops; the same press again stops it |
 | `fx_panic` | press | | `FxPanic`: every effect off at once (both Tempo FX units with tails, exit and hold FX, the channel FX knobs) |
 | `channel_fx.select` | press | `effect` | |
@@ -411,6 +412,7 @@ deck = 1
 | `mixer.crossfader_assign` | `side` |
 | `master.vu_left`, `master.vu_right` (level), `master_cue` | |
 | `tempo_fx.on`, `tempo_fx.release` | `unit` (default 1) |
+| `tempo_fx.assigned` | `unit` (default 1), `channel` (1-based): lit while the unit acts on that channel |
 | `channel_fx` | `effect` |
 | `channel_fx.part` | `stem` = `vocals` / `drums` / `bass` / `inst`: on while the Channel FX acts on that part; every part on while it acts on the whole channel |
 | `sampler.cue`, `recording` | |

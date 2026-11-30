@@ -31,10 +31,11 @@
 # buttons, with shift: the beat jump size; push not mapped), the pads
 # in the deck's pad mode (with shift: delete a hot cue), the HOTCUE,
 # STEM and FLUX LOOP pad mode buttons (HOT CUE, STEMS, ROLL), key lock,
-# REV, FLX and the jog mode buttons (TT: vinyl, JOG: CD). Lights (output
-# report 0x80): PLAY, CUE, SYNC, MASTER, KEYLOCK, SHIFT, the headphone cue
-# keys, REV, FLX, the four pad mode buttons and TT / JOG, dim when off and
-# full when on. Pads, effects, meters and the
+# REV, FLX, the jog mode buttons (TT: vinyl, JOG: CD) and the FX 1 / FX 2
+# keys under each TRIM (Tempo FX unit on this channel, again: back to
+# master). Lights (output report 0x80): PLAY, CUE, SYNC, MASTER, KEYLOCK,
+# SHIFT, the headphone cue keys, REV, FLX, the four pad mode buttons,
+# TT / JOG and the FX 1 / FX 2 keys, dim when off and full when on. Pads, effects, meters and the
 # other lights are not mapped yet.
 # Entries with `verify = true` have not been checked on a unit with
 # OpenDJDecks (direction or behaviour unknown).
@@ -1044,6 +1045,49 @@ action = "deck.jog_mode"
 args = { mode = "cd" }
 verify = true
 
+# FX keys under each TRIM [M]: FX 1 / FX 2 put Tempo FX unit 1 / 2 on this
+# channel; pressed while the unit is here, it goes back to master. One
+# channel per unit: the key on the other channel takes the unit over.
+[[hid_input]]
+name = "FX 1 assign (channel 1)"
+report = 0x01
+byte = 0x08
+mask = 0x10
+deck = 1
+action = "tempo_fx.assign_toggle"
+args = { unit = 1, channel = 1 }
+verify = true
+
+[[hid_input]]
+name = "FX 2 assign (channel 1)"
+report = 0x01
+byte = 0x08
+mask = 0x20
+deck = 1
+action = "tempo_fx.assign_toggle"
+args = { unit = 2, channel = 1 }
+verify = true
+
+[[hid_input]]
+name = "FX 1 assign (channel 2)"
+report = 0x01
+byte = 0x09
+mask = 0x01
+deck = 2
+action = "tempo_fx.assign_toggle"
+args = { unit = 1, channel = 2 }
+verify = true
+
+[[hid_input]]
+name = "FX 2 assign (channel 2)"
+report = 0x01
+byte = 0x09
+mask = 0x02
+deck = 2
+action = "tempo_fx.assign_toggle"
+args = { unit = 2, channel = 2 }
+verify = true
+
 # ---------------------------------------------------------------------------
 # Lights: output report 0x80, 105 bytes after the report ID, one byte per
 # light (offsets counted with the report ID at 0) [M]. Colour bytes: green
@@ -1054,7 +1098,9 @@ verify = true
 # byte and either lights it. The pad mode buttons light the deck's pad
 # mode: HOTCUE = HOT CUE, STEM = STEMS, FLUX LOOP = ROLL; PATTERN follows
 # the app's PATTERN mode, which the unit does not select (stays dim). TT
-# is lit in vinyl mode, JOG in CD mode (the same state, inverted). The whole report is written on change, at most every
+# is lit in vinyl mode, JOG in CD mode (the same state, inverted). The FX
+# keys under the TRIMs are orange (0x0C / 0x0E), full while their unit is
+# on the channel. The whole report is written on change, at most every
 # 20 ms, and zeroed when the app lets go of the unit.
 
 [[hid_output_report]]
@@ -1389,4 +1435,48 @@ target = "deck.vinyl"
 invert = true
 on = 0x2E
 off = 0x2C
+verify = true
+
+[[hid_output]]
+name = "FX 1 assign light"
+report = 0x80
+offset = 0x3D
+deck = 1
+target = "tempo_fx.assigned"
+args = { unit = 1, channel = 1 }
+on = 0x0E
+off = 0x0C
+verify = true
+
+[[hid_output]]
+name = "FX 2 assign light"
+report = 0x80
+offset = 0x3E
+deck = 1
+target = "tempo_fx.assigned"
+args = { unit = 2, channel = 1 }
+on = 0x0E
+off = 0x0C
+verify = true
+
+[[hid_output]]
+name = "FX 1 assign light"
+report = 0x80
+offset = 0x41
+deck = 2
+target = "tempo_fx.assigned"
+args = { unit = 1, channel = 2 }
+on = 0x0E
+off = 0x0C
+verify = true
+
+[[hid_output]]
+name = "FX 2 assign light"
+report = 0x80
+offset = 0x42
+deck = 2
+target = "tempo_fx.assigned"
+args = { unit = 2, channel = 2 }
+on = 0x0E
+off = 0x0C
 verify = true

@@ -29,7 +29,7 @@ fn ms(t: Instant, n: u64) -> Instant {
 }
 
 /// (deck 1 offset, deck 2 offset, dim, full) of the transport lights.
-const LIGHTS: [(usize, usize, u8, u8); 14] = [
+const LIGHTS: [(usize, usize, u8, u8); 16] = [
     (0x0D, 0x2B, 0x48, 0x4A), // SHIFT, white
     (0x0E, 0x2C, 0x2C, 0x2E), // SYNC, blue
     (0x0F, 0x2D, 0x2C, 0x2E), // MASTER, blue
@@ -44,6 +44,8 @@ const LIGHTS: [(usize, usize, u8, u8); 14] = [
     (0x13, 0x31, 0x2C, 0x2E), // PATTERN mode, blue
     (0x14, 0x32, 0x2C, 0x2E), // FLUX LOOP mode, blue
     (0x0B, 0x29, 0x2C, 0x2E), // TT (vinyl), blue
+    (0x3D, 0x41, 0x0C, 0x0E), // FX 1 assign (channel 1 / 2), orange
+    (0x3E, 0x42, 0x0C, 0x0E), // FX 2 assign (channel 1 / 2), orange
 ];
 
 #[test]
@@ -244,4 +246,19 @@ fn tt_and_jog_show_the_jog_mode() {
     let r = &s.poll_hid_output(ms(t, 30))[0];
     assert_eq!((r[0x0B], r[0x0C]), (0x2E, 0x2C), "deck 1 vinyl: TT full, JOG dim");
     assert_eq!((r[0x29], r[0x2A]), (0x2C, 0x2E), "deck 2 CD: TT dim, JOG full");
+}
+
+#[test]
+fn fx_assign_keys_light_while_their_unit_is_on_the_channel() {
+    let mut s = mx2();
+    let t = Instant::now();
+    s.poll_hid_output(t);
+    let assigned = |unit, channel, on| {
+        ControlFeedback::led(FeedbackTarget::TempoFxAssigned { unit, channel }, on)
+    };
+    s.feedback(&assigned(1, 2, true));
+    s.feedback(&assigned(2, 1, true));
+    let r = &s.poll_hid_output(ms(t, 30))[0];
+    assert_eq!((r[0x3D], r[0x3E]), (0x0C, 0x0E), "channel 1: FX 2 lit");
+    assert_eq!((r[0x41], r[0x42]), (0x0E, 0x0C), "channel 2: FX 1 lit");
 }

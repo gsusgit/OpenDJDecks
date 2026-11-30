@@ -436,6 +436,7 @@ fn tempo_fx_action(app: &App, u: usize, action: TempoFxAction) {
             u,
             TempoFxCommand::SetTarget(fx::target_from_number(ch as i32)),
         ),
+        TempoFxAction::AssignToggle(ch) => fx::toggle_channel(app, u, ch),
         TempoFxAction::BuildUp(bars) => fx::build_up(app, u, bars),
     }
 }
@@ -884,6 +885,15 @@ pub(crate) fn feedback(app: &App) {
                 state.tempo_fx[u].release.is_some(),
             ),
         );
+        for c in 1..=decks::DECKS as u8 {
+            ctrl.send_feedback(
+                None,
+                ControlFeedback::led(
+                    FeedbackTarget::TempoFxAssigned { unit, channel: c },
+                    fx::on_channel(state.tempo_fx[u].target, c),
+                ),
+            );
+        }
     }
     for name in crate::settings::CHANNEL_FX {
         ctrl.send_feedback(

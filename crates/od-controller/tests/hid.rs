@@ -474,3 +474,24 @@ fn tt_and_jog_set_the_jog_mode() {
         assert!(s.handle_hid_report(&buttons(&[])).actions.is_empty(), "release");
     }
 }
+
+/// The FX keys under the TRIMs: unit 1 / 2 on that channel (a toggle).
+#[test]
+fn fx_keys_under_the_trims_toggle_the_unit_on_the_channel() {
+    let mut s = mx2();
+    s.handle_hid_report(&buttons(&[]));
+    for (ch, fx1, fx2) in [(1u8, (0x08, 0x10), (0x08, 0x20)), (2, (0x09, 0x01), (0x09, 0x02))] {
+        for (unit, key) in [(1u8, fx1), (2, fx2)] {
+            let a = s.handle_hid_report(&buttons(&[key])).actions;
+            assert_eq!(
+                a,
+                vec![ControlAction::TempoFx {
+                    unit,
+                    action: TempoFxAction::AssignToggle(ch),
+                }],
+                "channel {ch} FX {unit}"
+            );
+            assert!(s.handle_hid_report(&buttons(&[])).actions.is_empty(), "release");
+        }
+    }
+}

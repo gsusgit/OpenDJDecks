@@ -239,6 +239,7 @@ pub const ACTION_NAMES: &[&str] = &[
     "tempo_fx.select_prev",
     "tempo_fx.select",
     "tempo_fx.assign",
+    "tempo_fx.assign_toggle",
     "tempo_fx.build_up",
     "fx_panic",
     "channel_fx.select",
@@ -699,6 +700,13 @@ pub fn parse_action(name: &str, args: &Table) -> Result<ActionTemplate, MappingE
                 "tempo_fx.assign" => {
                     let ch = a.u8("channel")?;
                     (Button, on_press(move |_| fx(TempoFxAction::Assign(ch))))
+                }
+                "tempo_fx.assign_toggle" => {
+                    let ch = a.u8("channel")?;
+                    if ch == 0 {
+                        return Err(a.err("channel is 1-based"));
+                    }
+                    (Button, on_press(move |_| fx(TempoFxAction::AssignToggle(ch))))
                 }
                 "tempo_fx.build_up" => {
                     let bars = a.u8_or("bars", 16)?;

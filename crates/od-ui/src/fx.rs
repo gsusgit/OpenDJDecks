@@ -442,6 +442,33 @@ fn send_slot(app: &App, u: usize, slot: usize, cmd: TempoFxCommand) {
     }
 }
 
+/// Whether a unit with target `t` acts on mixer channel `ch` (1-based):
+/// the whole channel or one of its parts.
+pub(crate) fn on_channel(t: FxTarget, ch: u8) -> bool {
+    ch > 0 && target_number(t) == ch as i32 && matches!(t, FxTarget::Channel(_) | FxTarget::Part(..))
+}
+
+/// The target after a channel's FX key for a unit now on `current`: the
+/// channel, or master when the unit is on that channel already.
+pub(crate) fn toggled_target(current: FxTarget, ch: u8) -> FxTarget {
+    if on_channel(current, ch) {
+        FxTarget::Master
+    } else {
+        target_from_number(ch as i32)
+    }
+}
+
+/// A channel's FX key for unit `u` (0-based), channel `ch` 1-based
+/// ([`toggled_target`]). One channel per unit: the key of another
+/// channel takes the unit over.
+pub(crate) fn toggle_channel(app: &App, u: usize, ch: u8) {
+    engine::ensure_engine(app);
+    let current = engine::snapshot(app)
+        .map(|s| s.tempo_fx[u.min(TEMPO_FX_UNITS - 1)].target)
+        .unwrap_or_default();
+    send(app, u, TempoFxCommand::SetTarget(toggled_target(current, ch)));
+}
+
 /// Multi mode on / off for unit `u` (0-based).
 pub(crate) fn toggle_multi(app: &App, u: usize) {
     engine::ensure_engine(app);
@@ -835,6 +862,21 @@ mod tests {
             FxTarget::Channel(3)
         );
         assert_eq!(target_from_number(0), FxTarget::Master);
+    }
+
+    #[test]
+    fn channel_keys_toggle_the_unit_between_channel_and_master() {
+        use od_engine::Stem;
+        assert_eq!(toggled_target(FxTarget::Master, 1), FxTarget::Channel(0));
+        assert_eq!(toggled_target(FxTarget::Channel(0), 1), FxTarget::Master);
+        // Another channel's key takes the unit over (one channel per unit).
+        assert_eq!(toggled_target(FxTarget::Channel(0), 2), FxTarget::Channel(1));
+        assert_eq!(toggled_target(FxTarget::Sampler, 2), FxTarget::Channel(1));
+        // On a part of the channel counts as on the channel.
+        assert_eq!(toggled_target(FxTarget::Part(1, Stem::Vocals), 2), FxTarget::Master);
+        assert!(on_channel(FxTarget::Part(1, Stem::Drums), 2));
+        assert!(!on_channel(FxTarget::Master, 0) && !on_channel(FxTarget::Sampler, 1));
+        assert!(!on_channel(FxTarget::Channel(0), 2));
     }
 
     #[test]
