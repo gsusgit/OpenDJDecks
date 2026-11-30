@@ -33,10 +33,14 @@
 # STEM and FLUX LOOP pad mode buttons (HOT CUE, STEMS, ROLL), key lock,
 # REV, FLX, the jog mode buttons (TT: vinyl, JOG: CD) and the FX 1 / FX 2
 # keys under each TRIM (Tempo FX unit on this channel, again: back to
-# master). Lights (output report 0x80): PLAY, CUE, SYNC, MASTER, KEYLOCK,
-# SHIFT, the headphone cue keys, REV, FLX, the four pad mode buttons,
-# TT / JOG and the FX 1 / FX 2 keys, dim when off and full when on. Pads, effects, meters and the
-# other lights are not mapped yet.
+# master) and each deck's FX section (deck 1: Tempo FX unit 1, deck 2: unit
+# 2): knob 1 dry/wet, knob 2 PARAM, button 1 ON, buttons 2 / 3 beat down /
+# up (with shift: previous / next effect), button 4 Echo Out while held.
+# Lights (output report 0x80): PLAY, CUE, SYNC, MASTER, KEYLOCK, SHIFT,
+# the headphone cue keys, REV, FLX, the four pad mode buttons, TT / JOG,
+# the FX 1 / FX 2 keys, FX ON and FX button 4 (Echo Out), dim when off and
+# full when on. FX knobs 3 / 4, the pad lights, meters and the other
+# lights are not mapped yet.
 # Entries with `verify = true` have not been checked on a unit with
 # OpenDJDecks (direction or behaviour unknown).
 
@@ -1088,6 +1092,180 @@ action = "tempo_fx.assign_toggle"
 args = { unit = 2, channel = 2 }
 verify = true
 
+# FX sections [M]: deck 1's drives Tempo FX unit 1, deck 2's unit 2. Knobs
+# 3 and 4 are not mapped yet.
+[[hid_input]]
+name = "FX dry/wet (unit 1)"
+report = 0x02
+byte = 0x01
+size = 2
+range = 0x0FFF
+deck = 1
+action = "tempo_fx.level"
+args = { unit = 1 }
+verify = true
+
+[[hid_input]]
+name = "FX PARAM (unit 1)"
+report = 0x02
+byte = 0x03
+size = 2
+range = 0x0FFF
+deck = 1
+action = "tempo_fx.param"
+args = { unit = 1 }
+verify = true
+
+[[hid_input]]
+name = "FX ON (unit 1)"
+report = 0x01
+byte = 0x01
+mask = 0x01
+deck = 1
+action = "tempo_fx.toggle"
+args = { unit = 1 }
+verify = true
+
+[[hid_input]]
+name = "FX beat down (unit 1)"
+report = 0x01
+byte = 0x01
+mask = 0x02
+deck = 1
+shift = false
+action = "tempo_fx.beat_down"
+args = { unit = 1 }
+verify = true
+
+[[hid_input]]
+name = "FX previous effect (unit 1)"
+report = 0x01
+byte = 0x01
+mask = 0x02
+deck = 1
+shift = true
+action = "tempo_fx.select_prev"
+args = { unit = 1 }
+verify = true
+
+[[hid_input]]
+name = "FX beat up (unit 1)"
+report = 0x01
+byte = 0x01
+mask = 0x04
+deck = 1
+shift = false
+action = "tempo_fx.beat_up"
+args = { unit = 1 }
+verify = true
+
+[[hid_input]]
+name = "FX next effect (unit 1)"
+report = 0x01
+byte = 0x01
+mask = 0x04
+deck = 1
+shift = true
+action = "tempo_fx.select_next"
+args = { unit = 1 }
+verify = true
+
+[[hid_input]]
+name = "FX Echo Out (unit 1)"
+report = 0x01
+byte = 0x01
+mask = 0x08
+deck = 1
+action = "tempo_fx.release"
+args = { unit = 1 }
+verify = true
+
+[[hid_input]]
+name = "FX dry/wet (unit 2)"
+report = 0x02
+byte = 0x09
+size = 2
+range = 0x0FFF
+deck = 2
+action = "tempo_fx.level"
+args = { unit = 2 }
+verify = true
+
+[[hid_input]]
+name = "FX PARAM (unit 2)"
+report = 0x02
+byte = 0x0B
+size = 2
+range = 0x0FFF
+deck = 2
+action = "tempo_fx.param"
+args = { unit = 2 }
+verify = true
+
+[[hid_input]]
+name = "FX ON (unit 2)"
+report = 0x01
+byte = 0x04
+mask = 0x40
+deck = 2
+action = "tempo_fx.toggle"
+args = { unit = 2 }
+verify = true
+
+[[hid_input]]
+name = "FX beat down (unit 2)"
+report = 0x01
+byte = 0x04
+mask = 0x80
+deck = 2
+shift = false
+action = "tempo_fx.beat_down"
+args = { unit = 2 }
+verify = true
+
+[[hid_input]]
+name = "FX previous effect (unit 2)"
+report = 0x01
+byte = 0x04
+mask = 0x80
+deck = 2
+shift = true
+action = "tempo_fx.select_prev"
+args = { unit = 2 }
+verify = true
+
+[[hid_input]]
+name = "FX beat up (unit 2)"
+report = 0x01
+byte = 0x05
+mask = 0x01
+deck = 2
+shift = false
+action = "tempo_fx.beat_up"
+args = { unit = 2 }
+verify = true
+
+[[hid_input]]
+name = "FX next effect (unit 2)"
+report = 0x01
+byte = 0x05
+mask = 0x01
+deck = 2
+shift = true
+action = "tempo_fx.select_next"
+args = { unit = 2 }
+verify = true
+
+[[hid_input]]
+name = "FX Echo Out (unit 2)"
+report = 0x01
+byte = 0x05
+mask = 0x02
+deck = 2
+action = "tempo_fx.release"
+args = { unit = 2 }
+verify = true
+
 # ---------------------------------------------------------------------------
 # Lights: output report 0x80, 105 bytes after the report ID, one byte per
 # light (offsets counted with the report ID at 0) [M]. Colour bytes: green
@@ -1100,7 +1278,8 @@ verify = true
 # the app's PATTERN mode, which the unit does not select (stays dim). TT
 # is lit in vinyl mode, JOG in CD mode (the same state, inverted). The FX
 # keys under the TRIMs are orange (0x0C / 0x0E), full while their unit is
-# on the channel. The whole report is written on change, at most every
+# on the channel. In the FX sections (orange too) ON is full while the unit
+# is on and button 4 while Echo Out is held; buttons 2 / 3 stay dark. The whole report is written on change, at most every
 # 20 ms, and zeroed when the app lets go of the unit.
 
 [[hid_output_report]]
@@ -1477,6 +1656,46 @@ offset = 0x42
 deck = 2
 target = "tempo_fx.assigned"
 args = { unit = 2, channel = 2 }
+on = 0x0E
+off = 0x0C
+verify = true
+
+[[hid_output]]
+name = "FX ON light (unit 1)"
+report = 0x80
+offset = 0x01
+target = "tempo_fx.on"
+args = { unit = 1 }
+on = 0x0E
+off = 0x0C
+verify = true
+
+[[hid_output]]
+name = "FX Echo Out light (unit 1)"
+report = 0x80
+offset = 0x04
+target = "tempo_fx.release"
+args = { unit = 1 }
+on = 0x0E
+off = 0x0C
+verify = true
+
+[[hid_output]]
+name = "FX ON light (unit 2)"
+report = 0x80
+offset = 0x1F
+target = "tempo_fx.on"
+args = { unit = 2 }
+on = 0x0E
+off = 0x0C
+verify = true
+
+[[hid_output]]
+name = "FX Echo Out light (unit 2)"
+report = 0x80
+offset = 0x22
+target = "tempo_fx.release"
+args = { unit = 2 }
 on = 0x0E
 off = 0x0C
 verify = true

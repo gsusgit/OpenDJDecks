@@ -231,6 +231,7 @@ pub const ACTION_NAMES: &[&str] = &[
     "tempo_fx.toggle",
     "tempo_fx.release",
     "tempo_fx.level",
+    "tempo_fx.param",
     "tempo_fx.beat_down",
     "tempo_fx.beat_up",
     "tempo_fx.auto_beat",
@@ -683,6 +684,12 @@ pub fn parse_action(name: &str, args: &Table) -> Result<ActionTemplate, MappingE
                     Absolute,
                     Box::new(move |_, v: InputValue| Some(fx(TempoFxAction::Level(v.unit()))))
                         as Producer,
+                ),
+                "tempo_fx.param" => (
+                    Absolute,
+                    Box::new(move |_, v: InputValue| {
+                        Some(fx(TempoFxAction::Param(bipolar(v.unit()))))
+                    }) as Producer,
                 ),
                 "tempo_fx.beat_down" => (Button, on_press(move |_| fx(TempoFxAction::BeatDown))),
                 "tempo_fx.beat_up" => (Button, on_press(move |_| fx(TempoFxAction::BeatUp))),

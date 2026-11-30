@@ -443,6 +443,8 @@ pub enum TempoFxAction {
     /// Momentary "release" style effect.
     Release(bool),
     Level(f32),
+    /// Parameter of the current effect, −1..=1 (the screen's PARAM knob).
+    Param(f32),
     BeatDown,
     BeatUp,
     AutoBeat,
@@ -519,6 +521,7 @@ pub enum ParamTarget {
     HeadphoneMix,
     HeadphoneLevel,
     TempoFxLevel { unit: u8 },
+    TempoFxParam { unit: u8 },
     SamplerVolume,
 }
 
@@ -527,7 +530,9 @@ impl ParamTarget {
     pub fn is_bipolar(self) -> bool {
         matches!(
             self,
-            ParamTarget::Tempo { .. } | ParamTarget::ChannelFx { .. }
+            ParamTarget::Tempo { .. }
+                | ParamTarget::ChannelFx { .. }
+                | ParamTarget::TempoFxParam { .. }
         )
     }
 
@@ -604,6 +609,10 @@ impl ParamTarget {
                 unit,
                 action: TempoFxAction::Level(value),
             },
+            ParamTarget::TempoFxParam { unit } => A::TempoFx {
+                unit,
+                action: TempoFxAction::Param(value),
+            },
             ParamTarget::SamplerVolume => A::Sampler(SamplerAction::Volume(value)),
         }
     }
@@ -643,6 +652,10 @@ impl ControlAction {
                 unit,
                 action: TempoFxAction::Level(v),
             } => (ParamTarget::TempoFxLevel { unit: *unit }, *v),
+            A::TempoFx {
+                unit,
+                action: TempoFxAction::Param(v),
+            } => (ParamTarget::TempoFxParam { unit: *unit }, *v),
             A::Sampler(SamplerAction::Volume(v)) => (ParamTarget::SamplerVolume, *v),
             _ => return None,
         })

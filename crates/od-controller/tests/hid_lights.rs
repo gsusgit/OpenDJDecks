@@ -29,7 +29,7 @@ fn ms(t: Instant, n: u64) -> Instant {
 }
 
 /// (deck 1 offset, deck 2 offset, dim, full) of the transport lights.
-const LIGHTS: [(usize, usize, u8, u8); 16] = [
+const LIGHTS: [(usize, usize, u8, u8); 18] = [
     (0x0D, 0x2B, 0x48, 0x4A), // SHIFT, white
     (0x0E, 0x2C, 0x2C, 0x2E), // SYNC, blue
     (0x0F, 0x2D, 0x2C, 0x2E), // MASTER, blue
@@ -46,6 +46,8 @@ const LIGHTS: [(usize, usize, u8, u8); 16] = [
     (0x0B, 0x29, 0x2C, 0x2E), // TT (vinyl), blue
     (0x3D, 0x41, 0x0C, 0x0E), // FX 1 assign (channel 1 / 2), orange
     (0x3E, 0x42, 0x0C, 0x0E), // FX 2 assign (channel 1 / 2), orange
+    (0x01, 0x1F, 0x0C, 0x0E), // FX ON (unit 1 / 2), orange
+    (0x04, 0x22, 0x0C, 0x0E), // FX Echo Out (unit 1 / 2), orange
 ];
 
 #[test]
@@ -261,4 +263,16 @@ fn fx_assign_keys_light_while_their_unit_is_on_the_channel() {
     let r = &s.poll_hid_output(ms(t, 30))[0];
     assert_eq!((r[0x3D], r[0x3E]), (0x0C, 0x0E), "channel 1: FX 2 lit");
     assert_eq!((r[0x41], r[0x42]), (0x0E, 0x0C), "channel 2: FX 1 lit");
+}
+
+#[test]
+fn fx_on_and_echo_out_light_per_unit() {
+    let mut s = mx2();
+    let t = Instant::now();
+    s.poll_hid_output(t);
+    s.feedback(&ControlFeedback::led(FeedbackTarget::TempoFxOn { unit: 1 }, true));
+    s.feedback(&ControlFeedback::led(FeedbackTarget::TempoFxRelease { unit: 2 }, true));
+    let r = &s.poll_hid_output(ms(t, 30))[0];
+    assert_eq!((r[0x01], r[0x04]), (0x0E, 0x0C), "unit 1: ON lit");
+    assert_eq!((r[0x1F], r[0x22]), (0x0C, 0x0E), "unit 2: Echo Out lit");
 }

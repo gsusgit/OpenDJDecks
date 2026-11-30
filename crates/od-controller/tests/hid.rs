@@ -422,7 +422,8 @@ fn reports_of_other_ids_or_too_short_send_nothing() {
     assert!(s.handle_hid_report(&[]).actions.is_empty());
     assert!(s.handle_hid_report(&[0x7F, 1, 2, 3]).actions.is_empty());
     s.handle_hid_report(&buttons(&[]));
-    assert!(s.handle_hid_report(&[0x01, 0xFF]).actions.is_empty());
+    // Byte 1 holds the FX buttons of deck 1; its library keys are unmapped.
+    assert!(s.handle_hid_report(&[0x01, 0xF0]).actions.is_empty());
 }
 
 #[test]
@@ -493,5 +494,48 @@ fn fx_keys_under_the_trims_toggle_the_unit_on_the_channel() {
             );
             assert!(s.handle_hid_report(&buttons(&[])).actions.is_empty(), "release");
         }
+    }
+}
+
+/// The FX sections: deck 1 drives Tempo FX unit 1, deck 2 unit 2.
+#[test]
+fn fx_sections_drive_their_tempo_fx_unit() {
+    let mut s = mx2();
+    s.handle_hid_report(&buttons(&[]));
+    s.handle_hid_report(&knobs(&[]));
+    let fx = |unit, action| ControlAction::TempoFx { unit, action };
+    for (unit, b, level, param, shift) in [
+        (1u8, [(0x01, 0x01), (0x01, 0x02), (0x01, 0x04), (0x01, 0x08)], 0x01, 0x03, (0x02, 0x10)),
+        (2, [(0x04, 0x40), (0x04, 0x80), (0x05, 0x01), (0x05, 0x02)], 0x09, 0x0B, (0x06, 0x04)),
+    ] {
+        let press = |s: &mut ControllerSession, held: &[(usize, u8)]| {
+            let a = s.handle_hid_report(&buttons(held)).actions;
+            s.handle_hid_report(&buttons(&[]));
+            a
+        };
+        assert_eq!(press(&mut s, &[b[0]]), vec![fx(unit, TempoFxAction::Toggle)], "ON");
+        assert_eq!(press(&mut s, &[b[1]]), vec![fx(unit, TempoFxAction::BeatDown)]);
+        assert_eq!(press(&mut s, &[b[2]]), vec![fx(unit, TempoFxAction::BeatUp)]);
+        // Echo Out while held.
+        assert_eq!(
+            s.handle_hid_report(&buttons(&[b[3]])).actions,
+            vec![fx(unit, TempoFxAction::Release(true))]
+        );
+        assert_eq!(
+            s.handle_hid_report(&buttons(&[])).actions,
+            vec![fx(unit, TempoFxAction::Release(false))]
+        );
+        // Shift + 2 / 3: previous / next effect.
+        s.handle_hid_report(&buttons(&[shift]));
+        let a = s.handle_hid_report(&buttons(&[shift, b[1]])).actions;
+        assert_eq!(a, vec![fx(unit, TempoFxAction::SelectPrev)], "shift + 2");
+        s.handle_hid_report(&buttons(&[shift]));
+        let a = s.handle_hid_report(&buttons(&[shift, b[2]])).actions;
+        assert_eq!(a, vec![fx(unit, TempoFxAction::SelectNext)], "shift + 3");
+        s.handle_hid_report(&buttons(&[]));
+        // Knob 1 dry/wet 0..1, knob 2 PARAM -1..1 (here both at the top).
+        let a = s.handle_hid_report(&knobs(&[(level, 0x0FFF), (param, 0x0FFF)])).actions;
+        assert!(a.contains(&fx(unit, TempoFxAction::Level(1.0))), "{a:?}");
+        assert!(a.contains(&fx(unit, TempoFxAction::Param(1.0))), "{a:?}");
     }
 }

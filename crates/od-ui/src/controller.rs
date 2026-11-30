@@ -421,6 +421,7 @@ fn tempo_fx_action(app: &App, u: usize, action: TempoFxAction) {
         // The momentary release button: echo out, as on the hardware.
         TempoFxAction::Release(on) => fx::release(app, u, ExitFxKind::EchoOut, on),
         TempoFxAction::Level(v) => fx::send(app, u, TempoFxCommand::SetLevel(v)),
+        TempoFxAction::Param(v) => fx::send(app, u, TempoFxCommand::SetParam(v)),
         TempoFxAction::BeatDown => fx::step_unit_beats(app, u, -1),
         TempoFxAction::BeatUp => fx::step_unit_beats(app, u, 1),
         TempoFxAction::AutoBeat => fx::auto_beat(app, u),

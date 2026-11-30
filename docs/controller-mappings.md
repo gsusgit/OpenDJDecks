@@ -229,6 +229,7 @@ release.
 | `tempo_fx.toggle`, `tempo_fx.beat_down`, `tempo_fx.beat_up`, `tempo_fx.auto_beat`, `tempo_fx.tap`, `tempo_fx.select_next`, `tempo_fx.select_prev` | press | `unit` (default 1) | |
 | `tempo_fx.release` | momentary | `unit` | |
 | `tempo_fx.level` | absolute | `unit` | |
+| `tempo_fx.param` | absolute | `unit` | parameter of the current effect (the screen's PARAM knob), centre = 0 |
 | `tempo_fx.select` | press | `effect` (name), `unit` | |
 | `tempo_fx.assign` | press | `channel` (0 = master), `unit` | |
 | `tempo_fx.assign_toggle` | press | `channel` (1-based), `unit` | the unit goes to the channel; pressed while it is there (whole channel or a part), back to master |
