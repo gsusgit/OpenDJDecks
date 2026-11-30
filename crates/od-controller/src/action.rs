@@ -251,6 +251,15 @@ pub enum DeckAction {
     },
     LoopHalve,
     LoopDouble,
+    /// Loop encoder turned, as the deck's ½ / 2× buttons: the deck's loop
+    /// size (the beats an auto loop gets) halves (`steps < 0`) or doubles
+    /// per step, a running loop with it.
+    LoopSize {
+        steps: i32,
+    },
+    /// Loop encoder pushed, as the deck's LOOP button: a running loop is
+    /// left, else an auto loop of the deck's loop size starts.
+    LoopToggle,
     /// LOOP IN・1/2X: halves a running loop, else sets the loop in point.
     LoopInOrHalve,
     /// LOOP OUT・2X: doubles a running loop, else sets the loop out point.

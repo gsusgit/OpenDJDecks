@@ -188,6 +188,8 @@ release.
 | `deck.auto_loop` | press | `beats` | `AutoLoop { beats }` |
 | `deck.auto_loop_or_exit` | press | `beats` | `AutoLoopOrExit { beats }`: a running loop is left, otherwise an auto loop of `beats` starts; a held loop roll stays |
 | `deck.loop_roll` | momentary | `beats` | `LoopRoll { beats, pressed }` |
+| `deck.loop_size` | relative | | `LoopSize { steps }`: as the deck's ½ / 2× buttons, one per step: the deck's loop size (1/32 … 32 beats, 4 at start; the beats `deck.loop_toggle` and the LOOP button use) halves or doubles, a running loop with it |
+| `deck.loop_toggle` | press | | `LoopToggle`: as the deck's LOOP button: a running loop is left, else an auto loop of the deck's loop size starts |
 | `deck.loop_capture` | press | | `LoopCapture`: the loop just heard (a roll or a loop) becomes a hot loop on the first free pad of the bank, else a memory loop |
 | `deck.phrase_start` | press | | `PhraseStart`: a cued, paused deck starts on the master deck's next phrase; a second press cancels |
 | `deck.bpm_half`, `deck.bpm_double` | press | | `BpmScale(0.5)` / `BpmScale(2.0)`: the track's grid at half or double the tempo (one undo step) |

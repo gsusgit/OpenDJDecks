@@ -512,6 +512,14 @@ fn deck_action(app: &App, d: usize, action: DeckAction) {
             decks::capture_loop(app, d);
             None
         }
+        DeckAction::LoopSize { steps } => {
+            decks::scale_loop(app, d, steps);
+            None
+        }
+        DeckAction::LoopToggle => {
+            decks::toggle_loop(app, d);
+            None
+        }
         DeckAction::BpmScale(f) => {
             decks::bpm_scale(app, d, f as f64);
             None

@@ -1322,6 +1322,62 @@ pub(crate) fn refresh_analysis(app: &App) {
 
 // ── Stems ───────────────────────────────────────────────────────────────
 
+/// Smallest and largest loop size, in beats.
+const LOOP_SIZES: (f64, f64) = (1.0 / 32.0, 32.0);
+
+/// The loop size after `steps` halvings (negative) or doublings, within
+/// 1/32 … 32 beats, and how many steps were taken.
+pub(crate) fn loop_size_after(size: f64, steps: i32) -> (f64, i32) {
+    let mut s = size;
+    let mut taken = 0;
+    for _ in 0..steps.unsigned_abs() {
+        let next = if steps < 0 { s / 2.0 } else { s * 2.0 };
+        if next < LOOP_SIZES.0 - 1e-9 || next > LOOP_SIZES.1 + 1e-9 {
+            break;
+        }
+        s = next;
+        taken += steps.signum();
+    }
+    (s, taken)
+}
+
+/// The deck's loop size halves (`steps < 0`) or doubles per step, and a
+/// running loop with it: the ½ and 2× buttons (one step) and a loop
+/// encoder (one step per detent).
+pub(crate) fn scale_loop(app: &App, d: usize, steps: i32) {
+    let looping = deck_state(app, d)
+        .map(|s| s.loop_state.active)
+        .unwrap_or(false);
+    let (size, taken) = loop_size_after(app.decks.borrow().loop_size[d], steps);
+    if looping {
+        for _ in 0..taken.unsigned_abs() {
+            let cmd = if taken < 0 {
+                DeckCommand::LoopHalve
+            } else {
+                DeckCommand::LoopDouble
+            };
+            engine::deck_cmd(app, d, cmd);
+        }
+    }
+    app.decks.borrow_mut().loop_size[d] = size;
+}
+
+/// What the deck's LOOP button does: leaves a running loop, else starts an
+/// auto loop of the deck's loop size (the size shown).
+pub(crate) fn toggle_loop(app: &App, d: usize) {
+    let looping = deck_state(app, d)
+        .map(|s| s.loop_state.active)
+        .unwrap_or(false);
+    let cmd = if looping {
+        DeckCommand::LoopExit
+    } else {
+        DeckCommand::AutoLoop {
+            beats: app.decks.borrow().loop_size[d],
+        }
+    };
+    engine::deck_cmd(app, d, cmd);
+}
+
 #[cfg(test)]
 impl Decks {
     /// Deck `d`'s key as shown and its cue list.
@@ -3497,23 +3553,7 @@ pub(crate) fn wire(app: &Rc<App>) {
     }));
     ui.on_deck_loop_scale(handler!(app, |a, d: i32, f: f32| {
         engine::ensure_engine(&a);
-        let d = idx(d);
-        let looping = deck_state(&a, d)
-            .map(|s| s.loop_state.active)
-            .unwrap_or(false);
-        if looping {
-            engine::deck_cmd(
-                &a,
-                d,
-                if f < 1.0 {
-                    DeckCommand::LoopHalve
-                } else {
-                    DeckCommand::LoopDouble
-                },
-            );
-        }
-        let mut decks = a.decks.borrow_mut();
-        decks.loop_size[d] = (decks.loop_size[d] * f as f64).clamp(1.0 / 32.0, 32.0);
+        scale_loop(&a, idx(d), if f < 1.0 { -1 } else { 1 });
     }));
     ui.on_deck_beat_jump(handler!(app, |a, d: i32, beats: f32| {
         engine::ensure_engine(&a);
@@ -3634,6 +3674,15 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn loop_size_steps_stay_within_1_32_and_32_beats() {
+        assert_eq!(loop_size_after(4.0, 1), (8.0, 1));
+        assert_eq!(loop_size_after(4.0, -3), (0.5, -3));
+        assert_eq!(loop_size_after(16.0, 3), (32.0, 1));
+        assert_eq!(loop_size_after(1.0 / 16.0, -2), (1.0 / 32.0, -1));
+        assert_eq!(loop_size_after(32.0, 1), (32.0, 0));
+    }
 
     #[test]
     fn hot_cue_events_edit_the_cue_list() {

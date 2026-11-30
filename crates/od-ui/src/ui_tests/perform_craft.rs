@@ -488,6 +488,37 @@ fn controller_loop_keys_halve_and_double_a_running_loop() {
 
 /// [H1] 4 BEAT/EXIT: with a running IN/OUT loop one press leaves it; with no
 /// loop one press sets a 4-beat loop, and a held roll stays.
+/// A loop encoder: turning sets the loop size (and resizes a running
+/// loop), pushing starts a loop of that size or leaves the running one.
+#[test]
+fn controller_loop_encoder_sizes_and_toggles() {
+    use od_controller::{ControlAction, DeckAction};
+    let ui = Ui::open((1440, 900));
+    perform(&ui);
+    with_grid(&ui, ui.fx.tracks[0].0);
+    load(&ui, 0, 0);
+    let act = |ui: &Ui, action: DeckAction| {
+        crate::controller::handle_action(&ui.app, ControlAction::Deck { deck: 1, action });
+    };
+    let beats = |ui: &Ui, b: Option<f64>| {
+        ui.wait_until(5.0, |u| {
+            let l = snapshot(u).decks[0].loop_state;
+            l.active == b.is_some() && (b.is_none() || l.beats == b)
+        })
+    };
+    // 4 beats at start, two steps down: 1 beat.
+    act(&ui, DeckAction::LoopSize { steps: -2 });
+    assert_eq!(ui.app.decks.borrow().loop_size[0], 1.0);
+    act(&ui, DeckAction::LoopToggle);
+    assert!(beats(&ui, Some(1.0)), "{:?}", snapshot(&ui).decks[0].loop_state);
+    // Turning while it runs resizes it.
+    act(&ui, DeckAction::LoopSize { steps: 3 });
+    assert!(beats(&ui, Some(8.0)), "{:?}", snapshot(&ui).decks[0].loop_state);
+    act(&ui, DeckAction::LoopToggle);
+    assert!(beats(&ui, None), "a second push leaves it");
+    assert_eq!(ui.app.decks.borrow().loop_size[0], 8.0);
+}
+
 #[test]
 fn controller_four_beat_exit_leaves_a_running_loop() {
     use od_controller::{ControlAction, DeckAction};

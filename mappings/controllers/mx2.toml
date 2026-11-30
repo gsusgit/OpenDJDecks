@@ -26,9 +26,9 @@
 # bit, the 0x0FFF range and the platter's 1024 counts per turn.
 #
 # First set: transport, mixer (with the master knob as the application's
-# master level) and platters. Pads, pad modes, effects, beat jump/loop
-# encoders and every light are not mapped yet (lights need output report
-# 0x80, not used yet).
+# master level), platters and the loop encoders (turn: loop size, push:
+# loop on/off). Pads, pad modes, effects, the beat jump encoders and every
+# light are not mapped yet (lights need output report 0x80, not used yet).
 # Entries with `verify = true` have not been checked on a unit with
 # OpenDJDecks (direction or behaviour unknown).
 
@@ -120,6 +120,24 @@ report = 0x01
 byte = 0x0C
 mask = 0x0F
 action = "browse.rotate"
+verify = true
+
+[[hid_input]]
+name = "Loop encoder push"
+report = 0x01
+byte = 0x0A
+mask = 0x10
+deck = 1
+action = "deck.loop_toggle"
+verify = true
+
+[[hid_input]]
+name = "Loop encoder turn"
+report = 0x01
+byte = 0x0D
+mask = 0x0F
+deck = 1
+action = "deck.loop_size"
 verify = true
 
 [[hid_input]]
@@ -226,6 +244,24 @@ report = 0x01
 byte = 0x0D
 mask = 0xF0
 action = "browse.rotate"
+verify = true
+
+[[hid_input]]
+name = "Loop encoder push"
+report = 0x01
+byte = 0x0A
+mask = 0x80
+deck = 2
+action = "deck.loop_toggle"
+verify = true
+
+[[hid_input]]
+name = "Loop encoder turn"
+report = 0x01
+byte = 0x0E
+mask = 0xF0
+deck = 2
+action = "deck.loop_size"
 verify = true
 
 [[hid_input]]

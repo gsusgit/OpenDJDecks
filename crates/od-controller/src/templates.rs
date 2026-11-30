@@ -174,6 +174,8 @@ pub const ACTION_NAMES: &[&str] = &[
     "deck.loop_roll",
     "deck.loop_halve",
     "deck.loop_double",
+    "deck.loop_size",
+    "deck.loop_toggle",
     "deck.loop_in_or_halve",
     "deck.loop_out_or_double",
     "deck.loop_call",
@@ -423,6 +425,14 @@ pub fn parse_action(name: &str, args: &Table) -> Result<ActionTemplate, MappingE
         }
         "deck.loop_halve" => (Button, deck_press(DeckAction::LoopHalve)),
         "deck.loop_double" => (Button, deck_press(DeckAction::LoopDouble)),
+        "deck.loop_size" => (
+            Relative,
+            deck_with(|v| {
+                let steps = v.ticks();
+                (steps != 0).then_some(DeckAction::LoopSize { steps })
+            }),
+        ),
+        "deck.loop_toggle" => (Button, deck_press(DeckAction::LoopToggle)),
         "deck.loop_in_or_halve" => (Button, deck_press(DeckAction::LoopInOrHalve)),
         "deck.loop_out_or_double" => (Button, deck_press(DeckAction::LoopOutOrDouble)),
         "deck.loop_call" => {

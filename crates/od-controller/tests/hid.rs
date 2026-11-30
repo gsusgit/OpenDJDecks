@@ -142,6 +142,29 @@ fn faders_knobs_and_crossfader() {
     );
 }
 
+/// The loop encoders: turning counts in a nibble of report 0x01 (deck 1
+/// low nibble of 0x0D, deck 2 high nibble of 0x0E) and changes the loop
+/// size, wrapping past 0xF; pushing (0x0A bits 0x10 / 0x80) toggles the
+/// loop.
+#[test]
+fn loop_encoders_size_and_toggle() {
+    let mut s = mx2();
+    assert!(s.handle_hid_report(&buttons(&[(0x0D, 0x0F), (0x0E, 0x30)])).actions.is_empty());
+    let a = s.handle_hid_report(&buttons(&[(0x0D, 0x00), (0x0E, 0x30)])).actions;
+    assert_eq!(a, vec![deck(1, DeckAction::LoopSize { steps: 1 })]);
+    let a = s.handle_hid_report(&buttons(&[(0x0D, 0x0E), (0x0E, 0x20)])).actions;
+    assert!(a.contains(&deck(1, DeckAction::LoopSize { steps: -2 })), "{a:?}");
+    assert!(a.contains(&deck(2, DeckAction::LoopSize { steps: -1 })), "{a:?}");
+    let a = s
+        .handle_hid_report(&buttons(&[(0x0A, 0x10 | 0x80), (0x0D, 0x0E), (0x0E, 0x20)]))
+        .actions;
+    assert!(a.contains(&deck(1, DeckAction::LoopToggle)), "{a:?}");
+    assert!(a.contains(&deck(2, DeckAction::LoopToggle)), "{a:?}");
+    // Releasing is no second toggle.
+    let a = s.handle_hid_report(&buttons(&[(0x0D, 0x0E), (0x0E, 0x20)])).actions;
+    assert!(!a.iter().any(|x| matches!(x, ControlAction::Deck { action: DeckAction::LoopToggle, .. })), "{a:?}");
+}
+
 /// The master knob (report 0x02, word at 0x25) is the master level: fully
 /// open is 1.0 (unity), as on the other mappings.
 #[test]
