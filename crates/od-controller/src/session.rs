@@ -4,7 +4,8 @@
 
 use crate::action::{ControlAction, DeckAction, ParamTarget};
 use crate::device_module::{DeviceModule, ModuleContext, module_for};
-use crate::feedback::ControlFeedback;
+use crate::feedback::{ControlFeedback, DeckElement};
+use crate::hid_out::HidOutputEngine;
 use crate::mapping::{InputMode, LayerMode, Mapping};
 use crate::midi::{MidiMessage, MsgKind};
 use crate::output::OutputEngine;
@@ -37,6 +38,8 @@ pub struct ControllerSession {
     module: Box<dyn DeviceModule>,
     takeover: SoftTakeover,
     output: OutputEngine,
+    /// Lights of a USB HID controller (`[[hid_output]]`).
+    hid_output: HidOutputEngine,
     /// Pending MSB per (binding index) of 14-bit pairs.
     msb: HashMap<usize, u8>,
     /// Shift held per deck slot.
@@ -77,6 +80,7 @@ impl ControllerSession {
         Self {
             takeover: SoftTakeover::new(mapping.options().takeover_threshold),
             output: OutputEngine::new(mapping.clone()),
+            hid_output: HidOutputEngine::new(mapping.clone()),
             keepalive_due: vec![None; mapping.file.keepalive.len()],
             mapping,
             module,
@@ -222,6 +226,7 @@ impl ControllerSession {
                 && let (Some(slot), InputValue::Button { pressed, .. }) = (b.slot, iv)
             {
                 self.shift.insert(slot, pressed);
+                self.show_shift(slot, pressed);
             }
             if b.takeover
                 && let Some((target, v)) = action.param()
@@ -288,6 +293,7 @@ impl ControllerSession {
                 && let (Some(slot), InputValue::Button { pressed, .. }) = (b.slot, iv)
             {
                 self.shift.insert(slot, pressed);
+                self.show_shift(slot, pressed);
             }
             if b.takeover
                 && let Some((target, v)) = action.param()
@@ -376,6 +382,39 @@ impl ControllerSession {
             self.takeover.set_engine(*target, target.to_unit(*value));
         }
         self.output.apply(fb);
+        self.hid_output.apply(fb);
+    }
+
+    /// HID SHIFT lights follow the held SHIFT keys here, without a round
+    /// trip through the application.
+    fn show_shift(&mut self, slot: u8, held: bool) {
+        if let Some(deck) = self.resolve_deck(Some(slot)) {
+            let fb = ControlFeedback::deck_led(deck, DeckElement::Shift, held);
+            self.hid_output.apply(&fb);
+        }
+    }
+
+    /// HID output reports due now (whole reports, report ID first).
+    pub fn poll_hid_output(&mut self, now: Instant) -> Vec<Vec<u8>> {
+        if self.hid_output.is_empty() {
+            return Vec::new();
+        }
+        self.hid_output.poll(now)
+    }
+
+    /// A HID report could not be written: write every report again at the
+    /// next poll.
+    pub fn hid_output_retry(&mut self) {
+        self.hid_output.apply(&ControlFeedback::ResendAll);
+    }
+
+    /// The HID output reports with every light off, for letting go of the
+    /// controller.
+    pub fn hid_all_off(&self) -> Vec<Vec<u8>> {
+        if self.hid_output.is_empty() {
+            return Vec::new();
+        }
+        self.hid_output.all_off()
     }
 
     /// Whether a parameter currently follows its physical control.

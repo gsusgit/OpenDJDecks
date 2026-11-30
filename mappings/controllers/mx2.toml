@@ -31,8 +31,9 @@
 # buttons, with shift: the beat jump size; push not mapped), the pads
 # in the deck's pad mode (with shift: delete a hot cue), the HOTCUE,
 # STEM and FLUX LOOP pad mode buttons (HOT CUE, STEMS, ROLL), key lock,
-# REV and FLX. PATTERN, effects and every light are not mapped yet
-# (lights need output report 0x80, not used yet).
+# REV and FLX. Lights (output report 0x80): PLAY, CUE, SYNC, MASTER,
+# KEYLOCK, SHIFT and the headphone cue keys, dim when off and full when
+# on. PATTERN, effects and the other lights are not mapped yet.
 # Entries with `verify = true` have not been checked on a unit with
 # OpenDJDecks (direction or behaviour unknown).
 
@@ -996,4 +997,157 @@ byte = 0x29
 size = 2
 range = 0x0FFF
 action = "headphone_level"
+verify = true
+
+
+# ---------------------------------------------------------------------------
+# Lights: output report 0x80, 105 bytes after the report ID, one byte per
+# light (offsets counted with the report ID at 0) [M]. Colour bytes: green
+# 0x1C dim / 0x1E full, blue 0x2C / 0x2E, white 0x48 / 0x4A. Every light is
+# dim when off and full when on; CUE blinks between the two while a loaded
+# deck is paused. The whole report is written on change, at most every
+# 20 ms, and zeroed when the app lets go of the unit.
+
+[[hid_output_report]]
+report = 0x80
+size = 106
+
+[[hid_output]]
+name = "Shift light"
+report = 0x80
+offset = 0x0D
+deck = 1
+target = "deck.shift"
+on = 0x4A
+off = 0x48
+verify = true
+
+[[hid_output]]
+name = "Sync light"
+report = 0x80
+offset = 0x0E
+deck = 1
+target = "deck.sync"
+on = 0x2E
+off = 0x2C
+verify = true
+
+[[hid_output]]
+name = "Master light"
+report = 0x80
+offset = 0x0F
+deck = 1
+target = "deck.master"
+on = 0x2E
+off = 0x2C
+verify = true
+
+[[hid_output]]
+name = "Keylock light"
+report = 0x80
+offset = 0x10
+deck = 1
+target = "deck.keylock"
+on = 0x2E
+off = 0x2C
+verify = true
+
+[[hid_output]]
+name = "Cue light"
+report = 0x80
+offset = 0x1D
+deck = 1
+target = "deck.cue"
+on = 0x2E
+off = 0x2C
+verify = true
+
+[[hid_output]]
+name = "Play light"
+report = 0x80
+offset = 0x1E
+deck = 1
+target = "deck.play"
+on = 0x1E
+off = 0x1C
+verify = true
+
+[[hid_output]]
+name = "Headphone cue light"
+report = 0x80
+offset = 0x40
+deck = 1
+target = "mixer.cue"
+on = 0x4A
+off = 0x48
+verify = true
+
+[[hid_output]]
+name = "Shift light"
+report = 0x80
+offset = 0x2B
+deck = 2
+target = "deck.shift"
+on = 0x4A
+off = 0x48
+verify = true
+
+[[hid_output]]
+name = "Sync light"
+report = 0x80
+offset = 0x2C
+deck = 2
+target = "deck.sync"
+on = 0x2E
+off = 0x2C
+verify = true
+
+[[hid_output]]
+name = "Master light"
+report = 0x80
+offset = 0x2D
+deck = 2
+target = "deck.master"
+on = 0x2E
+off = 0x2C
+verify = true
+
+[[hid_output]]
+name = "Keylock light"
+report = 0x80
+offset = 0x2E
+deck = 2
+target = "deck.keylock"
+on = 0x2E
+off = 0x2C
+verify = true
+
+[[hid_output]]
+name = "Cue light"
+report = 0x80
+offset = 0x3B
+deck = 2
+target = "deck.cue"
+on = 0x2E
+off = 0x2C
+verify = true
+
+[[hid_output]]
+name = "Play light"
+report = 0x80
+offset = 0x3C
+deck = 2
+target = "deck.play"
+on = 0x1E
+off = 0x1C
+verify = true
+
+[[hid_output]]
+name = "Headphone cue light"
+report = 0x80
+offset = 0x44
+deck = 2
+target = "mixer.cue"
+on = 0x4A
+off = 0x48
 verify = true

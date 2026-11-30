@@ -727,6 +727,13 @@ fn deck_action(app: &App, d: usize, action: DeckAction) {
     }
 }
 
+/// Stops the controller thread (the app quits): the controllers are let go
+/// and HID units turn their lights off.
+pub(crate) fn stop(app: &App) {
+    let manager = app.controller.borrow_mut().manager.take();
+    drop(manager);
+}
+
 /// LED feedback from the engine state (every 40 ms).
 pub(crate) fn feedback(app: &App) {
     let Some(state) = engine::snapshot(app) else {

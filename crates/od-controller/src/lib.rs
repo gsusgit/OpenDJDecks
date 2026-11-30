@@ -26,6 +26,7 @@ pub mod feedback;
 pub mod guided;
 pub mod hardware;
 pub mod hid;
+pub mod hid_out;
 #[cfg(all(feature = "midi-io", target_os = "linux"))]
 pub mod hid_io;
 #[cfg(feature = "midi-io")]

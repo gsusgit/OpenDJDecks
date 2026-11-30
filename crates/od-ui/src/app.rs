@@ -236,6 +236,9 @@ impl App {
         self.ui.run()?;
         crate::restore::clean_exit(self);
         crate::perform_lock::release();
+        // Stop the controller thread now: it lets go of the controllers and
+        // turns the lights of HID units off.
+        crate::controller::stop(self);
         shell::remember_view(self);
         update::apply_on_quit(self);
         Ok(())

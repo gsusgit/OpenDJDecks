@@ -310,10 +310,41 @@ only the controls that changed are sent. The first report of an ID only
 sets the starting point for buttons and counters; positions are sent at
 once (soft takeover applies as usual).
 
-On Linux the device is read through `/dev/hidrawN`, read-only; the user
-needs read access to that node (a udev rule with `TAG+="uaccess"` for the
-USB IDs). Nothing is sent to an HID controller yet, so it shows no lights.
-Other systems do not read HID controllers yet.
+### HID lights
+
+Lights are bytes of an output report that is always written whole. The
+report is declared once with its length (report ID included); each
+`[[hid_output]]` entry is one byte of it:
+
+```toml
+[[hid_output_report]]
+report = 0x80
+size = 106         # bytes written, the report ID included
+
+[[hid_output]]
+name = "Play light"
+report = 0x80
+offset = 0x1E      # the report ID is byte 0
+deck = 1
+target = "deck.play"
+on = 0x1E          # lit
+off = 0x1C         # dark (here: dimmed)
+```
+
+`target`, `deck`, `args`, `on`, `off`, `dim`, `blink`, `verify` and
+`confirmed` work as for MIDI outputs (`led` mode; a level counts as lit from
+0.5, a colour as lit when it has one). Bytes no entry names stay `0x00`.
+The report is written when a byte changed, at most every 20 ms, and with
+every byte `0x00` when the app lets go of the controller (unplugged,
+closed); after a crash the lights stay as they were until the unit is
+plugged in again. A held SHIFT key lights `deck.shift` at once, without the
+application.
+
+On Linux the device is read through `/dev/hidrawN`; the user needs read
+access to that node, and write access for the lights (a udev rule with
+`TAG+="uaccess"` for the USB IDs). A mapping without `[[hid_output]]` opens
+the node read-only; without write access the controller works without
+lights. Other systems do not use HID controllers yet.
 
 ## Outputs
 

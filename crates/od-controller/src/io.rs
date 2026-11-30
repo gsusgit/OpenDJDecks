@@ -151,8 +151,41 @@ struct RawIn {
 #[cfg(target_os = "linux")]
 struct HidConnected {
     _reader: crate::hid_io::HidReader,
+    /// For the lights; `None` without `[[hid_output]]` or write access.
+    writer: Option<crate::hid_io::HidWriter>,
     session: ControllerSession,
     device: String,
+}
+
+#[cfg(target_os = "linux")]
+impl HidConnected {
+    /// Writes the lights that changed.
+    fn write_lights(&mut self, now: Instant) {
+        let Some(w) = &self.writer else { return };
+        for report in self.session.poll_hid_output(now) {
+            if let Err(e) = w.write(&report) {
+                if e.kind() == std::io::ErrorKind::WouldBlock {
+                    self.session.hid_output_retry();
+                } else {
+                    tracing::debug!("HID lights of {}: {e}", self.device);
+                }
+                break;
+            }
+        }
+    }
+}
+
+/// Letting go of a HID controller (unplugged, app closing, manager
+/// stopped) turns its lights off. Unplugged, the write just fails.
+#[cfg(target_os = "linux")]
+impl Drop for HidConnected {
+    fn drop(&mut self) {
+        if let Some(w) = &self.writer {
+            for report in self.session.hid_all_off() {
+                let _ = w.write(&report);
+            }
+        }
+    }
 }
 
 struct Connected {
@@ -370,7 +403,7 @@ fn run(
                     if let Some(c) = hid.remove(&node) {
                         tracing::info!("HID controller gone: {node} ({error})");
                         let _ = events.send(ControllerEvent::Disconnected {
-                            device: c.device,
+                            device: c.device.clone(),
                             port: node,
                         });
                     }
@@ -416,8 +449,7 @@ fn run(
                     s.feedback(&fb);
                 }
             }
-            // HID controllers show nothing yet, but soft takeover needs the
-            // engine's values.
+            // HID controllers: lights and soft takeover.
             #[cfg(target_os = "linux")]
             for c in hid.values_mut() {
                 if dev.as_ref().is_none_or(|d| *d == c.device) {
@@ -445,6 +477,12 @@ fn run(
                     s.output_mut().reset();
                 }
             }
+        }
+
+        // HID lights.
+        #[cfg(target_os = "linux")]
+        for c in hid.values_mut() {
+            c.write_lights(now);
         }
 
         // Output.
@@ -614,7 +652,7 @@ fn rescan_hid(
         if let Some(c) = conns.remove(&node) {
             tracing::info!("HID controller gone: {node}");
             let _ = events.send(ControllerEvent::Disconnected {
-                device: c.device,
+                device: c.device.clone(),
                 port: node,
             });
         }
@@ -633,7 +671,12 @@ fn rescan_hid(
         if conns.values().any(|c| c.device == device) {
             continue;
         }
-        let reader = match crate::hid_io::HidReader::open(dev, tx.clone()) {
+        let opened = if m.hid_outputs.is_empty() {
+            crate::hid_io::HidReader::open(dev, tx.clone()).map(|r| (r, None))
+        } else {
+            crate::hid_io::HidReader::open_rw(dev, tx.clone())
+        };
+        let (reader, writer) = match opened {
             Ok(r) => r,
             Err(e) => {
                 failed.insert(dev.node.clone());
@@ -659,6 +702,7 @@ fn rescan_hid(
             dev.node.clone(),
             HidConnected {
                 _reader: reader,
+                writer,
                 session: ControllerSession::new(m.clone()),
                 device,
             },

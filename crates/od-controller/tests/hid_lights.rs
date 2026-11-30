@@ -1,0 +1,181 @@
+//! HID lights (`[[hid_output]]`): the MX2's output report 0x80 as the
+//! session builds it from the application's feedback. No device involved.
+
+use od_controller::feedback::{ControlFeedback, DeckElement, FeedbackTarget, LedState, MixerElement};
+use od_controller::mapping::Mapping;
+use od_controller::session::ControllerSession;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+fn mx2() -> ControllerSession {
+    let p = od_controller::bundled_mappings_dir().join("controllers/mx2.toml");
+    ControllerSession::new(Arc::new(
+        Mapping::load(&p).unwrap_or_else(|e| panic!("mx2: {e}")),
+    ))
+}
+
+fn buttons(set: &[(usize, u8)]) -> Vec<u8> {
+    let mut r = vec![0u8; 15];
+    r[0] = 0x01;
+    for (i, b) in set {
+        r[*i] |= b;
+    }
+    r
+}
+
+fn ms(t: Instant, n: u64) -> Instant {
+    t + Duration::from_millis(n)
+}
+
+/// (deck 1 offset, deck 2 offset, dim, full) of the transport lights.
+const LIGHTS: [(usize, usize, u8, u8); 7] = [
+    (0x0D, 0x2B, 0x48, 0x4A), // SHIFT, white
+    (0x0E, 0x2C, 0x2C, 0x2E), // SYNC, blue
+    (0x0F, 0x2D, 0x2C, 0x2E), // MASTER, blue
+    (0x10, 0x2E, 0x2C, 0x2E), // KEYLOCK, blue
+    (0x1D, 0x3B, 0x2C, 0x2E), // CUE, blue
+    (0x1E, 0x3C, 0x1C, 0x1E), // PLAY, green
+    (0x40, 0x44, 0x48, 0x4A), // headphone cue, white
+];
+
+#[test]
+fn first_report_is_whole_and_every_light_dim() {
+    let mut s = mx2();
+    let t = Instant::now();
+    let out = s.poll_hid_output(t);
+    assert_eq!(out.len(), 1, "one report");
+    let r = &out[0];
+    assert_eq!(r.len(), 106, "report ID and 105 bytes");
+    assert_eq!(r[0], 0x80);
+    for (d1, d2, dim, _) in LIGHTS {
+        assert_eq!(r[d1], dim, "deck 1 offset 0x{d1:02X}");
+        assert_eq!(r[d2], dim, "deck 2 offset 0x{d2:02X}");
+    }
+    let lit = LIGHTS.iter().flat_map(|l| [l.0, l.1]).collect::<Vec<_>>();
+    for (i, b) in r.iter().enumerate().skip(1) {
+        if !lit.contains(&i) {
+            assert_eq!(*b, 0, "unmapped byte 0x{i:02X} stays off");
+        }
+    }
+    assert!(s.poll_hid_output(ms(t, 100)).is_empty(), "nothing changed");
+}
+
+#[test]
+fn feedback_lights_full_and_is_rate_limited() {
+    let mut s = mx2();
+    let t = Instant::now();
+    s.poll_hid_output(t);
+    s.feedback(&ControlFeedback::deck_led(1, DeckElement::Play, true));
+    assert!(s.poll_hid_output(ms(t, 5)).is_empty(), "within 20 ms: waits");
+    let out = s.poll_hid_output(ms(t, 20));
+    assert_eq!(out.len(), 1);
+    assert_eq!(out[0][0x1E], 0x1E, "deck 1 PLAY full green");
+    assert_eq!(out[0][0x3C], 0x1C, "deck 2 PLAY still dim");
+    s.feedback(&ControlFeedback::deck_led(2, DeckElement::Sync, true));
+    s.feedback(&ControlFeedback::deck_led(2, DeckElement::Master, true));
+    s.feedback(&ControlFeedback::deck_led(1, DeckElement::KeyLock, true));
+    s.feedback(&ControlFeedback::led(
+        FeedbackTarget::Mixer {
+            channel: 2,
+            element: MixerElement::Cue,
+        },
+        true,
+    ));
+    let out = s.poll_hid_output(ms(t, 45));
+    assert_eq!(out.len(), 1, "several changes, one report");
+    let r = &out[0];
+    assert_eq!((r[0x2C], r[0x2D], r[0x10], r[0x44]), (0x2E, 0x2E, 0x2E, 0x4A));
+    // The same values again: nothing to write.
+    s.feedback(&ControlFeedback::deck_led(1, DeckElement::Play, true));
+    assert!(s.poll_hid_output(ms(t, 100)).is_empty());
+}
+
+#[test]
+fn cue_blinks_between_dim_and_full() {
+    let mut s = mx2();
+    let t = Instant::now();
+    s.feedback(&ControlFeedback::led_state(
+        FeedbackTarget::Deck {
+            deck: 1,
+            element: DeckElement::Cue,
+        },
+        LedState::Blink,
+    ));
+    // The mapping's blink period is the default 500 ms.
+    let mut seen = Vec::new();
+    for n in [0u64, 250, 600, 1100] {
+        for r in s.poll_hid_output(ms(t, n)) {
+            seen.push(r[0x1D]);
+        }
+    }
+    assert!(seen.contains(&0x2E) && seen.contains(&0x2C), "{seen:x?}");
+}
+
+#[test]
+fn shift_lights_while_held_without_the_app() {
+    let mut s = mx2();
+    let t = Instant::now();
+    s.handle_hid_report(&buttons(&[]));
+    s.poll_hid_output(t);
+    s.handle_hid_report(&buttons(&[(0x06, 0x04)]));
+    let r = s.poll_hid_output(ms(t, 30));
+    assert_eq!(r[0][0x2B], 0x4A, "deck 2 SHIFT full white while held");
+    assert_eq!(r[0][0x0D], 0x48, "deck 1 SHIFT dim");
+    s.handle_hid_report(&buttons(&[]));
+    let r = s.poll_hid_output(ms(t, 60));
+    assert_eq!(r[0][0x2B], 0x48, "dim again on release");
+}
+
+#[test]
+fn letting_go_turns_every_light_off_and_all_off_dims() {
+    let mut s = mx2();
+    let off = s.hid_all_off();
+    assert_eq!(off.len(), 1);
+    assert_eq!(off[0][0], 0x80);
+    assert_eq!(off[0].len(), 106);
+    assert!(off[0][1..].iter().all(|b| *b == 0));
+    // AllOff from the app shows the off (dim) values, not dark.
+    let t = Instant::now();
+    s.feedback(&ControlFeedback::deck_led(1, DeckElement::Play, true));
+    s.poll_hid_output(t);
+    s.feedback(&ControlFeedback::AllOff);
+    let r = s.poll_hid_output(ms(t, 30));
+    assert_eq!(r[0][0x1E], 0x1C);
+}
+
+#[test]
+fn hid_output_entries_are_checked() {
+    let base = r#"
+schema = 1
+[device]
+id = "t"
+name = "T"
+vendor = "V"
+model = "M"
+decks = 2
+[device.match]
+port_names = []
+usb_vendor_id = 1
+usb_product_id = 2
+[[hid_input]]
+report = 1
+byte = 1
+mask = 1
+deck = 1
+action = "deck.play_pause"
+"#;
+    let ok = format!(
+        "{base}[[hid_output_report]]\nreport = 0x80\nsize = 4\n[[hid_output]]\nreport = 0x80\noffset = 3\ndeck = 1\ntarget = \"deck.play\"\n"
+    );
+    let m = Mapping::from_toml_str(&ok).unwrap();
+    assert_eq!(m.hid_outputs.len(), 1);
+    assert_eq!(m.hid_output_reports, vec![(0x80, 4)]);
+    let outside = ok.replace("offset = 3", "offset = 4");
+    assert!(Mapping::from_toml_str(&outside).is_err(), "offset past the report");
+    let id_byte = ok.replace("offset = 3", "offset = 0");
+    assert!(Mapping::from_toml_str(&id_byte).is_err(), "offset 0 is the report ID");
+    let undeclared = ok.replace("report = 0x80\noffset", "report = 0x81\noffset");
+    assert!(Mapping::from_toml_str(&undeclared).is_err(), "report not declared");
+    let no_deck = ok.replace("deck = 1\ntarget", "target");
+    assert!(Mapping::from_toml_str(&no_deck).is_err(), "deck target without deck");
+}

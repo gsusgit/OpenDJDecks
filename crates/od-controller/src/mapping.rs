@@ -73,6 +73,13 @@ pub struct MappingFile {
     /// `usb_product_id`.
     #[serde(default, rename = "hid_input")]
     pub hid_inputs: Vec<HidInputSpec>,
+    /// Output reports of a USB HID controller (lights), by report ID and
+    /// length.
+    #[serde(default, rename = "hid_output_report")]
+    pub hid_output_reports: Vec<HidOutputReportSpec>,
+    /// Lights in those output reports: one byte each.
+    #[serde(default, rename = "hid_output")]
+    pub hid_outputs: Vec<HidOutputSpec>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -284,6 +291,50 @@ fn one() -> u8 {
     1
 }
 
+/// An output report of a USB HID controller: written whole, report ID
+/// first.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HidOutputReportSpec {
+    /// Report ID.
+    pub report: u8,
+    /// Bytes written, the report ID included.
+    pub size: usize,
+}
+
+/// One light in an output report of a USB HID controller: one byte, the
+/// same feedback targets and on / off / dim / blink values as `[[output]]`.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HidOutputSpec {
+    #[serde(default)]
+    pub name: Option<String>,
+    /// Report ID (declared in `[[hid_output_report]]`).
+    pub report: u8,
+    /// Offset of the light's byte, counted with the report ID at 0.
+    pub offset: usize,
+    pub target: String,
+    /// Deck or mixer channel (1-based) of a deck or mixer target.
+    #[serde(default)]
+    pub deck: Option<u8>,
+    #[serde(default)]
+    pub args: Table,
+    #[serde(default = "full")]
+    pub on: u8,
+    #[serde(default)]
+    pub off: u8,
+    #[serde(default)]
+    pub dim: Option<u8>,
+    /// Value that makes the hardware blink by itself; otherwise blinking is
+    /// done in software (between `on` and `off`).
+    #[serde(default)]
+    pub blink: Option<u8>,
+    #[serde(default)]
+    pub verify: bool,
+    #[serde(default)]
+    pub confirmed: bool,
+}
+
 /// One control in the input reports of a USB HID controller.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -460,6 +511,21 @@ pub struct OutputBinding {
     pub confirmed: bool,
 }
 
+/// One compiled HID light.
+#[derive(Debug, Clone)]
+pub struct HidOutputBinding {
+    pub name: String,
+    pub target: FeedbackTarget,
+    pub report: u8,
+    pub offset: usize,
+    pub on: u8,
+    pub off: u8,
+    pub dim: Option<u8>,
+    pub blink: Option<u8>,
+    pub verify: bool,
+    pub confirmed: bool,
+}
+
 /// A compiled, ready-to-use mapping.
 #[derive(Debug, Clone)]
 pub struct Mapping {
@@ -467,9 +533,13 @@ pub struct Mapping {
     pub inputs: Vec<InputBinding>,
     pub outputs: Vec<OutputBinding>,
     pub hid_inputs: Vec<HidBinding>,
+    pub hid_outputs: Vec<HidOutputBinding>,
+    /// Output reports (ID, bytes with the ID) the HID lights are in.
+    pub hid_output_reports: Vec<(u8, usize)>,
     input_index: HashMap<MidiAddr, Vec<usize>>,
     output_index: HashMap<FeedbackTarget, Vec<usize>>,
     hid_index: HashMap<u8, Vec<usize>>,
+    hid_output_index: HashMap<FeedbackTarget, Vec<usize>>,
 }
 
 impl Mapping {
@@ -544,6 +614,14 @@ impl Mapping {
         !self.hid_inputs.is_empty() && m.usb_vendor_id.is_some() && m.usb_product_id.is_some()
     }
 
+    /// HID lights showing `target`.
+    pub fn hid_outputs_for(&self, target: &FeedbackTarget) -> &[usize] {
+        self.hid_output_index
+            .get(target)
+            .map(Vec::as_slice)
+            .unwrap_or(&[])
+    }
+
     pub fn outputs_for(&self, target: &FeedbackTarget) -> &[usize] {
         self.output_index
             .get(target)
@@ -601,6 +679,12 @@ impl Mapping {
                 format!(
                     "hid {} [report 0x{:02X} byte 0x{:02X} mask 0x{:X}]",
                     b.name, b.field.report, b.field.byte, b.field.mask
+                )
+            }))
+            .chain(self.hid_outputs.iter().filter(|b| b.verify).map(|b| {
+                format!(
+                    "hid out {} [report 0x{:02X} byte 0x{:02X}]",
+                    b.name, b.report, b.offset
                 )
             }))
             .collect();
@@ -906,6 +990,72 @@ impl Mapping {
             hid_index.entry(b.field.report).or_default().push(i);
         }
 
+        let mut hid_output_reports: Vec<(u8, usize)> = Vec::new();
+        for r in &file.hid_output_reports {
+            if r.size < 2 || r.size > 4096 {
+                return Err(MappingError::Entry {
+                    entry: format!("hid output report 0x{:02X}", r.report),
+                    msg: format!("size {} out of range 2..=4096", r.size),
+                });
+            }
+            if hid_output_reports.iter().any(|(id, _)| *id == r.report) {
+                return Err(MappingError::Entry {
+                    entry: format!("hid output report 0x{:02X}", r.report),
+                    msg: "declared twice".into(),
+                });
+            }
+            hid_output_reports.push((r.report, r.size));
+        }
+        let mut hid_outputs = Vec::new();
+        for (n, spec) in file.hid_outputs.iter().enumerate() {
+            let entry = spec
+                .name
+                .clone()
+                .unwrap_or_else(|| format!("hid output #{n} ({})", spec.target));
+            let err = |msg: String| MappingError::Entry {
+                entry: entry.clone(),
+                msg,
+            };
+            let size = hid_output_reports
+                .iter()
+                .find(|(id, _)| *id == spec.report)
+                .map(|(_, s)| *s)
+                .ok_or_else(|| {
+                    err(format!(
+                        "report 0x{:02X} has no [[hid_output_report]]",
+                        spec.report
+                    ))
+                })?;
+            if spec.offset == 0 || spec.offset >= size {
+                return Err(err(format!(
+                    "offset 0x{:02X} outside the report (1..{size})",
+                    spec.offset
+                )));
+            }
+            let target = parse_target(&spec.target, spec.deck, &spec.args)?;
+            let name = spec.name.clone().unwrap_or_else(|| spec.target.clone());
+            let name = match spec.deck {
+                Some(d) => format!("{name} (deck {d})"),
+                None => name,
+            };
+            hid_outputs.push(HidOutputBinding {
+                name,
+                target,
+                report: spec.report,
+                offset: spec.offset,
+                on: spec.on,
+                off: spec.off,
+                dim: spec.dim,
+                blink: spec.blink,
+                verify: spec.verify,
+                confirmed: spec.confirmed,
+            });
+        }
+        let mut hid_output_index: HashMap<FeedbackTarget, Vec<usize>> = HashMap::new();
+        for (i, b) in hid_outputs.iter().enumerate() {
+            hid_output_index.entry(b.target.clone()).or_default().push(i);
+        }
+
         let mut input_index: HashMap<MidiAddr, Vec<usize>> = HashMap::new();
         for (i, b) in inputs.iter().enumerate() {
             input_index.entry(b.addr).or_default().push(i);
@@ -922,9 +1072,12 @@ impl Mapping {
             inputs,
             outputs,
             hid_inputs,
+            hid_outputs,
+            hid_output_reports,
             input_index,
             output_index,
             hid_index,
+            hid_output_index,
         })
     }
 }

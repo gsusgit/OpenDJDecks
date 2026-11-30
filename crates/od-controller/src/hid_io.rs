@@ -1,16 +1,17 @@
-//! USB HID controllers on Linux, through hidraw: finding them by USB IDs and
-//! reading their input reports on a thread of their own.
+//! USB HID controllers on Linux, through hidraw: finding them by USB IDs,
+//! reading their input reports on a thread of their own and writing output
+//! reports (lights, [`HidWriter`]).
 //!
-//! Only reads. Nothing is written to the device: no output or feature
-//! reports. The device node is opened read-only, so other programs (and the
-//! kernel's own drivers) keep working alongside.
+//! A mapping without lights opens the node read-only. With lights it is
+//! opened for reading and writing; without write permission it falls back
+//! to read-only and the lights stay dark. No feature reports are sent.
 //!
-//! A user needs read access to `/dev/hidrawN`; on most desktops a udev rule
-//! with `TAG+="uaccess"` for the controller's USB IDs gives it to the person
-//! at the seat.
+//! A user needs read (and for lights write) access to `/dev/hidrawN`; on
+//! most desktops a udev rule with `TAG+="uaccess"` for the controller's USB
+//! IDs gives it to the person at the seat.
 
 use crossbeam_channel::Sender;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
@@ -105,14 +106,64 @@ const POLL_MS: i32 = 100;
 /// Largest report read at once; longer reports are cut.
 const MAX_REPORT: usize = 1024;
 
+/// Writes whole output reports (report ID first) to a hidraw node.
+pub struct HidWriter {
+    file: std::fs::File,
+}
+
+impl HidWriter {
+    /// Writes one report. A full device queue is `WouldBlock`.
+    pub fn write(&self, report: &[u8]) -> std::io::Result<()> {
+        let n = (&self.file).write(report)?;
+        if n != report.len() {
+            return Err(std::io::Error::other(format!(
+                "short write: {n} of {} bytes",
+                report.len()
+            )));
+        }
+        Ok(())
+    }
+}
+
+fn open_node(path: &Path, write: bool) -> std::io::Result<std::fs::File> {
+    std::fs::OpenOptions::new()
+        .read(true)
+        .write(write)
+        .custom_flags(libc::O_NONBLOCK | libc::O_CLOEXEC)
+        .open(path)
+}
+
 impl HidReader {
     /// Opens `dev` read-only and starts reading. Fails if the node cannot be
     /// opened (missing permission, gone).
     pub fn open(dev: &HidrawDevice, tx: Sender<HidIn>) -> std::io::Result<Self> {
-        let mut file = std::fs::OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_NONBLOCK | libc::O_CLOEXEC)
-            .open(&dev.path)?;
+        let file = open_node(&dev.path, false)?;
+        Self::start(dev, file, tx)
+    }
+
+    /// Opens `dev` for reading and writing and starts reading; the writer
+    /// is `None` when only reading is allowed.
+    pub fn open_rw(
+        dev: &HidrawDevice,
+        tx: Sender<HidIn>,
+    ) -> std::io::Result<(Self, Option<HidWriter>)> {
+        match open_node(&dev.path, true) {
+            Ok(file) => {
+                let writer = file.try_clone().ok().map(|file| HidWriter { file });
+                Ok((Self::start(dev, file, tx)?, writer))
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                tracing::warn!(
+                    "{}: no write access, the controller's lights stay off",
+                    dev.path.display()
+                );
+                Ok((Self::open(dev, tx)?, None))
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    fn start(dev: &HidrawDevice, mut file: std::fs::File, tx: Sender<HidIn>) -> std::io::Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
         let node = dev.node.clone();
         let flag = stop.clone();
