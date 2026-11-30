@@ -39,8 +39,11 @@
 # Lights (output report 0x80): PLAY, CUE, SYNC, MASTER, KEYLOCK, SHIFT,
 # the headphone cue keys, REV, FLX, the four pad mode buttons, TT / JOG,
 # the FX 1 / FX 2 keys, FX ON and FX button 4 (Echo Out), dim when off and
-# full when on. FX knobs 3 / 4, the pad lights, meters and the other
-# lights are not mapped yet.
+# full when on; the pads in the deck's pad mode (HOT CUE: set cues blue,
+# empty dim white; ROLL: dim green, full while that roll plays; STEMS:
+# pads 1-4 the part's colour while heard, dim red muted, pads 5-8 dim
+# part colour, full while soloed; other modes dark). FX knobs 3 / 4,
+# meters and the other lights are not mapped yet.
 # Entries with `verify = true` have not been checked on a unit with
 # OpenDJDecks (direction or behaviour unknown).
 
@@ -1698,4 +1701,568 @@ target = "tempo_fx.release"
 args = { unit = 2 }
 on = 0x0E
 off = 0x0C
+verify = true
+
+# Pads [M]: each mode's entries show only while the deck is in that mode,
+# so the modes share the pad bytes. Order as the app's STEMS pads: vocals
+# (green), inst (yellow), drums (blue), bass (red).
+
+[[hid_output]]
+name = "Pad 1 hot cue light"
+report = 0x80
+offset = 0x15
+deck = 1
+target = "deck.pad"
+args = { mode = "hot_cue", index = 0 }
+on = 0x2E
+off = 0x48
+verify = true
+
+[[hid_output]]
+name = "Pad 1 roll light"
+report = 0x80
+offset = 0x15
+deck = 1
+target = "deck.pad"
+args = { mode = "loop_roll", index = 0 }
+on = 0x1E
+dim = 0x1C
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 1 stem mute light (vocals)"
+report = 0x80
+offset = 0x15
+deck = 1
+target = "deck.pad"
+args = { mode = "stems", index = 0 }
+on = 0x1E
+dim = 0x04
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 2 hot cue light"
+report = 0x80
+offset = 0x16
+deck = 1
+target = "deck.pad"
+args = { mode = "hot_cue", index = 1 }
+on = 0x2E
+off = 0x48
+verify = true
+
+[[hid_output]]
+name = "Pad 2 roll light"
+report = 0x80
+offset = 0x16
+deck = 1
+target = "deck.pad"
+args = { mode = "loop_roll", index = 1 }
+on = 0x1E
+dim = 0x1C
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 2 stem mute light (inst)"
+report = 0x80
+offset = 0x16
+deck = 1
+target = "deck.pad"
+args = { mode = "stems", index = 1 }
+on = 0x16
+dim = 0x04
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 3 hot cue light"
+report = 0x80
+offset = 0x17
+deck = 1
+target = "deck.pad"
+args = { mode = "hot_cue", index = 2 }
+on = 0x2E
+off = 0x48
+verify = true
+
+[[hid_output]]
+name = "Pad 3 roll light"
+report = 0x80
+offset = 0x17
+deck = 1
+target = "deck.pad"
+args = { mode = "loop_roll", index = 2 }
+on = 0x1E
+dim = 0x1C
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 3 stem mute light (drums)"
+report = 0x80
+offset = 0x17
+deck = 1
+target = "deck.pad"
+args = { mode = "stems", index = 2 }
+on = 0x2E
+dim = 0x04
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 4 hot cue light"
+report = 0x80
+offset = 0x18
+deck = 1
+target = "deck.pad"
+args = { mode = "hot_cue", index = 3 }
+on = 0x2E
+off = 0x48
+verify = true
+
+[[hid_output]]
+name = "Pad 4 roll light"
+report = 0x80
+offset = 0x18
+deck = 1
+target = "deck.pad"
+args = { mode = "loop_roll", index = 3 }
+on = 0x1E
+dim = 0x1C
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 4 stem mute light (bass)"
+report = 0x80
+offset = 0x18
+deck = 1
+target = "deck.pad"
+args = { mode = "stems", index = 3 }
+on = 0x06
+dim = 0x04
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 5 hot cue light"
+report = 0x80
+offset = 0x19
+deck = 1
+target = "deck.pad"
+args = { mode = "hot_cue", index = 4 }
+on = 0x2E
+off = 0x48
+verify = true
+
+[[hid_output]]
+name = "Pad 5 roll light"
+report = 0x80
+offset = 0x19
+deck = 1
+target = "deck.pad"
+args = { mode = "loop_roll", index = 4 }
+on = 0x1E
+dim = 0x1C
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 5 stem solo light (vocals)"
+report = 0x80
+offset = 0x19
+deck = 1
+target = "deck.pad"
+args = { mode = "stems", index = 4 }
+on = 0x1E
+dim = 0x1C
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 6 hot cue light"
+report = 0x80
+offset = 0x1A
+deck = 1
+target = "deck.pad"
+args = { mode = "hot_cue", index = 5 }
+on = 0x2E
+off = 0x48
+verify = true
+
+[[hid_output]]
+name = "Pad 6 roll light"
+report = 0x80
+offset = 0x1A
+deck = 1
+target = "deck.pad"
+args = { mode = "loop_roll", index = 5 }
+on = 0x1E
+dim = 0x1C
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 6 stem solo light (inst)"
+report = 0x80
+offset = 0x1A
+deck = 1
+target = "deck.pad"
+args = { mode = "stems", index = 5 }
+on = 0x16
+dim = 0x14
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 7 hot cue light"
+report = 0x80
+offset = 0x1B
+deck = 1
+target = "deck.pad"
+args = { mode = "hot_cue", index = 6 }
+on = 0x2E
+off = 0x48
+verify = true
+
+[[hid_output]]
+name = "Pad 7 roll light"
+report = 0x80
+offset = 0x1B
+deck = 1
+target = "deck.pad"
+args = { mode = "loop_roll", index = 6 }
+on = 0x1E
+dim = 0x1C
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 7 stem solo light (drums)"
+report = 0x80
+offset = 0x1B
+deck = 1
+target = "deck.pad"
+args = { mode = "stems", index = 6 }
+on = 0x2E
+dim = 0x2C
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 8 hot cue light"
+report = 0x80
+offset = 0x1C
+deck = 1
+target = "deck.pad"
+args = { mode = "hot_cue", index = 7 }
+on = 0x2E
+off = 0x48
+verify = true
+
+[[hid_output]]
+name = "Pad 8 roll light"
+report = 0x80
+offset = 0x1C
+deck = 1
+target = "deck.pad"
+args = { mode = "loop_roll", index = 7 }
+on = 0x1E
+dim = 0x1C
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 8 stem solo light (bass)"
+report = 0x80
+offset = 0x1C
+deck = 1
+target = "deck.pad"
+args = { mode = "stems", index = 7 }
+on = 0x06
+dim = 0x04
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 1 hot cue light"
+report = 0x80
+offset = 0x33
+deck = 2
+target = "deck.pad"
+args = { mode = "hot_cue", index = 0 }
+on = 0x2E
+off = 0x48
+verify = true
+
+[[hid_output]]
+name = "Pad 1 roll light"
+report = 0x80
+offset = 0x33
+deck = 2
+target = "deck.pad"
+args = { mode = "loop_roll", index = 0 }
+on = 0x1E
+dim = 0x1C
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 1 stem mute light (vocals)"
+report = 0x80
+offset = 0x33
+deck = 2
+target = "deck.pad"
+args = { mode = "stems", index = 0 }
+on = 0x1E
+dim = 0x04
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 2 hot cue light"
+report = 0x80
+offset = 0x34
+deck = 2
+target = "deck.pad"
+args = { mode = "hot_cue", index = 1 }
+on = 0x2E
+off = 0x48
+verify = true
+
+[[hid_output]]
+name = "Pad 2 roll light"
+report = 0x80
+offset = 0x34
+deck = 2
+target = "deck.pad"
+args = { mode = "loop_roll", index = 1 }
+on = 0x1E
+dim = 0x1C
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 2 stem mute light (inst)"
+report = 0x80
+offset = 0x34
+deck = 2
+target = "deck.pad"
+args = { mode = "stems", index = 1 }
+on = 0x16
+dim = 0x04
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 3 hot cue light"
+report = 0x80
+offset = 0x35
+deck = 2
+target = "deck.pad"
+args = { mode = "hot_cue", index = 2 }
+on = 0x2E
+off = 0x48
+verify = true
+
+[[hid_output]]
+name = "Pad 3 roll light"
+report = 0x80
+offset = 0x35
+deck = 2
+target = "deck.pad"
+args = { mode = "loop_roll", index = 2 }
+on = 0x1E
+dim = 0x1C
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 3 stem mute light (drums)"
+report = 0x80
+offset = 0x35
+deck = 2
+target = "deck.pad"
+args = { mode = "stems", index = 2 }
+on = 0x2E
+dim = 0x04
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 4 hot cue light"
+report = 0x80
+offset = 0x36
+deck = 2
+target = "deck.pad"
+args = { mode = "hot_cue", index = 3 }
+on = 0x2E
+off = 0x48
+verify = true
+
+[[hid_output]]
+name = "Pad 4 roll light"
+report = 0x80
+offset = 0x36
+deck = 2
+target = "deck.pad"
+args = { mode = "loop_roll", index = 3 }
+on = 0x1E
+dim = 0x1C
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 4 stem mute light (bass)"
+report = 0x80
+offset = 0x36
+deck = 2
+target = "deck.pad"
+args = { mode = "stems", index = 3 }
+on = 0x06
+dim = 0x04
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 5 hot cue light"
+report = 0x80
+offset = 0x37
+deck = 2
+target = "deck.pad"
+args = { mode = "hot_cue", index = 4 }
+on = 0x2E
+off = 0x48
+verify = true
+
+[[hid_output]]
+name = "Pad 5 roll light"
+report = 0x80
+offset = 0x37
+deck = 2
+target = "deck.pad"
+args = { mode = "loop_roll", index = 4 }
+on = 0x1E
+dim = 0x1C
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 5 stem solo light (vocals)"
+report = 0x80
+offset = 0x37
+deck = 2
+target = "deck.pad"
+args = { mode = "stems", index = 4 }
+on = 0x1E
+dim = 0x1C
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 6 hot cue light"
+report = 0x80
+offset = 0x38
+deck = 2
+target = "deck.pad"
+args = { mode = "hot_cue", index = 5 }
+on = 0x2E
+off = 0x48
+verify = true
+
+[[hid_output]]
+name = "Pad 6 roll light"
+report = 0x80
+offset = 0x38
+deck = 2
+target = "deck.pad"
+args = { mode = "loop_roll", index = 5 }
+on = 0x1E
+dim = 0x1C
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 6 stem solo light (inst)"
+report = 0x80
+offset = 0x38
+deck = 2
+target = "deck.pad"
+args = { mode = "stems", index = 5 }
+on = 0x16
+dim = 0x14
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 7 hot cue light"
+report = 0x80
+offset = 0x39
+deck = 2
+target = "deck.pad"
+args = { mode = "hot_cue", index = 6 }
+on = 0x2E
+off = 0x48
+verify = true
+
+[[hid_output]]
+name = "Pad 7 roll light"
+report = 0x80
+offset = 0x39
+deck = 2
+target = "deck.pad"
+args = { mode = "loop_roll", index = 6 }
+on = 0x1E
+dim = 0x1C
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 7 stem solo light (drums)"
+report = 0x80
+offset = 0x39
+deck = 2
+target = "deck.pad"
+args = { mode = "stems", index = 6 }
+on = 0x2E
+dim = 0x2C
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 8 hot cue light"
+report = 0x80
+offset = 0x3A
+deck = 2
+target = "deck.pad"
+args = { mode = "hot_cue", index = 7 }
+on = 0x2E
+off = 0x48
+verify = true
+
+[[hid_output]]
+name = "Pad 8 roll light"
+report = 0x80
+offset = 0x3A
+deck = 2
+target = "deck.pad"
+args = { mode = "loop_roll", index = 7 }
+on = 0x1E
+dim = 0x1C
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 8 stem solo light (bass)"
+report = 0x80
+offset = 0x3A
+deck = 2
+target = "deck.pad"
+args = { mode = "stems", index = 7 }
+on = 0x06
+dim = 0x04
+off = 0x00
 verify = true

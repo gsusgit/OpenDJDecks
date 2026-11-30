@@ -276,3 +276,84 @@ fn fx_on_and_echo_out_light_per_unit() {
     assert_eq!((r[0x01], r[0x04]), (0x0E, 0x0C), "unit 1: ON lit");
     assert_eq!((r[0x1F], r[0x22]), (0x0C, 0x0E), "unit 2: Echo Out lit");
 }
+
+/// Pads light in the deck's pad mode only; the modes share the pad bytes.
+#[test]
+fn pads_follow_the_pad_mode() {
+    let mut s = mx2();
+    let t = Instant::now();
+    let first = s.poll_hid_output(t).pop().expect("first report");
+    assert_eq!(first[0x15..0x1D].to_vec(), vec![0; 8]);
+    let mode = |s: &mut ControllerSession, deck: u8, mode: PadMode| {
+        for m in PadMode::ALL {
+            s.feedback(&ControlFeedback::deck_led(deck, DeckElement::PadMode(m), m == mode));
+        }
+    };
+    let pad = |s: &mut ControllerSession, deck: u8, mode: PadMode, index: u8, st: LedState| {
+        let target = FeedbackTarget::Deck { deck, element: DeckElement::Pad { mode, index } };
+        s.feedback(&ControlFeedback::led_state(target, st));
+    };
+    let pads = |r: &[u8], base: usize| r[base..base + 8].to_vec();
+    let mut now = 0;
+    let mut poll = |s: &mut ControllerSession| {
+        now += 30;
+        s.poll_hid_output(ms(t, now)).pop().expect("a report")
+    };
+
+    // Before the app said the mode: dark (nothing to write).
+    pad(&mut s, 1, PadMode::HotCue, 0, LedState::On);
+    assert!(s.poll_hid_output(ms(t, 25)).is_empty());
+
+    // HOT CUE: set blue, empty dim white. Deck 2 has its own mode.
+    mode(&mut s, 1, PadMode::HotCue);
+    mode(&mut s, 2, PadMode::HotCue);
+    pad(&mut s, 2, PadMode::HotCue, 7, LedState::On);
+    let r = poll(&mut s);
+    assert_eq!(pads(&r, 0x15), vec![0x2E, 0x48, 0x48, 0x48, 0x48, 0x48, 0x48, 0x48]);
+    assert_eq!(pads(&r, 0x33), vec![0x48, 0x48, 0x48, 0x48, 0x48, 0x48, 0x48, 0x2E]);
+
+    // ROLL: dim green, full while that roll plays; the hot cue is hidden.
+    mode(&mut s, 1, PadMode::LoopRoll);
+    for i in 0..8 {
+        pad(&mut s, 1, PadMode::LoopRoll, i, if i == 2 { LedState::On } else { LedState::Dim });
+    }
+    let r = poll(&mut s);
+    assert_eq!(pads(&r, 0x15), vec![0x1C, 0x1C, 0x1E, 0x1C, 0x1C, 0x1C, 0x1C, 0x1C]);
+    assert_eq!(r[0x3A], 0x2E, "deck 2 still in HOT CUE");
+
+    // STEMS: vocals heard, inst muted, drums heard, bass muted; drums soloed.
+    mode(&mut s, 1, PadMode::Stems);
+    for (i, st) in [
+        LedState::On,
+        LedState::Dim,
+        LedState::On,
+        LedState::Dim,
+        LedState::Dim,
+        LedState::Dim,
+        LedState::On,
+        LedState::Dim,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        pad(&mut s, 1, PadMode::Stems, i as u8, st);
+    }
+    let r = poll(&mut s);
+    assert_eq!(pads(&r, 0x15), vec![0x1E, 0x04, 0x2E, 0x04, 0x1C, 0x14, 0x2E, 0x04]);
+
+    // No stems: dark.
+    for i in 0..8 {
+        pad(&mut s, 1, PadMode::Stems, i, LedState::Off);
+    }
+    let r = poll(&mut s);
+    assert_eq!(pads(&r, 0x15), vec![0; 8]);
+
+    // PATTERN: dark.
+    mode(&mut s, 1, PadMode::PatternRecall);
+    let r = poll(&mut s);
+    assert_eq!(pads(&r, 0x15), vec![0; 8]);
+    // Back to HOT CUE: the cue shows again.
+    mode(&mut s, 1, PadMode::HotCue);
+    let r = poll(&mut s);
+    assert_eq!(r[0x15], 0x2E);
+}

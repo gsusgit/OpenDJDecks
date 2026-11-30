@@ -340,6 +340,13 @@ off = 0x1C         # dark (here: dimmed)
 while its target is off). Bytes no entry names stay `0x00`.
 Entries may share a byte (one light for two states): it is lit when any of
 them is, else it shows the last entry's `off`.
+Pad lights (`target = "deck.pad"`) follow the deck's pad mode: an entry
+shows only while its deck is in the entry's `mode` (as the app reports it
+with `deck.pad_mode`), so each mode can light the same pad bytes its own
+way; a pad byte with no entry for the current mode stays `0x00`. Hot cue
+pads are lit when set; in the other modes a pad is `dim` when it has
+something to play and lit while it plays (STEMS: pads 1-4 dim while the
+part is muted, pads 5-8 lit while it is soloed; dark without stems).
 The report is written when a byte changed, at most every 20 ms, and with
 every byte `0x00` when the app lets go of the controller (unplugged,
 closed); after a crash the lights stay as they were until the unit is
