@@ -180,6 +180,22 @@ fn beat_jump_encoders_step() {
     assert_eq!(a, vec![deck(2, DeckAction::BeatJumpSteps { steps: -1 })]);
 }
 
+/// With shift held, the beat jump encoder steps the beat jump size
+/// instead of jumping.
+#[test]
+fn shift_and_beat_jump_encoder_set_the_jump_size() {
+    let mut s = mx2();
+    assert!(s.handle_hid_report(&buttons(&[(0x0C, 0x30)])).actions.is_empty());
+    // Deck 1 shift (0x02 bit 0x10) held, then two counts up.
+    s.handle_hid_report(&buttons(&[(0x02, 0x10), (0x0C, 0x30)]));
+    let a = s.handle_hid_report(&buttons(&[(0x02, 0x10), (0x0C, 0x50)])).actions;
+    assert_eq!(a, vec![deck(1, DeckAction::BeatJumpSize { steps: 2 })], "{a:?}");
+    // Shift let go: jumps again.
+    s.handle_hid_report(&buttons(&[(0x0C, 0x50)]));
+    let a = s.handle_hid_report(&buttons(&[(0x0C, 0x40)])).actions;
+    assert_eq!(a, vec![deck(1, DeckAction::BeatJumpSteps { steps: -1 })], "{a:?}");
+}
+
 /// The master knob (report 0x02, word at 0x25) is the master level: fully
 /// open is 1.0 (unity), as on the other mappings.
 #[test]

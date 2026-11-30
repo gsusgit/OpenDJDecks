@@ -28,7 +28,7 @@
 # First set: transport, mixer (with the master knob as the application's
 # master level), platters, the loop encoders (turn: loop size, push:
 # loop on/off) and the beat jump encoders (turn: as the deck's −N / +N
-# buttons; push not mapped). Pads, pad modes, effects and every light are not
+# buttons, with shift: the beat jump size; push not mapped). Pads, pad modes, effects and every light are not
 # mapped yet (lights need output report 0x80, not used yet).
 # Entries with `verify = true` have not been checked on a unit with
 # OpenDJDecks (direction or behaviour unknown).
@@ -147,7 +147,18 @@ report = 0x01
 byte = 0x0C
 mask = 0xF0
 deck = 1
+shift = false
 action = "deck.beat_jump_step"
+verify = true
+
+[[hid_input]]
+name = "Beat jump encoder turn (shift)"
+report = 0x01
+byte = 0x0C
+mask = 0xF0
+deck = 1
+shift = true
+action = "deck.beat_jump_size"
 verify = true
 
 [[hid_input]]
@@ -280,7 +291,18 @@ report = 0x01
 byte = 0x0E
 mask = 0x0F
 deck = 2
+shift = false
 action = "deck.beat_jump_step"
+verify = true
+
+[[hid_input]]
+name = "Beat jump encoder turn (shift)"
+report = 0x01
+byte = 0x0E
+mask = 0x0F
+deck = 2
+shift = true
+action = "deck.beat_jump_size"
 verify = true
 
 [[hid_input]]

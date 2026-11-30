@@ -284,6 +284,12 @@ pub enum DeckAction {
     BeatJumpSteps {
         steps: i32,
     },
+    /// As the ‹ › arrows of the Beat Jump pad mode, once per step: the
+    /// deck's beat jump size one size up (or down for `steps < 0`) in
+    /// 1/8 … 64 beats.
+    BeatJumpSize {
+        steps: i32,
+    },
     Search {
         forward: bool,
         pressed: bool,

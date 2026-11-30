@@ -195,6 +195,7 @@ release.
 | `deck.bpm_half`, `deck.bpm_double` | press | | `BpmScale(0.5)` / `BpmScale(2.0)`: the track's grid at half or double the tempo (one undo step) |
 | `deck.beat_jump` | press | `beats` (signed) | |
 | `deck.beat_jump_step` | relative | | `BeatJumpSteps { steps }`: as the deck's −N / +N buttons, once per step: a beat jump of the deck's beat jump size (4 at start, set in the Beat Jump pad mode), back for negative steps; a running loop moves along |
+| `deck.beat_jump_size` | relative | | `BeatJumpSize { steps }`: as the ‹ › arrows of the Beat Jump pad mode: the deck's beat jump size one size up or down per step (1/8, 1/4, 1/2, 1, 2, 4, 8, 16, 32, 64 beats) |
 | `deck.search` | momentary | `forward` (bool) | |
 | `deck.slip`, `deck.vinyl`, `deck.reverse`, `deck.load` | press | | |
 | `deck.censor` | momentary | | `Censor(bool)` |

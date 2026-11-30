@@ -660,6 +660,11 @@ fn deck_action(app: &App, d: usize, action: DeckAction) {
         DeckAction::BeatJump { beats } => Some(DeckCommand::BeatJump {
             beats: beats as f64,
         }),
+        // The ‹ › arrows of the Beat Jump pad mode.
+        DeckAction::BeatJumpSize { steps } => {
+            decks::step_jump_size(app, d, steps);
+            None
+        }
         // The −N / +N buttons, once per step.
         DeckAction::BeatJumpSteps { steps } => {
             for _ in 0..steps.unsigned_abs() {

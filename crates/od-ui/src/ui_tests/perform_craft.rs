@@ -488,6 +488,27 @@ fn controller_loop_keys_halve_and_double_a_running_loop() {
 
 /// [H1] 4 BEAT/EXIT: with a running IN/OUT loop one press leaves it; with no
 /// loop one press sets a 4-beat loop, and a held roll stays.
+/// Shift + the beat jump encoder: the jump size as the Beat Jump pad
+/// mode's ‹ › arrows, 1/8 … 64 beats.
+#[test]
+fn controller_steps_the_beat_jump_size() {
+    use od_controller::{ControlAction, DeckAction};
+    let ui = Ui::open((1440, 900));
+    perform(&ui);
+    load(&ui, 0, 0);
+    let act = |ui: &Ui, steps: i32| {
+        let action = DeckAction::BeatJumpSize { steps };
+        crate::controller::handle_action(&ui.app, ControlAction::Deck { deck: 1, action });
+    };
+    let size = |ui: &Ui, b: f64| ui.wait_until(5.0, |u| snapshot(u).decks[0].beat_jump_size == b);
+    act(&ui, 1);
+    assert!(size(&ui, 8.0), "{}", snapshot(&ui).decks[0].beat_jump_size);
+    act(&ui, -20);
+    assert!(size(&ui, 0.125), "{}", snapshot(&ui).decks[0].beat_jump_size);
+    act(&ui, 20);
+    assert!(size(&ui, 64.0), "{}", snapshot(&ui).decks[0].beat_jump_size);
+}
+
 /// A beat jump encoder: each step is the deck's +N / −N button (N = the
 /// beat jump size, 4 at start; not the loop size).
 #[test]
