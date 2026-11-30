@@ -193,6 +193,7 @@ pub const ACTION_NAMES: &[&str] = &[
     "deck.shift",
     "deck.pad_mode",
     "deck.pad",
+    "deck.pad_alt",
     "deck.load",
     "deck.censor",
     "deck.reverse",
@@ -500,6 +501,10 @@ pub fn parse_action(name: &str, args: &Table) -> Result<ActionTemplate, MappingE
                     })
                 }),
             )
+        }
+        "deck.pad_alt" => {
+            let index = a.u8("index")?;
+            (Button, deck_press(DeckAction::PadAlt { index }))
         }
         "deck.load" => (Button, deck_press(DeckAction::Load)),
         "deck.censor" => (Button, deck_with(|v| Some(DeckAction::Censor(v.pressed())))),

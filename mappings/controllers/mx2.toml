@@ -29,9 +29,10 @@
 # master level), platters, the loop encoders (turn: loop size, push:
 # loop on/off), the beat jump encoders (turn: as the deck's −N / +N
 # buttons, with shift: the beat jump size; push not mapped), the pads
-# as hot cues (with shift: delete), key lock, REV and FLX. The pad mode
-# buttons, effects and every light are not mapped yet (lights need
-# output report 0x80, not used yet).
+# in the deck's pad mode (with shift: delete a hot cue), the HOTCUE and
+# FLUX LOOP pad mode buttons (HOT CUE, ROLL), key lock, REV and FLX.
+# STEM and PATTERN, effects and every light are not mapped yet (lights
+# need output report 0x80, not used yet).
 # Entries with `verify = true` have not been checked on a unit with
 # OpenDJDecks (direction or behaviour unknown).
 
@@ -236,9 +237,32 @@ action = "deck.tempo"
 invert = true
 verify = true
 
-# Pads: hot cues 1-8 of the deck's bank, whatever the pad mode on
-# screen; with shift a pad deletes its hot cue. The four pad mode
-# buttons are not mapped.
+# Pad mode buttons: HOTCUE sets the deck's HOT CUE pad mode, FLUX LOOP
+# its ROLL mode (1/32 ... 4 beats while held). STEM and PATTERN are not
+# mapped.
+[[hid_input]]
+name = "Pad mode hotcue"
+report = 0x01
+byte = 0x03
+mask = 0x01
+deck = 1
+action = "deck.pad_mode"
+args = { mode = "hot_cue" }
+verify = true
+
+[[hid_input]]
+name = "Pad mode flux loop"
+report = 0x01
+byte = 0x03
+mask = 0x08
+deck = 1
+action = "deck.pad_mode"
+args = { mode = "loop_roll" }
+verify = true
+
+# Pads: play the deck's pad mode (HOT CUE at start: hot cues 1-8 of
+# the bank); with shift as a right click on the pad (HOT CUE: delete
+# the hot cue).
 [[hid_input]]
 name = "Pad 1"
 report = 0x01
@@ -246,8 +270,8 @@ byte = 0x03
 mask = 0x10
 deck = 1
 shift = false
-action = "deck.hot_cue"
-args = { slot = 0 }
+action = "deck.pad"
+args = { index = 0 }
 verify = true
 
 [[hid_input]]
@@ -257,8 +281,8 @@ byte = 0x03
 mask = 0x10
 deck = 1
 shift = true
-action = "deck.hot_cue_delete"
-args = { slot = 0 }
+action = "deck.pad_alt"
+args = { index = 0 }
 verify = true
 
 [[hid_input]]
@@ -268,8 +292,8 @@ byte = 0x03
 mask = 0x20
 deck = 1
 shift = false
-action = "deck.hot_cue"
-args = { slot = 1 }
+action = "deck.pad"
+args = { index = 1 }
 verify = true
 
 [[hid_input]]
@@ -279,8 +303,8 @@ byte = 0x03
 mask = 0x20
 deck = 1
 shift = true
-action = "deck.hot_cue_delete"
-args = { slot = 1 }
+action = "deck.pad_alt"
+args = { index = 1 }
 verify = true
 
 [[hid_input]]
@@ -290,8 +314,8 @@ byte = 0x03
 mask = 0x40
 deck = 1
 shift = false
-action = "deck.hot_cue"
-args = { slot = 2 }
+action = "deck.pad"
+args = { index = 2 }
 verify = true
 
 [[hid_input]]
@@ -301,8 +325,8 @@ byte = 0x03
 mask = 0x40
 deck = 1
 shift = true
-action = "deck.hot_cue_delete"
-args = { slot = 2 }
+action = "deck.pad_alt"
+args = { index = 2 }
 verify = true
 
 [[hid_input]]
@@ -312,8 +336,8 @@ byte = 0x03
 mask = 0x80
 deck = 1
 shift = false
-action = "deck.hot_cue"
-args = { slot = 3 }
+action = "deck.pad"
+args = { index = 3 }
 verify = true
 
 [[hid_input]]
@@ -323,8 +347,8 @@ byte = 0x03
 mask = 0x80
 deck = 1
 shift = true
-action = "deck.hot_cue_delete"
-args = { slot = 3 }
+action = "deck.pad_alt"
+args = { index = 3 }
 verify = true
 
 [[hid_input]]
@@ -334,8 +358,8 @@ byte = 0x04
 mask = 0x01
 deck = 1
 shift = false
-action = "deck.hot_cue"
-args = { slot = 4 }
+action = "deck.pad"
+args = { index = 4 }
 verify = true
 
 [[hid_input]]
@@ -345,8 +369,8 @@ byte = 0x04
 mask = 0x01
 deck = 1
 shift = true
-action = "deck.hot_cue_delete"
-args = { slot = 4 }
+action = "deck.pad_alt"
+args = { index = 4 }
 verify = true
 
 [[hid_input]]
@@ -356,8 +380,8 @@ byte = 0x04
 mask = 0x02
 deck = 1
 shift = false
-action = "deck.hot_cue"
-args = { slot = 5 }
+action = "deck.pad"
+args = { index = 5 }
 verify = true
 
 [[hid_input]]
@@ -367,8 +391,8 @@ byte = 0x04
 mask = 0x02
 deck = 1
 shift = true
-action = "deck.hot_cue_delete"
-args = { slot = 5 }
+action = "deck.pad_alt"
+args = { index = 5 }
 verify = true
 
 [[hid_input]]
@@ -378,8 +402,8 @@ byte = 0x04
 mask = 0x04
 deck = 1
 shift = false
-action = "deck.hot_cue"
-args = { slot = 6 }
+action = "deck.pad"
+args = { index = 6 }
 verify = true
 
 [[hid_input]]
@@ -389,8 +413,8 @@ byte = 0x04
 mask = 0x04
 deck = 1
 shift = true
-action = "deck.hot_cue_delete"
-args = { slot = 6 }
+action = "deck.pad_alt"
+args = { index = 6 }
 verify = true
 
 [[hid_input]]
@@ -400,8 +424,8 @@ byte = 0x04
 mask = 0x08
 deck = 1
 shift = false
-action = "deck.hot_cue"
-args = { slot = 7 }
+action = "deck.pad"
+args = { index = 7 }
 verify = true
 
 [[hid_input]]
@@ -411,8 +435,8 @@ byte = 0x04
 mask = 0x08
 deck = 1
 shift = true
-action = "deck.hot_cue_delete"
-args = { slot = 7 }
+action = "deck.pad_alt"
+args = { index = 7 }
 verify = true
 
 # ---------------------------------------------------------------- deck 2
@@ -591,9 +615,32 @@ action = "deck.tempo"
 invert = true
 verify = true
 
-# Pads: hot cues 1-8 of the deck's bank, whatever the pad mode on
-# screen; with shift a pad deletes its hot cue. The four pad mode
-# buttons are not mapped.
+# Pad mode buttons: HOTCUE sets the deck's HOT CUE pad mode, FLUX LOOP
+# its ROLL mode (1/32 ... 4 beats while held). STEM and PATTERN are not
+# mapped.
+[[hid_input]]
+name = "Pad mode hotcue"
+report = 0x01
+byte = 0x06
+mask = 0x40
+deck = 2
+action = "deck.pad_mode"
+args = { mode = "hot_cue" }
+verify = true
+
+[[hid_input]]
+name = "Pad mode flux loop"
+report = 0x01
+byte = 0x07
+mask = 0x02
+deck = 2
+action = "deck.pad_mode"
+args = { mode = "loop_roll" }
+verify = true
+
+# Pads: play the deck's pad mode (HOT CUE at start: hot cues 1-8 of
+# the bank); with shift as a right click on the pad (HOT CUE: delete
+# the hot cue).
 [[hid_input]]
 name = "Pad 1"
 report = 0x01
@@ -601,8 +648,8 @@ byte = 0x07
 mask = 0x04
 deck = 2
 shift = false
-action = "deck.hot_cue"
-args = { slot = 0 }
+action = "deck.pad"
+args = { index = 0 }
 verify = true
 
 [[hid_input]]
@@ -612,8 +659,8 @@ byte = 0x07
 mask = 0x04
 deck = 2
 shift = true
-action = "deck.hot_cue_delete"
-args = { slot = 0 }
+action = "deck.pad_alt"
+args = { index = 0 }
 verify = true
 
 [[hid_input]]
@@ -623,8 +670,8 @@ byte = 0x07
 mask = 0x08
 deck = 2
 shift = false
-action = "deck.hot_cue"
-args = { slot = 1 }
+action = "deck.pad"
+args = { index = 1 }
 verify = true
 
 [[hid_input]]
@@ -634,8 +681,8 @@ byte = 0x07
 mask = 0x08
 deck = 2
 shift = true
-action = "deck.hot_cue_delete"
-args = { slot = 1 }
+action = "deck.pad_alt"
+args = { index = 1 }
 verify = true
 
 [[hid_input]]
@@ -645,8 +692,8 @@ byte = 0x07
 mask = 0x10
 deck = 2
 shift = false
-action = "deck.hot_cue"
-args = { slot = 2 }
+action = "deck.pad"
+args = { index = 2 }
 verify = true
 
 [[hid_input]]
@@ -656,8 +703,8 @@ byte = 0x07
 mask = 0x10
 deck = 2
 shift = true
-action = "deck.hot_cue_delete"
-args = { slot = 2 }
+action = "deck.pad_alt"
+args = { index = 2 }
 verify = true
 
 [[hid_input]]
@@ -667,8 +714,8 @@ byte = 0x07
 mask = 0x20
 deck = 2
 shift = false
-action = "deck.hot_cue"
-args = { slot = 3 }
+action = "deck.pad"
+args = { index = 3 }
 verify = true
 
 [[hid_input]]
@@ -678,8 +725,8 @@ byte = 0x07
 mask = 0x20
 deck = 2
 shift = true
-action = "deck.hot_cue_delete"
-args = { slot = 3 }
+action = "deck.pad_alt"
+args = { index = 3 }
 verify = true
 
 [[hid_input]]
@@ -689,8 +736,8 @@ byte = 0x07
 mask = 0x40
 deck = 2
 shift = false
-action = "deck.hot_cue"
-args = { slot = 4 }
+action = "deck.pad"
+args = { index = 4 }
 verify = true
 
 [[hid_input]]
@@ -700,8 +747,8 @@ byte = 0x07
 mask = 0x40
 deck = 2
 shift = true
-action = "deck.hot_cue_delete"
-args = { slot = 4 }
+action = "deck.pad_alt"
+args = { index = 4 }
 verify = true
 
 [[hid_input]]
@@ -711,8 +758,8 @@ byte = 0x07
 mask = 0x80
 deck = 2
 shift = false
-action = "deck.hot_cue"
-args = { slot = 5 }
+action = "deck.pad"
+args = { index = 5 }
 verify = true
 
 [[hid_input]]
@@ -722,8 +769,8 @@ byte = 0x07
 mask = 0x80
 deck = 2
 shift = true
-action = "deck.hot_cue_delete"
-args = { slot = 5 }
+action = "deck.pad_alt"
+args = { index = 5 }
 verify = true
 
 [[hid_input]]
@@ -733,8 +780,8 @@ byte = 0x08
 mask = 0x01
 deck = 2
 shift = false
-action = "deck.hot_cue"
-args = { slot = 6 }
+action = "deck.pad"
+args = { index = 6 }
 verify = true
 
 [[hid_input]]
@@ -744,8 +791,8 @@ byte = 0x08
 mask = 0x01
 deck = 2
 shift = true
-action = "deck.hot_cue_delete"
-args = { slot = 6 }
+action = "deck.pad_alt"
+args = { index = 6 }
 verify = true
 
 [[hid_input]]
@@ -755,8 +802,8 @@ byte = 0x08
 mask = 0x02
 deck = 2
 shift = false
-action = "deck.hot_cue"
-args = { slot = 7 }
+action = "deck.pad"
+args = { index = 7 }
 verify = true
 
 [[hid_input]]
@@ -766,8 +813,8 @@ byte = 0x08
 mask = 0x02
 deck = 2
 shift = true
-action = "deck.hot_cue_delete"
-args = { slot = 7 }
+action = "deck.pad_alt"
+args = { index = 7 }
 verify = true
 
 # ---------------------------------------------------------------- mixer

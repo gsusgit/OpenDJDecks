@@ -304,6 +304,12 @@ pub enum DeckAction {
         pressed: bool,
         velocity: u8,
     },
+    /// A pad hit with shift (as the right click on a pad), by pad mode:
+    /// HOT CUE deletes the hot cue, the sampler modes stop the sample;
+    /// nothing in the other modes.
+    PadAlt {
+        index: u8,
+    },
     Load,
     /// Momentary slip-reverse ("censor").
     Censor(bool),

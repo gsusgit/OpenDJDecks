@@ -205,6 +205,7 @@ release.
 | `deck.shift` | momentary | | `Shift(bool)`; also drives software shift |
 | `deck.pad_mode` | press | `mode` = `hot_cue`, `beat_loop`, `beat_jump`, `sampler`, `hold_fx1`, `hold_fx2`, `keyboard`, `key_shift`, `slicer`, `loop_roll` (pads roll 1/32 … 4 beats while held), `phrase` (phrase jumps and the drop), `cue_edit` (pads pick the hot cue the cue panel edits), `melody` (pads play the notes CREATE sent to the sampler's MELODY bank) | |
 | `deck.pad` | momentary | `index` | `Pad { index, pressed, velocity }` (generic, interpreted by pad mode) |
+| `deck.pad_alt` | press | `index` | `PadAlt { index }`: the pad with shift, as a right click on it: HOT CUE deletes the hot cue, the sampler modes stop the sample, nothing in the other modes |
 | `deck.needle_search` | absolute | | `NeedleSearch(0..1)` |
 | `deck.select` | press | optional `deck` | `DeckSelect` for the bound deck, or for `deck` |
 | `deck.stem_level` | absolute | `stem` = `vocals` / `drums` / `bass` / `inst` | `StemLevel { stem, level }`: centre and above full level, fully left muted |

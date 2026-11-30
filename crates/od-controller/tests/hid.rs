@@ -196,10 +196,11 @@ fn shift_and_beat_jump_encoder_set_the_jump_size() {
     assert_eq!(a, vec![deck(1, DeckAction::BeatJumpSteps { steps: -1 })], "{a:?}");
 }
 
-/// The pads are hot cues 1-8 (slots 0-7) on both decks; with the deck's
-/// shift held a pad deletes its hot cue.
+/// The pads play the deck's pad mode (pads 1-8 = index 0-7) on both
+/// decks; with the deck's shift held a pad is the shifted pad (in HOT CUE:
+/// delete).
 #[test]
-fn pads_are_hot_cues_and_shift_deletes() {
+fn pads_follow_the_pad_mode_and_shift_is_the_alt_pad() {
     let pads: [[(usize, u8); 8]; 2] = [
         [(0x03, 0x10), (0x03, 0x20), (0x03, 0x40), (0x03, 0x80), (0x04, 0x01), (0x04, 0x02), (0x04, 0x04), (0x04, 0x08)],
         [(0x07, 0x04), (0x07, 0x08), (0x07, 0x10), (0x07, 0x20), (0x07, 0x40), (0x07, 0x80), (0x08, 0x01), (0x08, 0x02)],
@@ -211,15 +212,19 @@ fn pads_are_hot_cues_and_shift_deletes() {
         let dk = d as u8 + 1;
         for (slot, p) in deck_pads.iter().enumerate() {
             let slot = slot as u8;
+            let pad = |a: &[ControlAction], on: bool| {
+                matches!(a, [ControlAction::Deck { deck, action: DeckAction::Pad { index, pressed, .. } }]
+                    if *deck == dk && *index == slot && *pressed == on)
+            };
             let a = s.handle_hid_report(&buttons(&[*p])).actions;
-            assert_eq!(a, vec![deck(dk, DeckAction::HotCue { slot, pressed: true })]);
+            assert!(pad(&a, true), "{a:?}");
             let a = s.handle_hid_report(&buttons(&[])).actions;
-            assert_eq!(a, vec![deck(dk, DeckAction::HotCue { slot, pressed: false })]);
+            assert!(pad(&a, false), "{a:?}");
         }
         // Shift + pad 3 deletes hot cue 3.
         s.handle_hid_report(&buttons(&[shift[d]]));
         let a = s.handle_hid_report(&buttons(&[shift[d], deck_pads[2]])).actions;
-        assert_eq!(a, vec![deck(dk, DeckAction::HotCueDelete { slot: 2 })], "{a:?}");
+        assert_eq!(a, vec![deck(dk, DeckAction::PadAlt { index: 2 })], "{a:?}");
         s.handle_hid_report(&buttons(&[shift[d]]));
         s.handle_hid_report(&buttons(&[]));
     }
@@ -253,6 +258,32 @@ fn reverse_flux_and_key_lock() {
         let a = s.handle_hid_report(&buttons(&[*kl])).actions;
         assert_eq!(a, vec![deck(dk, DeckAction::KeyLock)]);
         assert!(s.handle_hid_report(&buttons(&[])).actions.is_empty());
+    }
+}
+
+/// The HOTCUE and FLUX LOOP buttons set the deck's pad mode (HOT CUE,
+/// ROLL); STEM and PATTERN send nothing.
+#[test]
+fn pad_mode_buttons() {
+    // (hotcue, stem, pattern, flux loop) per deck.
+    let b = [
+        [(0x03, 0x01), (0x03, 0x02), (0x03, 0x04), (0x03, 0x08)],
+        [(0x06, 0x40), (0x06, 0x80), (0x07, 0x01), (0x07, 0x02)],
+    ];
+    let mut s = mx2();
+    assert!(s.handle_hid_report(&buttons(&[])).actions.is_empty());
+    for (d, [hot, stem, pattern, flux]) in b.iter().enumerate() {
+        let dk = d as u8 + 1;
+        let a = s.handle_hid_report(&buttons(&[*flux])).actions;
+        assert_eq!(a, vec![deck(dk, DeckAction::PadMode(PadMode::LoopRoll))]);
+        s.handle_hid_report(&buttons(&[]));
+        let a = s.handle_hid_report(&buttons(&[*hot])).actions;
+        assert_eq!(a, vec![deck(dk, DeckAction::PadMode(PadMode::HotCue))]);
+        s.handle_hid_report(&buttons(&[]));
+        for x in [stem, pattern] {
+            assert!(s.handle_hid_report(&buttons(&[*x])).actions.is_empty());
+            s.handle_hid_report(&buttons(&[]));
+        }
     }
 }
 

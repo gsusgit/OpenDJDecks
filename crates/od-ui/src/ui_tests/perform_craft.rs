@@ -488,6 +488,47 @@ fn controller_loop_keys_halve_and_double_a_running_loop() {
 
 /// [H1] 4 BEAT/EXIT: with a running IN/OUT loop one press leaves it; with no
 /// loop one press sets a 4-beat loop, and a held roll stays.
+/// Controller pads follow the deck's pad mode: in HOT CUE a pad sets and
+/// the shifted pad deletes; the mode button for ROLL makes them roll while
+/// held (pad 6 = 1 beat).
+#[test]
+fn controller_pads_follow_hot_cue_and_roll_modes() {
+    use od_controller::{ControlAction, DeckAction};
+    let ui = Ui::open((1440, 900));
+    perform(&ui);
+    with_grid(&ui, ui.fx.tracks[0].0);
+    load(&ui, 0, 0);
+    let act = |ui: &Ui, action: DeckAction| {
+        crate::controller::handle_action(&ui.app, ControlAction::Deck { deck: 1, action });
+    };
+    let pad = |ui: &Ui, index: u8, pressed: bool| act(ui, DeckAction::Pad { index, pressed, velocity: 127 });
+    assert_eq!(ui.app.decks.borrow().pad_mode[0], PadMode::HotCue, "HOT CUE at start");
+    pad(&ui, 1, true);
+    pad(&ui, 1, false);
+    assert!(ui.wait_until(5.0, |u| snapshot(u).decks[0].hot_cues[1].is_some()), "pad 2 set hot cue B");
+    act(&ui, DeckAction::PadAlt { index: 1 });
+    assert!(ui.wait_until(5.0, |u| snapshot(u).decks[0].hot_cues[1].is_none()), "shift + pad 2 deleted it");
+
+    act(&ui, DeckAction::PadMode(PadMode::LoopRoll));
+    assert_eq!(ui.app.decks.borrow().pad_mode[0], PadMode::LoopRoll);
+    crate::engine::deck_cmd(&ui.app, 0, od_engine::DeckCommand::Play);
+    pad(&ui, 5, true);
+    assert!(
+        ui.wait_until(5.0, |u| {
+            let l = snapshot(u).decks[0].loop_state;
+            l.roll && l.beats == Some(1.0)
+        }),
+        "{:?}",
+        snapshot(&ui).decks[0].loop_state
+    );
+    pad(&ui, 5, false);
+    assert!(ui.wait_until(5.0, |u| !snapshot(u).decks[0].loop_state.roll), "released: plays on");
+    // Shift + pad does nothing in ROLL (no hot cue is touched).
+    act(&ui, DeckAction::PadAlt { index: 0 });
+    act(&ui, DeckAction::PadMode(PadMode::HotCue));
+    assert_eq!(ui.app.decks.borrow().pad_mode[0], PadMode::HotCue);
+}
+
 /// Shift + the beat jump encoder: the jump size as the Beat Jump pad
 /// mode's ‹ › arrows, 1/8 … 64 beats.
 #[test]

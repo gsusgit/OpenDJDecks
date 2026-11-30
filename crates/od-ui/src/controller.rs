@@ -706,6 +706,10 @@ fn deck_action(app: &App, d: usize, action: DeckAction) {
             decks::pad(app, d, index as usize, pressed);
             None
         }
+        DeckAction::PadAlt { index } => {
+            decks::pad_alt(app, d, index as usize);
+            None
+        }
         // In the lists column LOAD goes in (opens a folder, enters a list),
         // as the encoder's press does; in the track list it loads.
         DeckAction::Load if crate::browser::navigate::in_lists(app) => {
