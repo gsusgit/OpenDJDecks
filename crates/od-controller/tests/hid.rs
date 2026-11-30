@@ -142,6 +142,23 @@ fn faders_knobs_and_crossfader() {
     );
 }
 
+/// The master knob (report 0x02, word at 0x25) is the master level: fully
+/// open is 1.0 (unity), as on the other mappings.
+#[test]
+fn master_knob_is_the_master_level() {
+    let level = |a: &[ControlAction]| {
+        a.iter().find_map(|x| match x {
+            ControlAction::MasterLevel(v) => Some(*v),
+            _ => None,
+        })
+    };
+    let mut s = mx2();
+    let a = s.handle_hid_report(&knobs(&[(0x25, 0x0000)])).actions;
+    assert_eq!(level(&a), Some(0.0), "{a:?}");
+    let a = s.handle_hid_report(&knobs(&[(0x25, 0x0FFF)])).actions;
+    assert_eq!(level(&a), Some(1.0), "{a:?}");
+}
+
 /// The tempo faders read the other way round from the unit's values: the
 /// lowest value is the fastest tempo. The channel faders do not.
 #[test]

@@ -25,9 +25,10 @@
 # (GPL-2.0-or-later), used only for which control sits at which offset and
 # bit, the 0x0FFF range and the platter's 1024 counts per turn.
 #
-# First set: transport, mixer and platters. Pads, pad modes, effects,
-# beat jump/loop encoders, the master knob and every light are not mapped
-# yet (lights need output report 0x80, not used yet).
+# First set: transport, mixer (with the master knob as the application's
+# master level) and platters. Pads, pad modes, effects, beat jump/loop
+# encoders and every light are not mapped yet (lights need output report
+# 0x80, not used yet).
 # Entries with `verify = true` have not been checked on a unit with
 # OpenDJDecks (direction or behaviour unknown).
 
@@ -400,6 +401,15 @@ byte = 0x2F
 size = 2
 range = 0x0FFF
 action = "crossfader"
+
+[[hid_input]]
+name = "Master level"
+report = 0x02
+byte = 0x25
+size = 2
+range = 0x0FFF
+action = "master_level"
+verify = true
 
 [[hid_input]]
 name = "Headphone mix"
