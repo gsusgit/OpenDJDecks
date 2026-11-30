@@ -280,10 +280,11 @@ fn pad_mode_buttons() {
         let a = s.handle_hid_report(&buttons(&[*hot])).actions;
         assert_eq!(a, vec![deck(dk, DeckAction::PadMode(PadMode::HotCue))]);
         s.handle_hid_report(&buttons(&[]));
-        for x in [stem, pattern] {
-            assert!(s.handle_hid_report(&buttons(&[*x])).actions.is_empty());
-            s.handle_hid_report(&buttons(&[]));
-        }
+        let a = s.handle_hid_report(&buttons(&[*stem])).actions;
+        assert_eq!(a, vec![deck(dk, DeckAction::PadMode(PadMode::Stems))]);
+        s.handle_hid_report(&buttons(&[]));
+        assert!(s.handle_hid_report(&buttons(&[*pattern])).actions.is_empty());
+        s.handle_hid_report(&buttons(&[]));
     }
 }
 

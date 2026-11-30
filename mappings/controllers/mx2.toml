@@ -29,10 +29,10 @@
 # master level), platters, the loop encoders (turn: loop size, push:
 # loop on/off), the beat jump encoders (turn: as the deck's −N / +N
 # buttons, with shift: the beat jump size; push not mapped), the pads
-# in the deck's pad mode (with shift: delete a hot cue), the HOTCUE and
-# FLUX LOOP pad mode buttons (HOT CUE, ROLL), key lock, REV and FLX.
-# STEM and PATTERN, effects and every light are not mapped yet (lights
-# need output report 0x80, not used yet).
+# in the deck's pad mode (with shift: delete a hot cue), the HOTCUE,
+# STEM and FLUX LOOP pad mode buttons (HOT CUE, STEMS, ROLL), key lock,
+# REV and FLX. PATTERN, effects and every light are not mapped yet
+# (lights need output report 0x80, not used yet).
 # Entries with `verify = true` have not been checked on a unit with
 # OpenDJDecks (direction or behaviour unknown).
 
@@ -237,9 +237,10 @@ action = "deck.tempo"
 invert = true
 verify = true
 
-# Pad mode buttons: HOTCUE sets the deck's HOT CUE pad mode, FLUX LOOP
-# its ROLL mode (1/32 ... 4 beats while held). STEM and PATTERN are not
-# mapped.
+# Pad mode buttons: HOTCUE sets the deck's HOT CUE pad mode, STEM its
+# STEMS mode (pads 1-4 mute or bring back vocals, inst, drums, bass;
+# pads 5-8 solo them), FLUX LOOP its ROLL mode (1/32 ... 4 beats while
+# held). PATTERN is not mapped.
 [[hid_input]]
 name = "Pad mode hotcue"
 report = 0x01
@@ -248,6 +249,16 @@ mask = 0x01
 deck = 1
 action = "deck.pad_mode"
 args = { mode = "hot_cue" }
+verify = true
+
+[[hid_input]]
+name = "Pad mode stem"
+report = 0x01
+byte = 0x03
+mask = 0x02
+deck = 1
+action = "deck.pad_mode"
+args = { mode = "stems" }
 verify = true
 
 [[hid_input]]
@@ -615,9 +626,10 @@ action = "deck.tempo"
 invert = true
 verify = true
 
-# Pad mode buttons: HOTCUE sets the deck's HOT CUE pad mode, FLUX LOOP
-# its ROLL mode (1/32 ... 4 beats while held). STEM and PATTERN are not
-# mapped.
+# Pad mode buttons: HOTCUE sets the deck's HOT CUE pad mode, STEM its
+# STEMS mode (pads 1-4 mute or bring back vocals, inst, drums, bass;
+# pads 5-8 solo them), FLUX LOOP its ROLL mode (1/32 ... 4 beats while
+# held). PATTERN is not mapped.
 [[hid_input]]
 name = "Pad mode hotcue"
 report = 0x01
@@ -626,6 +638,16 @@ mask = 0x40
 deck = 2
 action = "deck.pad_mode"
 args = { mode = "hot_cue" }
+verify = true
+
+[[hid_input]]
+name = "Pad mode stem"
+report = 0x01
+byte = 0x06
+mask = 0x80
+deck = 2
+action = "deck.pad_mode"
+args = { mode = "stems" }
 verify = true
 
 [[hid_input]]
