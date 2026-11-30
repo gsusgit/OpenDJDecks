@@ -198,6 +198,7 @@ release.
 | `deck.beat_jump_size` | relative | | `BeatJumpSize { steps }`: as the ‹ › arrows of the Beat Jump pad mode: the deck's beat jump size one size up or down per step (1/8, 1/4, 1/2, 1, 2, 4, 8, 16, 32, 64 beats) |
 | `deck.search` | momentary | `forward` (bool) | |
 | `deck.slip`, `deck.vinyl`, `deck.reverse`, `deck.load` | press | | |
+| `deck.jog_mode` | press | `mode`: `vinyl` or `cd` | `SetVinylMode(bool)`: the jog wheel scratches when touched (vinyl) or only bends the tempo (CD), as the VINYL switch |
 | `deck.censor` | momentary | | `Censor(bool)` |
 | `deck.cut_in` | momentary | | `CutIn(bool)`: while held, the deck's channel reaches the master as if the crossfader were open on its side (the channel fader still counts) |
 | `deck.phrase_jump` | press | `forward` (bool, default `true`) | `PhraseJump { forward }`: to the next or previous phrase, whole beats so that the phrase start lands on the next downbeat, in time |
@@ -333,7 +334,10 @@ off = 0x1C         # dark (here: dimmed)
 
 `target`, `deck`, `args`, `on`, `off`, `dim`, `blink`, `verify` and
 `confirmed` work as for MIDI outputs (`led` mode; a level counts as lit from
-0.5, a colour as lit when it has one). Bytes no entry names stay `0x00`.
+0.5, a colour as lit when it has one; `invert = true` lights the entry
+while its target is off). Bytes no entry names stay `0x00`.
+Entries may share a byte (one light for two states): it is lit when any of
+them is, else it shows the last entry's `off`.
 The report is written when a byte changed, at most every 20 ms, and with
 every byte `0x00` when the app lets go of the controller (unplugged,
 closed); after a crash the lights stay as they were until the unit is

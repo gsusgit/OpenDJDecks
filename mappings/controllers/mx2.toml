@@ -31,9 +31,11 @@
 # buttons, with shift: the beat jump size; push not mapped), the pads
 # in the deck's pad mode (with shift: delete a hot cue), the HOTCUE,
 # STEM and FLUX LOOP pad mode buttons (HOT CUE, STEMS, ROLL), key lock,
-# REV and FLX. Lights (output report 0x80): PLAY, CUE, SYNC, MASTER,
-# KEYLOCK, SHIFT and the headphone cue keys, dim when off and full when
-# on. PATTERN, effects and the other lights are not mapped yet.
+# REV, FLX and the jog mode buttons (TT: vinyl, JOG: CD). Lights (output
+# report 0x80): PLAY, CUE, SYNC, MASTER, KEYLOCK, SHIFT, the headphone cue
+# keys, REV, FLX, the four pad mode buttons and TT / JOG, dim when off and
+# full when on. Pads, effects, meters and the
+# other lights are not mapped yet.
 # Entries with `verify = true` have not been checked on a unit with
 # OpenDJDecks (direction or behaviour unknown).
 
@@ -1000,12 +1002,59 @@ action = "headphone_level"
 verify = true
 
 
+# Jog mode buttons: TT sets vinyl mode (touching the platter scratches),
+# JOG sets CD mode (the platter only bends the tempo) [M].
+[[hid_input]]
+name = "TT (vinyl mode)"
+report = 0x01
+byte = 0x02
+mask = 0x04
+deck = 1
+action = "deck.jog_mode"
+args = { mode = "vinyl" }
+verify = true
+
+[[hid_input]]
+name = "JOG (CD mode)"
+report = 0x01
+byte = 0x02
+mask = 0x08
+deck = 1
+action = "deck.jog_mode"
+args = { mode = "cd" }
+verify = true
+
+[[hid_input]]
+name = "TT (vinyl mode)"
+report = 0x01
+byte = 0x06
+mask = 0x01
+deck = 2
+action = "deck.jog_mode"
+args = { mode = "vinyl" }
+verify = true
+
+[[hid_input]]
+name = "JOG (CD mode)"
+report = 0x01
+byte = 0x06
+mask = 0x02
+deck = 2
+action = "deck.jog_mode"
+args = { mode = "cd" }
+verify = true
+
 # ---------------------------------------------------------------------------
 # Lights: output report 0x80, 105 bytes after the report ID, one byte per
 # light (offsets counted with the report ID at 0) [M]. Colour bytes: green
-# 0x1C dim / 0x1E full, blue 0x2C / 0x2E, white 0x48 / 0x4A. Every light is
-# dim when off and full when on; CUE blinks between the two while a loaded
-# deck is paused. The whole report is written on change, at most every
+# 0x1C dim / 0x1E full, blue 0x2C / 0x2E, white 0x48 / 0x4A, red 0x04 /
+# 0x06. Every light is dim when off and full when on; CUE blinks between
+# the two while a loaded deck is paused. REV is lit while the deck plays
+# backwards, held (censor) or switched on (reverse): two entries share its
+# byte and either lights it. The pad mode buttons light the deck's pad
+# mode: HOTCUE = HOT CUE, STEM = STEMS, FLUX LOOP = ROLL; PATTERN follows
+# the app's PATTERN mode, which the unit does not select (stays dim). TT
+# is lit in vinyl mode, JOG in CD mode (the same state, inverted). The whole report is written on change, at most every
 # 20 ms, and zeroed when the app lets go of the unit.
 
 [[hid_output_report]]
@@ -1150,4 +1199,194 @@ deck = 2
 target = "mixer.cue"
 on = 0x4A
 off = 0x48
+verify = true
+
+[[hid_output]]
+name = "Flux light"
+report = 0x80
+offset = 0x09
+deck = 1
+target = "deck.slip"
+on = 0x06
+off = 0x04
+verify = true
+
+[[hid_output]]
+name = "Reverse light (censor)"
+report = 0x80
+offset = 0x0A
+deck = 1
+target = "deck.censor"
+on = 0x06
+off = 0x04
+verify = true
+
+[[hid_output]]
+name = "Reverse light (reverse)"
+report = 0x80
+offset = 0x0A
+deck = 1
+target = "deck.reverse"
+on = 0x06
+off = 0x04
+verify = true
+
+[[hid_output]]
+name = "Hotcue mode light"
+report = 0x80
+offset = 0x11
+deck = 1
+target = "deck.pad_mode"
+args = { mode = "hot_cue" }
+on = 0x2E
+off = 0x2C
+verify = true
+
+[[hid_output]]
+name = "Stem mode light"
+report = 0x80
+offset = 0x12
+deck = 1
+target = "deck.pad_mode"
+args = { mode = "stems" }
+on = 0x2E
+off = 0x2C
+verify = true
+
+[[hid_output]]
+name = "Pattern mode light"
+report = 0x80
+offset = 0x13
+deck = 1
+target = "deck.pad_mode"
+args = { mode = "pattern_recall" }
+on = 0x2E
+off = 0x2C
+verify = true
+
+[[hid_output]]
+name = "Flux loop mode light"
+report = 0x80
+offset = 0x14
+deck = 1
+target = "deck.pad_mode"
+args = { mode = "loop_roll" }
+on = 0x2E
+off = 0x2C
+verify = true
+
+[[hid_output]]
+name = "Flux light"
+report = 0x80
+offset = 0x27
+deck = 2
+target = "deck.slip"
+on = 0x06
+off = 0x04
+verify = true
+
+[[hid_output]]
+name = "Reverse light (censor)"
+report = 0x80
+offset = 0x28
+deck = 2
+target = "deck.censor"
+on = 0x06
+off = 0x04
+verify = true
+
+[[hid_output]]
+name = "Reverse light (reverse)"
+report = 0x80
+offset = 0x28
+deck = 2
+target = "deck.reverse"
+on = 0x06
+off = 0x04
+verify = true
+
+[[hid_output]]
+name = "Hotcue mode light"
+report = 0x80
+offset = 0x2F
+deck = 2
+target = "deck.pad_mode"
+args = { mode = "hot_cue" }
+on = 0x2E
+off = 0x2C
+verify = true
+
+[[hid_output]]
+name = "Stem mode light"
+report = 0x80
+offset = 0x30
+deck = 2
+target = "deck.pad_mode"
+args = { mode = "stems" }
+on = 0x2E
+off = 0x2C
+verify = true
+
+[[hid_output]]
+name = "Pattern mode light"
+report = 0x80
+offset = 0x31
+deck = 2
+target = "deck.pad_mode"
+args = { mode = "pattern_recall" }
+on = 0x2E
+off = 0x2C
+verify = true
+
+[[hid_output]]
+name = "Flux loop mode light"
+report = 0x80
+offset = 0x32
+deck = 2
+target = "deck.pad_mode"
+args = { mode = "loop_roll" }
+on = 0x2E
+off = 0x2C
+verify = true
+
+[[hid_output]]
+name = "TT light"
+report = 0x80
+offset = 0x0B
+deck = 1
+target = "deck.vinyl"
+on = 0x2E
+off = 0x2C
+verify = true
+
+[[hid_output]]
+name = "JOG light"
+report = 0x80
+offset = 0x0C
+deck = 1
+target = "deck.vinyl"
+invert = true
+on = 0x2E
+off = 0x2C
+verify = true
+
+[[hid_output]]
+name = "TT light"
+report = 0x80
+offset = 0x29
+deck = 2
+target = "deck.vinyl"
+on = 0x2E
+off = 0x2C
+verify = true
+
+[[hid_output]]
+name = "JOG light"
+report = 0x80
+offset = 0x2A
+deck = 2
+target = "deck.vinyl"
+invert = true
+on = 0x2E
+off = 0x2C
 verify = true

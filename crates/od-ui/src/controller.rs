@@ -692,6 +692,11 @@ fn deck_action(app: &App, d: usize, action: DeckAction) {
         } else {
             JogMode::Vinyl
         })),
+        DeckAction::SetVinylMode(on) => Some(DeckCommand::SetJogMode(if on {
+            JogMode::Vinyl
+        } else {
+            JogMode::Bend
+        })),
         DeckAction::NeedleSearch(f) => Some(DeckCommand::NeedleSearch { fraction: f as f64 }),
         DeckAction::Shift(on) => {
             app.decks.borrow_mut().shift[d] = on;

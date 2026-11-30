@@ -9,6 +9,9 @@
 //! mapping's `blink_ms`, unless a light has a hardware `blink` value.
 //! [`HidOutputEngine::all_off`] gives the all-zero reports written when the
 //! controller is let go.
+//!
+//! Several lights may share a byte (REV shows censor or reverse): the byte
+//! is lit when any of them is, else it shows the last one's dark value.
 
 use crate::feedback::{ControlFeedback, FeedbackValue, LedState};
 use crate::mapping::{HidOutputBinding, Mapping};
@@ -86,7 +89,8 @@ impl HidOutputEngine {
         }
     }
 
-    fn byte(&self, b: &HidOutputBinding, v: Option<FeedbackValue>, now: Instant) -> u8 {
+    /// The byte of a light, and whether it is lit (anything but off).
+    fn byte(&self, b: &HidOutputBinding, v: Option<FeedbackValue>, now: Instant) -> (u8, bool) {
         let opts = self.mapping.options();
         let state = match v {
             None => LedState::Off,
@@ -101,7 +105,13 @@ impl HidOutputEngine {
             }
             Some(FeedbackValue::Number(n)) => LedState::from_bool(n != 0),
         };
-        match state {
+        let state = match (b.invert, state) {
+            (false, s) => s,
+            (true, LedState::Off) => LedState::On,
+            (true, _) => LedState::Off,
+        };
+        let lit = state != LedState::Off;
+        let byte = match state {
             LedState::Off => b.off,
             LedState::On => b.on,
             LedState::Dim => b.dim.unwrap_or(b.off),
@@ -118,16 +128,22 @@ impl HidOutputEngine {
                     if (t / period) % 2 == 0 { b.on } else { b.off }
                 }
             },
-        }
+        };
+        (byte, lit)
     }
 
     /// The report `id` as it should look now.
     fn render(&self, id: u8, size: usize, now: Instant) -> Vec<u8> {
         let mut buf = vec![0u8; size];
         buf[0] = id;
+        let mut lit = vec![false; size];
         for (i, b) in self.mapping.hid_outputs.iter().enumerate() {
             if b.report == id && b.offset < size {
-                buf[b.offset] = self.byte(b, self.values[i], now);
+                let (byte, on) = self.byte(b, self.values[i], now);
+                if on || !lit[b.offset] {
+                    buf[b.offset] = byte;
+                    lit[b.offset] |= on;
+                }
             }
         }
         buf

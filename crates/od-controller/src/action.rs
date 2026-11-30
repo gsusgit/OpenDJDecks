@@ -296,6 +296,9 @@ pub enum DeckAction {
     },
     Slip,
     VinylMode,
+    /// The jog wheel scratches when touched (vinyl, `true`) or only bends
+    /// (CD, `false`).
+    SetVinylMode(bool),
     Shift(bool),
     PadMode(PadMode),
     /// Generic pad hit; the engine interprets it according to the deck's pad mode.

@@ -190,6 +190,7 @@ pub const ACTION_NAMES: &[&str] = &[
     "deck.search",
     "deck.slip",
     "deck.vinyl",
+    "deck.jog_mode",
     "deck.shift",
     "deck.pad_mode",
     "deck.pad",
@@ -479,6 +480,14 @@ pub fn parse_action(name: &str, args: &Table) -> Result<ActionTemplate, MappingE
         }
         "deck.slip" => (Button, deck_press(DeckAction::Slip)),
         "deck.vinyl" => (Button, deck_press(DeckAction::VinylMode)),
+        "deck.jog_mode" => {
+            let vinyl = match a.str("mode")?.as_str() {
+                "vinyl" => true,
+                "cd" => false,
+                m => return Err(a.err(format!("jog mode `{m}`: vinyl or cd"))),
+            };
+            (Button, deck_press(DeckAction::SetVinylMode(vinyl)))
+        }
         "deck.shift" => {
             is_shift = true;
             (Button, deck_with(|v| Some(DeckAction::Shift(v.pressed()))))
@@ -933,6 +942,9 @@ mod tests {
             let mut args = t.clone();
             if *n == "deck.pad_mode" {
                 args.insert("mode".into(), Value::String("hot_cue".into()));
+            }
+            if *n == "deck.jog_mode" {
+                args.insert("mode".into(), Value::String("vinyl".into()));
             }
             if *n == "lighting.mode" {
                 args.insert("mode".into(), Value::String("pro".into()));

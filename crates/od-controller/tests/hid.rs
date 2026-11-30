@@ -459,3 +459,18 @@ fn bad_hid_entries_are_rejected() {
         assert!(Mapping::from_toml_str(&toml).is_err(), "{why}");
     }
 }
+
+/// TT sets vinyl mode and JOG CD mode, on each deck.
+#[test]
+fn tt_and_jog_set_the_jog_mode() {
+    let mut s = mx2();
+    s.handle_hid_report(&buttons(&[]));
+    for (dk, tt, jog) in [(1u8, (0x02, 0x04), (0x02, 0x08)), (2, (0x06, 0x01), (0x06, 0x02))] {
+        let a = s.handle_hid_report(&buttons(&[tt])).actions;
+        assert_eq!(a, vec![deck(dk, DeckAction::SetVinylMode(true))]);
+        s.handle_hid_report(&buttons(&[]));
+        let a = s.handle_hid_report(&buttons(&[jog])).actions;
+        assert_eq!(a, vec![deck(dk, DeckAction::SetVinylMode(false))]);
+        assert!(s.handle_hid_report(&buttons(&[])).actions.is_empty(), "release");
+    }
+}

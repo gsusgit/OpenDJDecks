@@ -1,6 +1,7 @@
 //! HID lights (`[[hid_output]]`): the MX2's output report 0x80 as the
 //! session builds it from the application's feedback. No device involved.
 
+use od_controller::action::PadMode;
 use od_controller::feedback::{ControlFeedback, DeckElement, FeedbackTarget, LedState, MixerElement};
 use od_controller::mapping::Mapping;
 use od_controller::session::ControllerSession;
@@ -28,7 +29,7 @@ fn ms(t: Instant, n: u64) -> Instant {
 }
 
 /// (deck 1 offset, deck 2 offset, dim, full) of the transport lights.
-const LIGHTS: [(usize, usize, u8, u8); 7] = [
+const LIGHTS: [(usize, usize, u8, u8); 14] = [
     (0x0D, 0x2B, 0x48, 0x4A), // SHIFT, white
     (0x0E, 0x2C, 0x2C, 0x2E), // SYNC, blue
     (0x0F, 0x2D, 0x2C, 0x2E), // MASTER, blue
@@ -36,6 +37,13 @@ const LIGHTS: [(usize, usize, u8, u8); 7] = [
     (0x1D, 0x3B, 0x2C, 0x2E), // CUE, blue
     (0x1E, 0x3C, 0x1C, 0x1E), // PLAY, green
     (0x40, 0x44, 0x48, 0x4A), // headphone cue, white
+    (0x09, 0x27, 0x04, 0x06), // FLX, red
+    (0x0A, 0x28, 0x04, 0x06), // REV, red
+    (0x11, 0x2F, 0x2C, 0x2E), // HOTCUE mode, blue
+    (0x12, 0x30, 0x2C, 0x2E), // STEM mode, blue
+    (0x13, 0x31, 0x2C, 0x2E), // PATTERN mode, blue
+    (0x14, 0x32, 0x2C, 0x2E), // FLUX LOOP mode, blue
+    (0x0B, 0x29, 0x2C, 0x2E), // TT (vinyl), blue
 ];
 
 #[test]
@@ -51,7 +59,10 @@ fn first_report_is_whole_and_every_light_dim() {
         assert_eq!(r[d1], dim, "deck 1 offset 0x{d1:02X}");
         assert_eq!(r[d2], dim, "deck 2 offset 0x{d2:02X}");
     }
-    let lit = LIGHTS.iter().flat_map(|l| [l.0, l.1]).collect::<Vec<_>>();
+    // JOG shows CD mode: lit while the vinyl state is off (here: unknown).
+    assert_eq!((r[0x0C], r[0x2A]), (0x2E, 0x2E), "JOG full");
+    let mut lit = LIGHTS.iter().flat_map(|l| [l.0, l.1]).collect::<Vec<_>>();
+    lit.extend([0x0C, 0x2A]);
     for (i, b) in r.iter().enumerate().skip(1) {
         if !lit.contains(&i) {
             assert_eq!(*b, 0, "unmapped byte 0x{i:02X} stays off");
@@ -178,4 +189,59 @@ action = "deck.play_pause"
     assert!(Mapping::from_toml_str(&undeclared).is_err(), "report not declared");
     let no_deck = ok.replace("deck = 1\ntarget", "target");
     assert!(Mapping::from_toml_str(&no_deck).is_err(), "deck target without deck");
+}
+
+#[test]
+fn rev_shows_censor_or_reverse_and_flx_slip() {
+    let mut s = mx2();
+    let t = Instant::now();
+    s.poll_hid_output(t);
+    s.feedback(&ControlFeedback::deck_led(1, DeckElement::Censor, true));
+    s.feedback(&ControlFeedback::deck_led(1, DeckElement::Reverse, false));
+    s.feedback(&ControlFeedback::deck_led(2, DeckElement::Slip, true));
+    let r = s.poll_hid_output(ms(t, 30));
+    assert_eq!(r[0][0x0A], 0x06, "deck 1 REV full while censor is held");
+    assert_eq!(r[0][0x27], 0x06, "deck 2 FLX full with slip");
+    assert_eq!((r[0][0x28], r[0][0x09]), (0x04, 0x04), "the others dim");
+    s.feedback(&ControlFeedback::deck_led(1, DeckElement::Censor, false));
+    s.feedback(&ControlFeedback::deck_led(1, DeckElement::Reverse, true));
+    assert!(s.poll_hid_output(ms(t, 60)).is_empty(), "reverse on instead: still full");
+    s.feedback(&ControlFeedback::deck_led(1, DeckElement::Reverse, false));
+    let r = s.poll_hid_output(ms(t, 90));
+    assert_eq!(r[0][0x0A], 0x04, "neither: dim");
+}
+
+#[test]
+fn pad_mode_buttons_light_the_deck_mode() {
+    let mut s = mx2();
+    let t = Instant::now();
+    s.poll_hid_output(t);
+    // As the app sends it: every mode, on for the deck's own.
+    let send = |s: &mut ControllerSession, deck: u8, mode: PadMode| {
+        for m in PadMode::ALL {
+            s.feedback(&ControlFeedback::deck_led(deck, DeckElement::PadMode(m), m == mode));
+        }
+    };
+    send(&mut s, 1, PadMode::HotCue);
+    send(&mut s, 2, PadMode::Stems);
+    let r = &s.poll_hid_output(ms(t, 30))[0];
+    assert_eq!(&r[0x11..=0x14], &[0x2E, 0x2C, 0x2C, 0x2C], "deck 1 HOTCUE");
+    assert_eq!(&r[0x2F..=0x32], &[0x2C, 0x2E, 0x2C, 0x2C], "deck 2 STEM");
+    send(&mut s, 1, PadMode::LoopRoll);
+    send(&mut s, 2, PadMode::Slicer);
+    let r = &s.poll_hid_output(ms(t, 60))[0];
+    assert_eq!(&r[0x11..=0x14], &[0x2C, 0x2C, 0x2C, 0x2E], "deck 1 FLUX LOOP (roll)");
+    assert_eq!(&r[0x2F..=0x32], &[0x2C; 4], "a mode without a button: all dim");
+}
+
+#[test]
+fn tt_and_jog_show_the_jog_mode() {
+    let mut s = mx2();
+    let t = Instant::now();
+    s.poll_hid_output(t);
+    s.feedback(&ControlFeedback::deck_led(1, DeckElement::Vinyl, true));
+    s.feedback(&ControlFeedback::deck_led(2, DeckElement::Vinyl, false));
+    let r = &s.poll_hid_output(ms(t, 30))[0];
+    assert_eq!((r[0x0B], r[0x0C]), (0x2E, 0x2C), "deck 1 vinyl: TT full, JOG dim");
+    assert_eq!((r[0x29], r[0x2A]), (0x2C, 0x2E), "deck 2 CD: TT dim, JOG full");
 }

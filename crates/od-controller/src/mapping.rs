@@ -329,6 +329,9 @@ pub struct HidOutputSpec {
     /// done in software (between `on` and `off`).
     #[serde(default)]
     pub blink: Option<u8>,
+    /// Lit while the target is off (one of two lights for one state).
+    #[serde(default)]
+    pub invert: bool,
     #[serde(default)]
     pub verify: bool,
     #[serde(default)]
@@ -522,6 +525,7 @@ pub struct HidOutputBinding {
     pub off: u8,
     pub dim: Option<u8>,
     pub blink: Option<u8>,
+    pub invert: bool,
     pub verify: bool,
     pub confirmed: bool,
 }
@@ -1047,6 +1051,7 @@ impl Mapping {
                 off: spec.off,
                 dim: spec.dim,
                 blink: spec.blink,
+                invert: spec.invert,
                 verify: spec.verify,
                 confirmed: spec.confirmed,
             });
