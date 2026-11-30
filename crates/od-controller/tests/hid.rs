@@ -225,6 +225,37 @@ fn pads_are_hot_cues_and_shift_deletes() {
     }
 }
 
+/// REV plays backwards while held (Censor), shift + REV toggles reverse
+/// play, FLX toggles slip, KEYLOCK toggles key lock, on both decks.
+#[test]
+fn reverse_flux_and_key_lock() {
+    // (shift, REV, FLX, KEYLOCK) per deck.
+    let b = [
+        [(0x02, 0x10), (0x02, 0x02), (0x02, 0x01), (0x02, 0x80)],
+        [(0x06, 0x04), (0x05, 0x80), (0x05, 0x40), (0x06, 0x20)],
+    ];
+    let mut s = mx2();
+    assert!(s.handle_hid_report(&buttons(&[])).actions.is_empty());
+    for (d, [shift, rev, flx, kl]) in b.iter().enumerate() {
+        let dk = d as u8 + 1;
+        let a = s.handle_hid_report(&buttons(&[*rev])).actions;
+        assert_eq!(a, vec![deck(dk, DeckAction::Censor(true))]);
+        let a = s.handle_hid_report(&buttons(&[])).actions;
+        assert_eq!(a, vec![deck(dk, DeckAction::Censor(false))]);
+        s.handle_hid_report(&buttons(&[*shift]));
+        let a = s.handle_hid_report(&buttons(&[*shift, *rev])).actions;
+        assert_eq!(a, vec![deck(dk, DeckAction::Reverse)], "{a:?}");
+        s.handle_hid_report(&buttons(&[*shift]));
+        s.handle_hid_report(&buttons(&[]));
+        let a = s.handle_hid_report(&buttons(&[*flx])).actions;
+        assert_eq!(a, vec![deck(dk, DeckAction::Slip)]);
+        assert!(s.handle_hid_report(&buttons(&[])).actions.is_empty());
+        let a = s.handle_hid_report(&buttons(&[*kl])).actions;
+        assert_eq!(a, vec![deck(dk, DeckAction::KeyLock)]);
+        assert!(s.handle_hid_report(&buttons(&[])).actions.is_empty());
+    }
+}
+
 /// The master knob (report 0x02, word at 0x25) is the master level: fully
 /// open is 1.0 (unity), as on the other mappings.
 #[test]

@@ -28,10 +28,10 @@
 # Mapped: transport, mixer (with the master knob as the application's
 # master level), platters, the loop encoders (turn: loop size, push:
 # loop on/off), the beat jump encoders (turn: as the deck's −N / +N
-# buttons, with shift: the beat jump size; push not mapped) and the pads
-# as hot cues (with shift: delete). The pad mode buttons, effects and
-# every light are not mapped yet (lights need output report 0x80, not
-# used yet).
+# buttons, with shift: the beat jump size; push not mapped), the pads
+# as hot cues (with shift: delete), key lock, REV and FLX. The pad mode
+# buttons, effects and every light are not mapped yet (lights need
+# output report 0x80, not used yet).
 # Entries with `verify = true` have not been checked on a unit with
 # OpenDJDecks (direction or behaviour unknown).
 
@@ -84,6 +84,38 @@ byte = 0x02
 mask = 0x40
 deck = 1
 action = "deck.master"
+
+# REV plays backwards while held and comes back where the track would
+# have been (as Traktor's REV); with shift it turns reverse play on or
+# off (the deck's REV button). FLX turns slip on or off (Traktor's Flux).
+[[hid_input]]
+name = "Reverse"
+report = 0x01
+byte = 0x02
+mask = 0x02
+deck = 1
+shift = false
+action = "deck.censor"
+verify = true
+
+[[hid_input]]
+name = "Reverse (shift)"
+report = 0x01
+byte = 0x02
+mask = 0x02
+deck = 1
+shift = true
+action = "deck.reverse"
+verify = true
+
+[[hid_input]]
+name = "Flux"
+report = 0x01
+byte = 0x02
+mask = 0x01
+deck = 1
+action = "deck.slip"
+verify = true
 
 [[hid_input]]
 name = "Key lock"
@@ -407,6 +439,38 @@ byte = 0x06
 mask = 0x10
 deck = 2
 action = "deck.master"
+
+# REV plays backwards while held and comes back where the track would
+# have been (as Traktor's REV); with shift it turns reverse play on or
+# off (the deck's REV button). FLX turns slip on or off (Traktor's Flux).
+[[hid_input]]
+name = "Reverse"
+report = 0x01
+byte = 0x05
+mask = 0x80
+deck = 2
+shift = false
+action = "deck.censor"
+verify = true
+
+[[hid_input]]
+name = "Reverse (shift)"
+report = 0x01
+byte = 0x05
+mask = 0x80
+deck = 2
+shift = true
+action = "deck.reverse"
+verify = true
+
+[[hid_input]]
+name = "Flux"
+report = 0x01
+byte = 0x05
+mask = 0x40
+deck = 2
+action = "deck.slip"
+verify = true
 
 [[hid_input]]
 name = "Key lock"
