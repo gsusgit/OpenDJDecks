@@ -23,7 +23,7 @@ Welche Controller OpenDJDecks kennt und wie weit jeder bestätigt ist. Ein Model
 |---|---|---|---|---|
 | kompatibel mit DDJ-FLX10 | 4 | eingebaut | MIDI-Portname `DDJ-FLX10` | teilweise bestätigt: 10 bestätigt, 461 teilweise, 14 ungetestet |
 | kompatibel mit DDJ-FLX4 | 2 | eingebaut | MIDI-Portname `DDJ-FLX4` | nicht bestätigt: 0 bestätigt, 219 teilweise, 2 ungetestet |
-| kompatibel mit MX2 | 2 | eingebaut | USB-HID, IDs `17CC:2420` | nicht bestätigt: 0 bestätigt, 17 teilweise, 10 ungetestet |
+| kompatibel mit MX2 | 2 | eingebaut | USB-HID, IDs `17CC:2420` | nicht bestätigt: 0 bestätigt, 17 teilweise, 26 ungetestet |
 | Jeder Einsteiger-Controller mit zwei Decks | 2 | geführte Einrichtung, Vorlage `two-deck-entry` (76 Bedienelemente) | der Port des eingerichteten Geräts | nicht bestätigt: deine eigene Aufnahme, kein anderes Gerät |
 | Jeder Battle-Controller mit zwei Decks | 2 | geführte Einrichtung, Vorlage `two-deck-battle` (74 Bedienelemente) | der Port des eingerichteten Geräts | nicht bestätigt: deine eigene Aufnahme, kein anderes Gerät |
 | Jeder Controller mit vier Decks | 4 | geführte Einrichtung, Vorlage `four-deck` (134 Bedienelemente) | der Port des eingerichteten Geräts | nicht bestätigt: deine eigene Aufnahme, kein anderes Gerät |
@@ -97,7 +97,7 @@ Einige Elemente des DDJ-FLX10 sind an einem Gerät bestätigt: Browsen und Laden
 |---|---|---|---|---|
 | DDJ-FLX10 | 485 | 10 | 461 | 14 |
 | DDJ-FLX4 | 221 | 0 | 219 | 2 |
-| MX2 | 27 | 0 | 17 | 10 |
+| MX2 | 43 | 0 | 17 | 26 |
 
 ### DDJ-FLX10
 
@@ -835,6 +835,22 @@ Einige Elemente des DDJ-FLX10 sind an einem Gerät bestätigt: Browsen und Laden
 | Jog platter | Eingabe | ungetestet |
 | Jog platter (shift) | Eingabe | ungetestet |
 | Tempo | Eingabe | ungetestet |
+| Pad 1 | Eingabe | ungetestet |
+| Pad 1 (shift) | Eingabe | ungetestet |
+| Pad 2 | Eingabe | ungetestet |
+| Pad 2 (shift) | Eingabe | ungetestet |
+| Pad 3 | Eingabe | ungetestet |
+| Pad 3 (shift) | Eingabe | ungetestet |
+| Pad 4 | Eingabe | ungetestet |
+| Pad 4 (shift) | Eingabe | ungetestet |
+| Pad 5 | Eingabe | ungetestet |
+| Pad 5 (shift) | Eingabe | ungetestet |
+| Pad 6 | Eingabe | ungetestet |
+| Pad 6 (shift) | Eingabe | ungetestet |
+| Pad 7 | Eingabe | ungetestet |
+| Pad 7 (shift) | Eingabe | ungetestet |
+| Pad 8 | Eingabe | ungetestet |
+| Pad 8 (shift) | Eingabe | ungetestet |
 | Trim | Eingabe | teilweise |
 | EQ high | Eingabe | teilweise |
 | EQ mid | Eingabe | teilweise |

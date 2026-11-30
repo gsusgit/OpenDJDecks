@@ -25,11 +25,13 @@
 # (GPL-2.0-or-later), used only for which control sits at which offset and
 # bit, the 0x0FFF range and the platter's 1024 counts per turn.
 #
-# First set: transport, mixer (with the master knob as the application's
+# Mapped: transport, mixer (with the master knob as the application's
 # master level), platters, the loop encoders (turn: loop size, push:
-# loop on/off) and the beat jump encoders (turn: as the deck's −N / +N
-# buttons, with shift: the beat jump size; push not mapped). Pads, pad modes, effects and every light are not
-# mapped yet (lights need output report 0x80, not used yet).
+# loop on/off), the beat jump encoders (turn: as the deck's −N / +N
+# buttons, with shift: the beat jump size; push not mapped) and the pads
+# as hot cues (with shift: delete). The pad mode buttons, effects and
+# every light are not mapped yet (lights need output report 0x80, not
+# used yet).
 # Entries with `verify = true` have not been checked on a unit with
 # OpenDJDecks (direction or behaviour unknown).
 
@@ -202,6 +204,185 @@ action = "deck.tempo"
 invert = true
 verify = true
 
+# Pads: hot cues 1-8 of the deck's bank, whatever the pad mode on
+# screen; with shift a pad deletes its hot cue. The four pad mode
+# buttons are not mapped.
+[[hid_input]]
+name = "Pad 1"
+report = 0x01
+byte = 0x03
+mask = 0x10
+deck = 1
+shift = false
+action = "deck.hot_cue"
+args = { slot = 0 }
+verify = true
+
+[[hid_input]]
+name = "Pad 1 (shift)"
+report = 0x01
+byte = 0x03
+mask = 0x10
+deck = 1
+shift = true
+action = "deck.hot_cue_delete"
+args = { slot = 0 }
+verify = true
+
+[[hid_input]]
+name = "Pad 2"
+report = 0x01
+byte = 0x03
+mask = 0x20
+deck = 1
+shift = false
+action = "deck.hot_cue"
+args = { slot = 1 }
+verify = true
+
+[[hid_input]]
+name = "Pad 2 (shift)"
+report = 0x01
+byte = 0x03
+mask = 0x20
+deck = 1
+shift = true
+action = "deck.hot_cue_delete"
+args = { slot = 1 }
+verify = true
+
+[[hid_input]]
+name = "Pad 3"
+report = 0x01
+byte = 0x03
+mask = 0x40
+deck = 1
+shift = false
+action = "deck.hot_cue"
+args = { slot = 2 }
+verify = true
+
+[[hid_input]]
+name = "Pad 3 (shift)"
+report = 0x01
+byte = 0x03
+mask = 0x40
+deck = 1
+shift = true
+action = "deck.hot_cue_delete"
+args = { slot = 2 }
+verify = true
+
+[[hid_input]]
+name = "Pad 4"
+report = 0x01
+byte = 0x03
+mask = 0x80
+deck = 1
+shift = false
+action = "deck.hot_cue"
+args = { slot = 3 }
+verify = true
+
+[[hid_input]]
+name = "Pad 4 (shift)"
+report = 0x01
+byte = 0x03
+mask = 0x80
+deck = 1
+shift = true
+action = "deck.hot_cue_delete"
+args = { slot = 3 }
+verify = true
+
+[[hid_input]]
+name = "Pad 5"
+report = 0x01
+byte = 0x04
+mask = 0x01
+deck = 1
+shift = false
+action = "deck.hot_cue"
+args = { slot = 4 }
+verify = true
+
+[[hid_input]]
+name = "Pad 5 (shift)"
+report = 0x01
+byte = 0x04
+mask = 0x01
+deck = 1
+shift = true
+action = "deck.hot_cue_delete"
+args = { slot = 4 }
+verify = true
+
+[[hid_input]]
+name = "Pad 6"
+report = 0x01
+byte = 0x04
+mask = 0x02
+deck = 1
+shift = false
+action = "deck.hot_cue"
+args = { slot = 5 }
+verify = true
+
+[[hid_input]]
+name = "Pad 6 (shift)"
+report = 0x01
+byte = 0x04
+mask = 0x02
+deck = 1
+shift = true
+action = "deck.hot_cue_delete"
+args = { slot = 5 }
+verify = true
+
+[[hid_input]]
+name = "Pad 7"
+report = 0x01
+byte = 0x04
+mask = 0x04
+deck = 1
+shift = false
+action = "deck.hot_cue"
+args = { slot = 6 }
+verify = true
+
+[[hid_input]]
+name = "Pad 7 (shift)"
+report = 0x01
+byte = 0x04
+mask = 0x04
+deck = 1
+shift = true
+action = "deck.hot_cue_delete"
+args = { slot = 6 }
+verify = true
+
+[[hid_input]]
+name = "Pad 8"
+report = 0x01
+byte = 0x04
+mask = 0x08
+deck = 1
+shift = false
+action = "deck.hot_cue"
+args = { slot = 7 }
+verify = true
+
+[[hid_input]]
+name = "Pad 8 (shift)"
+report = 0x01
+byte = 0x04
+mask = 0x08
+deck = 1
+shift = true
+action = "deck.hot_cue_delete"
+args = { slot = 7 }
+verify = true
+
 # ---------------------------------------------------------------- deck 2
 [[hid_input]]
 name = "Shift"
@@ -344,6 +525,185 @@ range = 0x0FFF
 deck = 2
 action = "deck.tempo"
 invert = true
+verify = true
+
+# Pads: hot cues 1-8 of the deck's bank, whatever the pad mode on
+# screen; with shift a pad deletes its hot cue. The four pad mode
+# buttons are not mapped.
+[[hid_input]]
+name = "Pad 1"
+report = 0x01
+byte = 0x07
+mask = 0x04
+deck = 2
+shift = false
+action = "deck.hot_cue"
+args = { slot = 0 }
+verify = true
+
+[[hid_input]]
+name = "Pad 1 (shift)"
+report = 0x01
+byte = 0x07
+mask = 0x04
+deck = 2
+shift = true
+action = "deck.hot_cue_delete"
+args = { slot = 0 }
+verify = true
+
+[[hid_input]]
+name = "Pad 2"
+report = 0x01
+byte = 0x07
+mask = 0x08
+deck = 2
+shift = false
+action = "deck.hot_cue"
+args = { slot = 1 }
+verify = true
+
+[[hid_input]]
+name = "Pad 2 (shift)"
+report = 0x01
+byte = 0x07
+mask = 0x08
+deck = 2
+shift = true
+action = "deck.hot_cue_delete"
+args = { slot = 1 }
+verify = true
+
+[[hid_input]]
+name = "Pad 3"
+report = 0x01
+byte = 0x07
+mask = 0x10
+deck = 2
+shift = false
+action = "deck.hot_cue"
+args = { slot = 2 }
+verify = true
+
+[[hid_input]]
+name = "Pad 3 (shift)"
+report = 0x01
+byte = 0x07
+mask = 0x10
+deck = 2
+shift = true
+action = "deck.hot_cue_delete"
+args = { slot = 2 }
+verify = true
+
+[[hid_input]]
+name = "Pad 4"
+report = 0x01
+byte = 0x07
+mask = 0x20
+deck = 2
+shift = false
+action = "deck.hot_cue"
+args = { slot = 3 }
+verify = true
+
+[[hid_input]]
+name = "Pad 4 (shift)"
+report = 0x01
+byte = 0x07
+mask = 0x20
+deck = 2
+shift = true
+action = "deck.hot_cue_delete"
+args = { slot = 3 }
+verify = true
+
+[[hid_input]]
+name = "Pad 5"
+report = 0x01
+byte = 0x07
+mask = 0x40
+deck = 2
+shift = false
+action = "deck.hot_cue"
+args = { slot = 4 }
+verify = true
+
+[[hid_input]]
+name = "Pad 5 (shift)"
+report = 0x01
+byte = 0x07
+mask = 0x40
+deck = 2
+shift = true
+action = "deck.hot_cue_delete"
+args = { slot = 4 }
+verify = true
+
+[[hid_input]]
+name = "Pad 6"
+report = 0x01
+byte = 0x07
+mask = 0x80
+deck = 2
+shift = false
+action = "deck.hot_cue"
+args = { slot = 5 }
+verify = true
+
+[[hid_input]]
+name = "Pad 6 (shift)"
+report = 0x01
+byte = 0x07
+mask = 0x80
+deck = 2
+shift = true
+action = "deck.hot_cue_delete"
+args = { slot = 5 }
+verify = true
+
+[[hid_input]]
+name = "Pad 7"
+report = 0x01
+byte = 0x08
+mask = 0x01
+deck = 2
+shift = false
+action = "deck.hot_cue"
+args = { slot = 6 }
+verify = true
+
+[[hid_input]]
+name = "Pad 7 (shift)"
+report = 0x01
+byte = 0x08
+mask = 0x01
+deck = 2
+shift = true
+action = "deck.hot_cue_delete"
+args = { slot = 6 }
+verify = true
+
+[[hid_input]]
+name = "Pad 8"
+report = 0x01
+byte = 0x08
+mask = 0x02
+deck = 2
+shift = false
+action = "deck.hot_cue"
+args = { slot = 7 }
+verify = true
+
+[[hid_input]]
+name = "Pad 8 (shift)"
+report = 0x01
+byte = 0x08
+mask = 0x02
+deck = 2
+shift = true
+action = "deck.hot_cue_delete"
+args = { slot = 7 }
 verify = true
 
 # ---------------------------------------------------------------- mixer

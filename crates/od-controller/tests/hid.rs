@@ -196,6 +196,35 @@ fn shift_and_beat_jump_encoder_set_the_jump_size() {
     assert_eq!(a, vec![deck(1, DeckAction::BeatJumpSteps { steps: -1 })], "{a:?}");
 }
 
+/// The pads are hot cues 1-8 (slots 0-7) on both decks; with the deck's
+/// shift held a pad deletes its hot cue.
+#[test]
+fn pads_are_hot_cues_and_shift_deletes() {
+    let pads: [[(usize, u8); 8]; 2] = [
+        [(0x03, 0x10), (0x03, 0x20), (0x03, 0x40), (0x03, 0x80), (0x04, 0x01), (0x04, 0x02), (0x04, 0x04), (0x04, 0x08)],
+        [(0x07, 0x04), (0x07, 0x08), (0x07, 0x10), (0x07, 0x20), (0x07, 0x40), (0x07, 0x80), (0x08, 0x01), (0x08, 0x02)],
+    ];
+    let shift = [(0x02, 0x10), (0x06, 0x04)];
+    let mut s = mx2();
+    assert!(s.handle_hid_report(&buttons(&[])).actions.is_empty());
+    for (d, deck_pads) in pads.iter().enumerate() {
+        let dk = d as u8 + 1;
+        for (slot, p) in deck_pads.iter().enumerate() {
+            let slot = slot as u8;
+            let a = s.handle_hid_report(&buttons(&[*p])).actions;
+            assert_eq!(a, vec![deck(dk, DeckAction::HotCue { slot, pressed: true })]);
+            let a = s.handle_hid_report(&buttons(&[])).actions;
+            assert_eq!(a, vec![deck(dk, DeckAction::HotCue { slot, pressed: false })]);
+        }
+        // Shift + pad 3 deletes hot cue 3.
+        s.handle_hid_report(&buttons(&[shift[d]]));
+        let a = s.handle_hid_report(&buttons(&[shift[d], deck_pads[2]])).actions;
+        assert_eq!(a, vec![deck(dk, DeckAction::HotCueDelete { slot: 2 })], "{a:?}");
+        s.handle_hid_report(&buttons(&[shift[d]]));
+        s.handle_hid_report(&buttons(&[]));
+    }
+}
+
 /// The master knob (report 0x02, word at 0x25) is the master level: fully
 /// open is 1.0 (unity), as on the other mappings.
 #[test]
