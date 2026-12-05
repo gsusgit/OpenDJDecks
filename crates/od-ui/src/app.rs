@@ -210,9 +210,9 @@ impl App {
         let _ = app.state.borrow_mut().lib.check_missing();
         shell::restore_view(&app);
         crate::lighting_remote::autostart(&app);
-        if app.ui.get_section() == "soulseek" {
-            // The app restarts on the tab it was on: ask the daemon again.
-            crate::soulseek::opened(&app);
+        if !app.state.borrow().config.headless {
+            // The Soulseek daemon starts with the app when it is not running.
+            crate::soulseek::connect(&app, true);
         }
         app.refresh_all();
         crate::covers::spawn_backfill(&app);

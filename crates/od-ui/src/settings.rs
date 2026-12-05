@@ -53,13 +53,25 @@ impl Default for QueueSettings {
 /// Soulseek: the local soulseek-rs daemon. The account belongs to the
 /// daemon (one Soulseek login per machine), so only its socket is configured
 /// here; downloads land where the app asks (or where the daemon does).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SoulseekSettings {
     /// The daemon's control socket; empty = the one soulseek-rs uses.
     pub socket: String,
     /// Where downloads land; empty = the daemon's own folder.
     pub download_dir: String,
+    /// Start `soulseek-rs daemon` with the app when it is not running.
+    pub auto_start: bool,
+}
+
+impl Default for SoulseekSettings {
+    fn default() -> Self {
+        Self {
+            socket: String::new(),
+            download_dir: String::new(),
+            auto_start: true,
+        }
+    }
 }
 
 /// "Sync all sticks" (Devices).

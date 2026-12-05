@@ -12,7 +12,10 @@ use crate::app::{App, handler};
 use crate::models::model;
 use crossbeam_channel::{Receiver, Sender};
 use od_core::AudioFormat;
-use od_soulseek::{Client, DaemonStatus, Download, DownloadMetadata, DownloadStatus, RemoteFile};
+use od_soulseek::{
+    Client, DaemonStatus, Download, DownloadMetadata, DownloadStatus, Error as DaemonError,
+    RemoteFile,
+};
 use slint::SharedString;
 use std::collections::HashSet;
 use std::path::Path;
@@ -446,26 +449,84 @@ fn spawn(name: &'static str, work: impl FnOnce() + Send + 'static) -> std::io::R
         .map(|_| ())
 }
 
-/// Asks the daemon on a thread of its own (a dead socket must not block the
-/// window).
-pub(crate) fn check(app: &App) {
+/// Asks the daemon, and starts it when it is not running (unless the
+/// setting says otherwise). The waiting runs on the thread: a fresh daemon
+/// needs a moment to bind its socket and log in.
+pub(crate) fn connect(app: &App, start: bool) {
     if matches!(app.soulseek.borrow().phase, Phase::Checking) {
         return;
     }
     app.soulseek.borrow_mut().phase = Phase::Checking;
     refresh(app);
     let socket = socket(app);
+    let auto = start && app.state.borrow().settings.soulseek.auto_start;
     let tx = app.soulseek.borrow().tx.clone();
     let spawned = spawn("od-soulseek", move || {
-        let answer = Client::from_setting(&socket)
-            .status()
-            .map_err(|e| e.to_string());
-        let _ = tx.send(Msg::Status(answer));
+        let client = Client::from_setting(&socket);
+        let answer = connect_daemon(&client, auto);
+        let _ = tx.send(Msg::Status(answer.map_err(|e| e.to_string())));
     });
     if let Err(e) = spawned {
         app.soulseek.borrow_mut().phase = Phase::Failed(e.to_string());
         refresh(app);
     }
+}
+
+/// One status call, starting the daemon first when it is not there and the
+/// settings allow it. Touches no UI, so it is safe on a thread.
+fn connect_daemon(client: &Client, auto: bool) -> Result<DaemonStatus, DaemonError> {
+    let first = client.status();
+    if let Ok(status) = &first {
+        if unusable(status).is_none() {
+            return Ok(status.clone());
+        }
+    }
+    if !auto || !matches!(first, Err(DaemonError::Unreachable(..))) {
+        return first;
+    }
+    launch_daemon().map_err(|why| DaemonError::Io(std::io::Error::other(why)))?;
+    // The daemon binds its socket and logs in within a second or two.
+    let mut last = first;
+    for _ in 0..30 {
+        std::thread::sleep(Duration::from_millis(400));
+        match client.status() {
+            Ok(status) if unusable(&status).is_none() => return Ok(status),
+            other => last = other,
+        }
+    }
+    last
+}
+
+/// Starts `soulseek-rs daemon` in the background (no terminal, logs
+/// dropped): it keeps the one Soulseek session this machine may have.
+fn launch_daemon() -> Result<(), String> {
+    let bin = daemon_binary().ok_or_else(|| {
+        od_i18n::tr("soulseek-rs is not installed (looked in PATH and ~/.cargo/bin).").to_string()
+    })?;
+    std::process::Command::new(&bin)
+        .arg("daemon")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("{}: {e}", bin.display()))
+}
+
+/// `soulseek-rs` from PATH, else from `~/.cargo/bin` (a desktop session's
+/// PATH often lacks it).
+fn daemon_binary() -> Option<std::path::PathBuf> {
+    if let Some(path) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path) {
+            let p = dir.join("soulseek-rs");
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+    }
+    let home = std::env::var_os("HOME")?;
+    let p = std::path::PathBuf::from(home).join(".cargo/bin/soulseek-rs");
+    p.is_file().then_some(p)
 }
 
 /// Puts the text in the field on the wire; one search at a time.
@@ -925,16 +986,19 @@ pub(crate) fn refresh(app: &App) {
     app.ui.set_soulseek_kbps(kbps);
     app.ui.set_soulseek_download_dir(folder.into());
     app.ui.set_soulseek_default_dir(daemon_dir.into());
+    app.ui
+        .set_soulseek_auto_start(app.state.borrow().settings.soulseek.auto_start);
 }
 
-/// The tab was opened: show the state and ask the daemon again unless a
-/// check is already in flight (the daemon may have been started meanwhile).
+/// The tab was opened: show the state and ask the daemon again (starting it
+/// when the settings allow and it is not running).
 pub(crate) fn opened(app: &App) {
     refresh(app);
-    let ask = !app.state.borrow().config.headless
-        && !matches!(app.soulseek.borrow().phase, Phase::Checking);
-    if ask {
-        check(app);
+    if app.state.borrow().config.headless {
+        return;
+    }
+    if !matches!(app.soulseek.borrow().phase, Phase::Checking) {
+        connect(app, true);
     }
 }
 
@@ -947,8 +1011,16 @@ fn set_socket(app: &App, text: &str) {
     app.soulseek.borrow_mut().phase = Phase::Unknown;
     refresh(app);
     if !app.state.borrow().config.headless {
-        check(app);
+        connect(app, true);
     }
+}
+
+/// Whether the app starts the daemon with it.
+fn set_auto_start(app: &App, on: bool) {
+    app.state
+        .borrow_mut()
+        .change_settings(|s| s.soulseek.auto_start = on);
+    refresh(app);
 }
 
 /// The download folder: stored, then given to the daemon so new transfers
@@ -1036,11 +1108,12 @@ fn select_row(app: &App, row: i32) {
 
 pub(crate) fn wire(app: &Rc<App>) {
     let ui = &app.ui;
-    ui.on_soulseek_check(handler!(app, |a| check(&a)));
+    ui.on_soulseek_check(handler!(app, |a| connect(&a, true)));
     ui.on_soulseek_set_socket(handler!(app, |a, t: SharedString| set_socket(
         &a,
         t.as_str()
     )));
+    ui.on_soulseek_set_auto_start(handler!(app, |a, on: bool| set_auto_start(&a, on)));
     ui.on_soulseek_search(handler!(app, |a| search(&a)));
     ui.on_soulseek_set_filter(handler!(
         app,
@@ -1110,6 +1183,7 @@ mod tests {
             "Downloads go to {}",
             "Could not set the download folder: {}",
             "Choose the download folder",
+            "soulseek-rs is not installed (looked in PATH and ~/.cargo/bin).",
         ] {
             assert!(od_i18n::has_german(s), "no German for {s:?}");
         }

@@ -1771,6 +1771,10 @@ const DE: &[(&str, &str)] = &[
         "Download-Ordner konnte nicht gesetzt werden: {}",
     ),
     ("Choose the download folder", "Download-Ordner wählen"),
+    (
+        "soulseek-rs is not installed (looked in PATH and ~/.cargo/bin).",
+        "soulseek-rs ist nicht installiert (in PATH und ~/.cargo/bin gesucht).",
+    ),
 ];
 
 /// Whether `english` has a German translation (independent of the

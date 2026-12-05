@@ -171,8 +171,10 @@ export component AppWindow inherits Window {
     in property <string> soulseek-socket;
     in property <string> soulseek-default;
     in property <bool> soulseek-busy;
+    in property <bool> soulseek-auto-start;
     callback soulseek-set-socket(string);
     callback soulseek-check();
+    callback soulseek-set-auto-start(bool);
     // Soulseek search: the text in the field (two-way), its line, the
     // results and the quick quality filter.
     in-out property <string> soulseek-query;
@@ -1509,6 +1511,7 @@ export component AppWindow inherits Window {
                             socket: root.soulseek-socket;
                             default-socket: root.soulseek-default;
                             busy: root.soulseek-busy;
+                            auto-start: root.soulseek-auto-start;
                             query <=> root.soulseek-query;
                             search-text: root.soulseek-search-text;
                             searching: root.soulseek-searching;
@@ -1521,6 +1524,7 @@ export component AppWindow inherits Window {
                             transfers: root.soulseek-transfers;
                             set-socket(s) => { root.soulseek-set-socket(s); }
                             check => { root.soulseek-check(); }
+                            set-auto-start(v) => { root.soulseek-set-auto-start(v); }
                             search => { root.soulseek-search(); }
                             set-filter(f, v) => { root.soulseek-set-filter(f, v); }
                             select-row(i) => { root.soulseek-select-row(i); }

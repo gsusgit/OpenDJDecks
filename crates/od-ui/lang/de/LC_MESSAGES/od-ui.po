@@ -12198,8 +12198,8 @@ msgstr "Den soulseek-rs-Daemon fragen, ob er angemeldet ist"
 
 #: ui/soulseek.slint
 msgctxt "SoulseekPage"
-msgid "OpenDJDecks never logs in to Soulseek itself: the soulseek-rs daemon on this computer holds the account, and with it the searches and the downloads. Start it with soulseek-rs daemon, or keep it running as a service. Nothing here searches or downloads unless you ask it to."
-msgstr "OpenDJDecks meldet sich nie selbst bei Soulseek an: Der soulseek-rs-Daemon auf diesem Rechner hält das Konto und damit die Suchen und die Downloads. Starte ihn mit soulseek-rs daemon oder lass ihn als Dienst laufen. Hier wird nur gesucht oder geladen, wenn du es auslöst."
+msgid "OpenDJDecks never logs in to Soulseek itself: the soulseek-rs daemon on this computer holds the account, and with it the searches and the downloads. The app starts the daemon when it is not running (unless you switch that off); nothing here searches or downloads unless you ask it to."
+msgstr "OpenDJDecks meldet sich nie selbst bei Soulseek an: Der soulseek-rs-Daemon auf diesem Rechner hält das Konto und damit die Suchen und die Downloads. Die App startet den Daemon, wenn er nicht läuft (außer du schaltest das ab); hier wird nur gesucht oder geladen, wenn du es auslöst."
 
 #: ui/soulseek.slint
 msgctxt "SoulseekPage"
@@ -12300,3 +12300,14 @@ msgstr "Diesen Download stoppen (die Teil-Datei wird gelöscht)"
 msgctxt "SoulseekPage"
 msgid "DOWNLOADS"
 msgstr "DOWNLOADS"
+
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
+msgid "START WITH THE APP"
+msgstr "MIT DER APP STARTEN"
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
+msgid "Start the soulseek-rs daemon when OpenDJDecks opens, if it is not running"
+msgstr "Den soulseek-rs-Daemon beim Start von OpenDJDecks starten, wenn er nicht läuft"

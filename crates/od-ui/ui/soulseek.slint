@@ -130,6 +130,8 @@ export component SoulseekPage inherits VerticalLayout {
     in property <string> default-socket;
     // A connection check is in flight.
     in property <bool> busy;
+    // The app starts the daemon with it when it is not running.
+    in property <bool> auto-start;
 
     // Search: the text in the field (two-way), its line and the results.
     in-out property <string> query;
@@ -149,6 +151,7 @@ export component SoulseekPage inherits VerticalLayout {
 
     callback set-socket(string);
     callback check();
+    callback set-auto-start(bool);
     callback search();
     callback set-filter(string, bool);
     callback select-row(int);
@@ -206,6 +209,15 @@ export component SoulseekPage inherits VerticalLayout {
             label: @tr("TEST CONNECTION"); tone: Theme.live;
             tooltip: @tr("Ask the soulseek-rs daemon whether it is logged in");
             clicked => { root.check(); }
+        }
+        LineToggle {
+            accessible-id: "soulseek.auto-start"; accessible-role: AccessibleRole.checkbox;
+            accessible-checkable: true; accessible-checked: self.checked;
+            horizontal-stretch: 0;
+            label: @tr("START WITH THE APP");
+            tooltip: @tr("Start the soulseek-rs daemon when OpenDJDecks opens, if it is not running");
+            checked: root.auto-start;
+            toggled(v) => { root.set-auto-start(v); }
         }
     }
 
@@ -314,7 +326,7 @@ export component SoulseekPage inherits VerticalLayout {
 
     Text {
         min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
-        text: @tr("OpenDJDecks never logs in to Soulseek itself: the soulseek-rs daemon on this computer holds the account, and with it the searches and the downloads. Start it with soulseek-rs daemon, or keep it running as a service. Nothing here searches or downloads unless you ask it to.");
+        text: @tr("OpenDJDecks never logs in to Soulseek itself: the soulseek-rs daemon on this computer holds the account, and with it the searches and the downloads. The app starts the daemon when it is not running (unless you switch that off); nothing here searches or downloads unless you ask it to.");
         wrap: word-wrap;
         font-family: Theme.family; font-size: Theme.body; color: Theme.bone-3;
     }
