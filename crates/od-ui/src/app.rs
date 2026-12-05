@@ -232,6 +232,8 @@ impl App {
     /// Binds the persistent models to their properties once.
     fn bind_models(&self) {
         self.ui.set_tracks(self.browser.tracks.handle());
+        self.ui
+            .set_soulseek_rows(self.soulseek.borrow().rows.handle());
         self.ui.set_columns(self.browser.columns.handle());
         self.ui.set_channels(self.mixer.channels.handle());
         let d = self.decks.borrow();

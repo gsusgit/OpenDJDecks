@@ -307,6 +307,9 @@ pub(crate) struct Runtime {
     pub selected: Option<(String, String)>,
     /// The lines on screen, as indices into `hits` (a click maps through it).
     pub visible: Vec<usize>,
+    /// The result lines, bound once: a refresh updates them in place, so a
+    /// click does not recreate them (a double click still forms).
+    pub rows: crate::models::Rows<crate::SoulseekRow>,
     /// The transfers this app started, in the order they were queued.
     pub transfers: Vec<Transfer>,
     /// Where the daemon lands downloads (last seen).
@@ -338,6 +341,7 @@ impl Default for Runtime {
             filter: Filter::default(),
             selected: None,
             visible: Vec::new(),
+            rows: crate::models::Rows::default(),
             transfers: Vec::new(),
             directory: String::new(),
             dir_synced: None,
@@ -937,7 +941,7 @@ pub(crate) fn refresh(app: &App) {
         .set_soulseek_default(od_soulseek::default_socket().display().to_string().into());
 
     let folder = folder_setting(app);
-    let (rows, transfers, line, searching, has_selection, flac, kbps, daemon_dir) = {
+    let (transfers, line, searching, has_selection, flac, kbps, daemon_dir) = {
         let mut rt = app.soulseek.borrow_mut();
         let selected = rt.selected.as_ref();
         let mut visible = Vec::new();
@@ -966,8 +970,8 @@ pub(crate) fn refresh(app: &App) {
             });
         }
         rt.visible = visible;
+        rt.rows.sync_eq(rows);
         (
-            rows,
             rt.transfers.iter().map(transfer_row).collect::<Vec<_>>(),
             search_text(&rt),
             matches!(rt.search, Search::Collecting { .. }),
@@ -977,7 +981,6 @@ pub(crate) fn refresh(app: &App) {
             rt.directory.clone(),
         )
     };
-    app.ui.set_soulseek_rows(model(rows));
     app.ui.set_soulseek_transfers(model(transfers));
     app.ui.set_soulseek_search_text(line.into());
     app.ui.set_soulseek_searching(searching);
