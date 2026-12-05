@@ -161,31 +161,54 @@ export component SoulseekPage inherits VerticalLayout {
 
     spacing: Theme.s3;
 
-    // The connection: one line, ticked like the sources of the rail.
+    // The connection: the state, its text and the keys on one line.
     band := Rectangle {
-        height: 44px;
+        height: Theme.touch ? 44px : 32px;
         property <color> tone: root.state == "ready" ? Theme.live
             : root.state == "failed" ? Theme.fault
             : root.state == "checking" ? Theme.attention
             : Theme.bone-3;
-        VLine { x: 0; y: 8px; height: parent.height - 16px; tone: band.tone; }
-        Caps {
-            accessible-id: "soulseek.state"; accessible-role: AccessibleRole.text; accessible-value: root.text;
-            x: 14px; y: 4px; height: 16px;
-            text: root.state == "ready" ? @tr("CONNECTED")
-                : root.state == "checking" ? @tr("CHECKING")
-                : root.state == "failed" ? @tr("NOT CONNECTED")
-                : @tr("NOT CHECKED");
-            color: band.tone; font-weight: Theme.weight-semi;
-        }
-        Text {
-            x: 14px; y: 22px; width: parent.width - 14px;
-            text: root.text; overflow: elide;
-            font-family: Theme.family; font-size: Theme.body; color: Theme.bone-2;
+        HorizontalLayout {
+            padding-left: 14px;
+            spacing: Theme.s2;
+            alignment: start;
+            Rectangle { width: 2px; height: 14px; background: band.tone; }
+            Caps {
+                accessible-id: "soulseek.state"; accessible-role: AccessibleRole.text; accessible-value: root.text;
+                text: root.state == "ready" ? @tr("CONNECTED")
+                    : root.state == "checking" ? @tr("CHECKING")
+                    : root.state == "failed" ? @tr("NOT CONNECTED")
+                    : @tr("NOT CHECKED");
+                color: band.tone; font-weight: Theme.weight-semi;
+            }
+            Text {
+                horizontal-stretch: 1; min-width: 0px; overflow: elide;
+                text: root.text;
+                font-family: Theme.family; font-size: Theme.body; color: Theme.bone-2;
+                vertical-alignment: center;
+            }
+            PlateButton {
+                accessible-id: "soulseek.check"; accessible-role: AccessibleRole.button;
+                horizontal-stretch: 0;
+                compact: true;
+                enabled: !root.busy;
+                label: @tr("TEST CONNECTION"); tone: Theme.live;
+                tooltip: @tr("Ask the soulseek-rs daemon whether it is logged in");
+                clicked => { root.check(); }
+            }
+            LineToggle {
+                accessible-id: "soulseek.auto-start"; accessible-role: AccessibleRole.checkbox;
+                accessible-checkable: true; accessible-checked: self.checked;
+                horizontal-stretch: 0;
+                label: @tr("START WITH THE APP");
+                tooltip: @tr("Start the soulseek-rs daemon when OpenDJDecks opens, if it is not running");
+                checked: root.auto-start;
+                toggled(v) => { root.set-auto-start(v); }
+            }
         }
     }
 
-    // The daemon's control socket and the check.
+    // The daemon's control socket and where downloads land.
     HorizontalLayout {
         spacing: Theme.s2;
         alignment: start;
@@ -195,42 +218,19 @@ export component SoulseekPage inherits VerticalLayout {
             accessible-placeholder-text: self.placeholder;
             placeholder: root.default-socket == "" ? @tr("DAEMON SOCKET") : root.default-socket;
             text: root.socket;
-            min-width: 140px; preferred-width: 460px; max-width: 640px;
+            min-width: 120px; preferred-width: 320px;
             horizontal-stretch: 1;
             height: Theme.touch ? 44px : 32px;
             tone: Theme.w546;
             accepted => { root.set-socket(self.text); }
         }
-        PlateButton {
-            accessible-id: "soulseek.check"; accessible-role: AccessibleRole.button;
-            horizontal-stretch: 0;
-            enabled: !root.busy;
-            label: @tr("TEST CONNECTION"); tone: Theme.live;
-            tooltip: @tr("Ask the soulseek-rs daemon whether it is logged in");
-            clicked => { root.check(); }
-        }
-        LineToggle {
-            accessible-id: "soulseek.auto-start"; accessible-role: AccessibleRole.checkbox;
-            accessible-checkable: true; accessible-checked: self.checked;
-            horizontal-stretch: 0;
-            label: @tr("START WITH THE APP");
-            tooltip: @tr("Start the soulseek-rs daemon when OpenDJDecks opens, if it is not running");
-            checked: root.auto-start;
-            toggled(v) => { root.set-auto-start(v); }
-        }
-    }
-
-    // Where downloads land: empty leaves the daemon's own folder.
-    HorizontalLayout {
-        spacing: Theme.s2;
-        alignment: start;
         Field {
             accessible-id: "soulseek.download-dir"; accessible-role: AccessibleRole.text-input;
             accessible-value: self.text;
             accessible-placeholder-text: self.placeholder;
             placeholder: root.default-dir == "" ? @tr("DOWNLOAD FOLDER") : root.default-dir;
             text: root.download-dir;
-            min-width: 140px; preferred-width: 460px; max-width: 640px;
+            min-width: 120px; preferred-width: 320px;
             horizontal-stretch: 1;
             height: Theme.touch ? 44px : 32px;
             tone: Theme.w546;
