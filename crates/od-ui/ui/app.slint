@@ -194,6 +194,7 @@ export component AppWindow inherits Window {
     in property <[SoulseekTransfer]> soulseek-transfers;
     callback soulseek-download();
     callback soulseek-cancel(int);
+    callback soulseek-clear(int);
     callback soulseek-set-download-dir(string);
     callback soulseek-pick-download-dir();
 
@@ -1530,6 +1531,7 @@ export component AppWindow inherits Window {
                             select-row(i) => { root.soulseek-select-row(i); }
                             download => { root.soulseek-download(); }
                             cancel(i) => { root.soulseek-cancel(i); }
+                            clear(i) => { root.soulseek-clear(i); }
                             set-download-dir(t) => { root.soulseek-set-download-dir(t); }
                             pick-dir => { root.soulseek-pick-download-dir(); }
                         }

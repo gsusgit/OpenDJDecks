@@ -90,6 +90,7 @@ component ResultHeader inherits Rectangle {
 component TransferLine inherits Rectangle {
     in property <SoulseekTransfer> item;
     callback cancel();
+    callback clear();
     height: 38px;
     property <color> tone: root.item.state == "failed" ? Theme.fault
         : root.item.state == "done" ? Theme.live
@@ -116,6 +117,13 @@ component TransferLine inherits Rectangle {
         label: @tr("CANCEL"); tone: Theme.fault;
         tooltip: @tr("Stop this download (its partial file is deleted)");
         clicked => { root.cancel(); }
+    }
+    if root.item.state == "done" || root.item.state == "failed": PlateButton {
+        x: parent.width - 112px; y: 6px; width: 100px;
+        compact: true;
+        label: @tr("CLEAR"); tone: Theme.live;
+        tooltip: @tr("Remove this line (the file stays where it landed)");
+        clicked => { root.clear(); }
     }
 }
 
@@ -156,6 +164,7 @@ export component SoulseekPage inherits VerticalLayout {
     callback select-row(int);
     callback download();
     callback cancel(int);
+    callback clear(int);
     callback set-download-dir(string);
     callback pick-dir();
 
@@ -321,5 +330,6 @@ export component SoulseekPage inherits VerticalLayout {
     for t[i] in root.transfers: TransferLine {
         item: t;
         cancel => { root.cancel(i); }
+        clear => { root.clear(i); }
     }
 }

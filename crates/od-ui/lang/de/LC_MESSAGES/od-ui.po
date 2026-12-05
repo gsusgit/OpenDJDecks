@@ -12293,6 +12293,16 @@ msgstr "Diesen Download stoppen (die Teil-Datei wird gelöscht)"
 
 #: ui/soulseek.slint
 msgctxt "SoulseekPage"
+msgid "CLEAR"
+msgstr "LEEREN"
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
+msgid "Remove this line (the file stays where it landed)"
+msgstr "Diese Zeile entfernen (die Datei bleibt, wo sie gelandet ist)"
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
 msgid "DOWNLOADS"
 msgstr "DOWNLOADS"
 

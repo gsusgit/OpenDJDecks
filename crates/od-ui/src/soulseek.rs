@@ -636,12 +636,12 @@ pub(crate) fn download(app: &App) {
     let key = (hit.username.clone(), hit.file.name.clone());
     {
         let mut rt = app.soulseek.borrow_mut();
-        // A new download makes room: finished lines of the last batch go.
-        rt.transfers.retain(|t| t.state.active());
+        // Only a transfer still moving blocks a second copy of the file: a
+        // finished line stays on screen and lets the file be taken again.
         if rt
             .transfers
             .iter()
-            .any(|t| t.username == key.0 && t.filename == key.1)
+            .any(|t| t.state.active() && t.username == key.0 && t.filename == key.1)
         {
             return;
         }
@@ -702,6 +702,20 @@ pub(crate) fn cancel(app: &App, row: i32) {
     }) {
         fail(app, e.to_string());
     }
+}
+
+/// Removes a finished line from the list (the file stays where it landed).
+pub(crate) fn clear(app: &App, row: i32) {
+    {
+        let mut rt = app.soulseek.borrow_mut();
+        let Ok(i) = usize::try_from(row) else { return };
+        if i >= rt.transfers.len() {
+            return;
+        }
+        let t = rt.transfers.remove(i);
+        rt.mine.remove(&(t.username, t.filename));
+    }
+    refresh(app);
 }
 
 /// Sets a transfer's state by its key.
@@ -883,6 +897,15 @@ fn apply(app: &App, msg: Msg) -> bool {
                     continue;
                 }
                 let state = transfer_state(&d.status, d.queue_position);
+                // A cancelled transfer leaves the list by itself (and its key
+                // goes too, or the next poll would add it back).
+                if state == TransferState::Cancelled {
+                    rt.transfers
+                        .retain(|t| t.username != d.username || t.filename != d.filename);
+                    rt.mine.remove(&key);
+                    changed = true;
+                    continue;
+                }
                 match rt
                     .transfers
                     .iter_mut()
@@ -1125,6 +1148,7 @@ pub(crate) fn wire(app: &Rc<App>) {
     ui.on_soulseek_select_row(handler!(app, |a, row: i32| select_row(&a, row)));
     ui.on_soulseek_download(handler!(app, |a| download(&a)));
     ui.on_soulseek_cancel(handler!(app, |a, row: i32| cancel(&a, row)));
+    ui.on_soulseek_clear(handler!(app, |a, row: i32| clear(&a, row)));
     ui.on_soulseek_set_download_dir(handler!(app, |a, t: SharedString| {
         set_download_dir(&a, t.as_str())
     }));
