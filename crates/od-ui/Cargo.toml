@@ -66,6 +66,11 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_System_Power"] }
 
+# Desktop Linux talks to PipeWire nodes (a 4-channel controller sink), not the
+# ALSA plugin names. If PipeWire is not running, cpal stays on ALSA.
+[target.'cfg(target_os = "linux")'.dependencies]
+od-audio-io = { workspace = true, features = ["pipewire"] }
+
 [dev-dependencies]
 tempfile.workspace = true
 # Headless UI tests: the Slint testing backend (must match the slint version).
