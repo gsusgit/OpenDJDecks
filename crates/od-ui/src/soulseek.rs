@@ -195,6 +195,9 @@ pub(crate) struct Transfer {
     /// Where it lands, on the daemon's host.
     pub directory: String,
     pub state: TransferState,
+    /// The daemon has listed it: from then on, its absence means it is gone
+    /// (a daemon restart, a removal elsewhere) and the line must not stay.
+    listed: bool,
 }
 
 /// The daemon's transfer state read as ours.
@@ -653,6 +656,7 @@ pub(crate) fn download(app: &App) {
             size: hit.file.size,
             directory,
             state: TransferState::Queued(None),
+            listed: false,
         });
         rt.mine.insert(key.clone());
         rt.transfers_polled = None;
@@ -788,6 +792,30 @@ pub(crate) fn poll(app: &App) {
     }
 }
 
+/// Drops the lines the daemon listed before and no longer does: a transfer
+/// it forgot (a daemon restart, a removal elsewhere) must not sit in the
+/// list for ever, and its key leaves `mine` so the next poll does not add it
+/// back. A line the daemon has never listed yet (just queued) stays.
+fn prune_gone(
+    transfers: &mut Vec<Transfer>,
+    mine: &mut HashSet<(String, String)>,
+    listed: &HashSet<(String, String)>,
+) -> bool {
+    let mut dropped = Vec::new();
+    transfers.retain(|t| {
+        let key = (t.username.clone(), t.filename.clone());
+        let gone = t.listed && t.state.active() && !listed.contains(&key);
+        if gone {
+            dropped.push(key);
+        }
+        !gone
+    });
+    for key in &dropped {
+        mine.remove(key);
+    }
+    !dropped.is_empty()
+}
+
 /// Applies one answer; true when the screen changes.
 fn apply(app: &App, msg: Msg) -> bool {
     match msg {
@@ -891,11 +919,13 @@ fn apply(app: &App, msg: Msg) -> bool {
                 Ok(list) => list,
             };
             let mut changed = false;
+            let mut listed: HashSet<(String, String)> = HashSet::new();
             for d in list {
                 let key = (d.username.clone(), d.filename.clone());
                 if !rt.mine.contains(&key) {
                     continue;
                 }
+                listed.insert(key.clone());
                 let state = transfer_state(&d.status, d.queue_position);
                 // A cancelled transfer leaves the list by itself (and its key
                 // goes too, or the next poll would add it back).
@@ -912,6 +942,7 @@ fn apply(app: &App, msg: Msg) -> bool {
                     .find(|t| t.username == d.username && t.filename == d.filename)
                 {
                     Some(t) => {
+                        t.listed = true;
                         changed |= t.state != state;
                         t.state = state;
                         if !d.download_directory.is_empty() && t.directory != d.download_directory {
@@ -927,10 +958,15 @@ fn apply(app: &App, msg: Msg) -> bool {
                             size: d.size,
                             directory: d.download_directory.clone(),
                             state,
+                            listed: true,
                         });
                         changed = true;
                     }
                 }
+            }
+            {
+                let rt = &mut *rt;
+                changed |= prune_gone(&mut rt.transfers, &mut rt.mine, &listed);
             }
             changed
         }
@@ -1322,6 +1358,55 @@ mod tests {
     }
 
     #[test]
+    fn a_transfer_the_daemon_forgot_leaves_the_list() {
+        let mut mine = HashSet::new();
+        let mut transfers = vec![
+            Transfer {
+                username: "p".into(),
+                filename: "a".into(),
+                title: "a".into(),
+                size: 1,
+                directory: "/d".into(),
+                state: TransferState::Queued(None),
+                listed: true,
+            },
+            Transfer {
+                username: "p".into(),
+                filename: "b".into(),
+                title: "b".into(),
+                size: 1,
+                directory: "/d".into(),
+                state: TransferState::Running {
+                    bytes: 1,
+                    total: 2,
+                    speed: 0,
+                },
+                listed: false,
+            },
+            Transfer {
+                username: "p".into(),
+                filename: "c".into(),
+                title: "c".into(),
+                size: 1,
+                directory: "/d".into(),
+                state: TransferState::Done,
+                listed: true,
+            },
+        ];
+        mine.insert(("p".into(), "a".into()));
+        mine.insert(("p".into(), "b".into()));
+        // The daemon lists none of them: "a" (listed before) goes, "b" (never
+        // listed, still starting) stays, "c" (done) stays.
+        assert!(prune_gone(&mut transfers, &mut mine, &HashSet::new()));
+        let names: Vec<&str> = transfers.iter().map(|t| t.filename.as_str()).collect();
+        assert_eq!(names, vec!["b", "c"]);
+        assert!(!mine.contains(&("p".to_string(), "a".to_string())));
+        assert!(mine.contains(&("p".to_string(), "b".to_string())));
+        // Nothing else to drop: quiet.
+        assert!(!prune_gone(&mut transfers, &mut mine, &HashSet::new()));
+    }
+
+    #[test]
     fn transfers_read_their_state() {
         assert_eq!(
             transfer_state(&DownloadStatus::Queued, Some(4)),
@@ -1371,6 +1456,7 @@ mod tests {
                 total: 10,
                 speed: 1024,
             },
+            listed: true,
         };
         let row = transfer_row(&t);
         assert_eq!(row.state, "running");
