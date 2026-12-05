@@ -1,24 +1,112 @@
 // Soulseek: manual search and downloads through the local soulseek-rs
-// daemon. This step is the connection: the daemon's socket and whether it
-// answers with a logged-in account.
+// daemon. The connection at the top, then the search and its results: one
+// line per file a peer offers, the free-slot ones lit.
 
+import { ListView } from "std-widgets.slint";
 import { Theme } from "tokens.slint";
-import { VLine } from "lines.slint";
-import { Caps, Field, PlateButton } from "controls.slint";
+import { VLine, HLine } from "lines.slint";
+import { Caps, Field, PlateButton, LineToggle } from "controls.slint";
+import { SoulseekRow } from "structs.slint";
+
+// One file found: title leads, the peer and its quality follow.
+component ResultLine inherits Rectangle {
+    in property <SoulseekRow> item;
+    callback clicked();
+    height: Theme.row-height;
+    background: root.item.selected ? (touch.has-hover ? Theme.plate-raised : Theme.plate)
+        : touch.has-hover ? Theme.ground-band : transparent;
+    // The app cannot decode it: it recedes (and cannot be imported).
+    property <color> ink: root.item.unsupported ? Theme.bone-3
+        : root.item.selected ? Theme.bone : Theme.bone-2;
+    touch := TouchArea { clicked => { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 12px;
+        Text {
+            horizontal-stretch: 3; min-width: 0px;
+            text: root.item.title; overflow: elide;
+            font-family: Theme.family; font-size: Theme.body; color: root.ink;
+            vertical-alignment: center;
+        }
+        Text {
+            horizontal-stretch: 2; min-width: 0px;
+            text: root.item.artist; overflow: elide;
+            font-family: Theme.family; font-size: Theme.body;
+            color: root.item.selected ? Theme.bone-2 : Theme.bone-3;
+            vertical-alignment: center;
+        }
+        Caps {
+            horizontal-stretch: 0.7; min-width: 0px;
+            text: root.item.format; overflow: elide; color: root.ink;
+        }
+        Caps {
+            horizontal-stretch: 0.7; min-width: 0px;
+            text: root.item.quality; overflow: elide;
+            horizontal-alignment: right; color: root.ink;
+        }
+        Caps {
+            horizontal-stretch: 0.8; min-width: 0px;
+            text: root.item.size; overflow: elide;
+            horizontal-alignment: right; color: root.ink;
+        }
+        Text {
+            horizontal-stretch: 1.2; min-width: 0px;
+            text: root.item.user; overflow: elide;
+            font-family: Theme.family; font-size: Theme.control;
+            color: root.item.selected ? Theme.bone-2 : Theme.bone-3;
+            vertical-alignment: center;
+        }
+        Caps {
+            horizontal-stretch: 0.7; min-width: 0px;
+            text: root.item.access; overflow: elide;
+            horizontal-alignment: right;
+            color: root.item.slots > 0 ? Theme.live : Theme.attention;
+        }
+    }
+}
+
+// The column names above the results, on the rows' own grid.
+component ResultHeader inherits Rectangle {
+    height: 20px;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 12px;
+        Caps { horizontal-stretch: 3; min-width: 0px; text: @tr("TITLE"); overflow: elide; }
+        Caps { horizontal-stretch: 2; min-width: 0px; text: @tr("ARTIST"); overflow: elide; }
+        Caps { horizontal-stretch: 0.7; min-width: 0px; text: @tr("FORMAT"); overflow: elide; }
+        Caps { horizontal-stretch: 0.7; min-width: 0px; text: @tr("BITRATE"); overflow: elide; horizontal-alignment: right; }
+        Caps { horizontal-stretch: 0.8; min-width: 0px; text: @tr("SIZE"); overflow: elide; horizontal-alignment: right; }
+        Caps { horizontal-stretch: 1.2; min-width: 0px; text: @tr("USER"); overflow: elide; }
+        Caps { horizontal-stretch: 0.7; min-width: 0px; text: @tr("SLOT"); overflow: elide; horizontal-alignment: right; }
+    }
+}
 
 export component SoulseekPage inherits VerticalLayout {
-    // "unknown" | "checking" | "ready" | "failed" (the state line's colour).
+    // Connection: "unknown" | "checking" | "ready" | "failed" and its text.
     in property <string> state: "unknown";
-    // The answer in words.
     in property <string> text;
     // The daemon socket as configured ("" = the default one).
     in property <string> socket;
     // The socket used when the field is empty (its placeholder).
     in property <string> default-socket;
-    // A check is in flight.
+    // A connection check is in flight.
     in property <bool> busy;
+
+    // Search: the text in the field (two-way), its line and the results.
+    in-out property <string> query;
+    in property <string> search-text;
+    in property <bool> searching;
+    in property <[SoulseekRow]> rows;
+    in property <bool> flac;
+    in property <bool> kbps;
+
     callback set-socket(string);
     callback check();
+    callback search();
+    callback set-filter(string, bool);
+    callback select-row(int);
 
     spacing: Theme.s3;
 
@@ -51,7 +139,7 @@ export component SoulseekPage inherits VerticalLayout {
         spacing: Theme.s2;
         alignment: start;
         Field {
-            accessible-id: "soulseek.socket"; accessible-role: text-input;
+            accessible-id: "soulseek.socket"; accessible-role: AccessibleRole.text-input;
             accessible-value: self.text;
             accessible-placeholder-text: self.placeholder;
             placeholder: root.default-socket == "" ? @tr("DAEMON SOCKET") : root.default-socket;
@@ -60,7 +148,7 @@ export component SoulseekPage inherits VerticalLayout {
             horizontal-stretch: 1;
             height: Theme.touch ? 44px : 32px;
             tone: Theme.w546;
-            accepted(t) => { root.set-socket(t); }
+            accepted => { root.set-socket(self.text); }
         }
         PlateButton {
             accessible-id: "soulseek.check"; accessible-role: AccessibleRole.button;
@@ -72,12 +160,72 @@ export component SoulseekPage inherits VerticalLayout {
         }
     }
 
+    HLine { tone: Theme.rule; }
+
+    // What to look for, and the quick quality filter.
+    HorizontalLayout {
+        spacing: Theme.s2;
+        alignment: start;
+        Field {
+            accessible-id: "soulseek.query"; accessible-role: AccessibleRole.text-input;
+            accessible-value: self.text;
+            accessible-placeholder-text: self.placeholder;
+            placeholder: @tr("ARTIST, TITLE, LABEL…");
+            text <=> root.query;
+            min-width: 160px; preferred-width: 420px; max-width: 100000px;
+            horizontal-stretch: 1;
+            height: Theme.touch ? 44px : 32px;
+            accepted => { root.search(); }
+        }
+        PlateButton {
+            accessible-id: "soulseek.search"; accessible-role: AccessibleRole.button;
+            horizontal-stretch: 0;
+            enabled: !root.searching;
+            label: @tr("SEARCH"); tone: Theme.live;
+            tooltip: @tr("Search the network for what is in the field");
+            clicked => { root.search(); }
+        }
+        LineToggle {
+            accessible-id: "soulseek.filter.flac"; accessible-role: AccessibleRole.checkbox;
+            accessible-checkable: true; accessible-checked: self.checked;
+            horizontal-stretch: 0;
+            label: "FLAC"; tooltip: @tr("Only FLAC files");
+            checked: root.flac;
+            toggled(v) => { root.set-filter("flac", v); }
+        }
+        LineToggle {
+            accessible-id: "soulseek.filter.320"; accessible-role: AccessibleRole.checkbox;
+            accessible-checkable: true; accessible-checked: self.checked;
+            horizontal-stretch: 0;
+            label: @tr("≥ 320"); tooltip: @tr("Only 320 kbps and up (lossless always shows)");
+            checked: root.kbps;
+            toggled(v) => { root.set-filter("kbps", v); }
+        }
+    }
+
+    // How the search is going, or why it failed.
+    Text {
+        accessible-id: "soulseek.search-text"; accessible-role: AccessibleRole.text; accessible-value: root.search-text;
+        min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+        text: root.search-text; overflow: elide;
+        font-family: Theme.family; font-size: Theme.control; color: Theme.bone-2;
+    }
+
+    if root.rows.length > 0: ResultHeader { }
+    if root.rows.length > 0: ListView {
+        accessible-id: "soulseek.results"; accessible-role: AccessibleRole.list;
+        accessible-item-count: root.rows.length;
+        vertical-stretch: 1;
+        for row[i] in root.rows: ResultLine {
+            item: row;
+            clicked => { root.select-row(i); }
+        }
+    }
+
     Text {
         min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
         text: @tr("OpenDJDecks never logs in to Soulseek itself: the soulseek-rs daemon on this computer holds the account, and with it the searches and the downloads. Start it with soulseek-rs daemon, or keep it running as a service. Nothing here searches or downloads unless you ask it to.");
         wrap: word-wrap;
         font-family: Theme.family; font-size: Theme.body; color: Theme.bone-3;
     }
-
-    Rectangle { vertical-stretch: 1; }
 }

@@ -26,6 +26,26 @@ export struct ExplorerRow {
     expanded: bool,
 }
 
+// One file a Soulseek peer offers (a line of the Soulseek results).
+export struct SoulseekRow {
+    title: string,
+    artist: string,
+    // "FLAC", "MP3"…
+    format: string,
+    // "1411k" or "VBR".
+    quality: string,
+    // "42 MB".
+    size: string,
+    user: string,
+    // Free upload slots (0 = the peer makes you queue).
+    slots: int,
+    // "FREE" or "QUEUE".
+    access: string,
+    // The app cannot decode it (it cannot be imported).
+    unsupported: bool,
+    selected: bool,
+}
+
 export struct TrackRow {
     id: int,
     // Mini overview waveform for the PREVIEW column.

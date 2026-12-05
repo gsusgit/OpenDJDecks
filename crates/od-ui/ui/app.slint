@@ -31,7 +31,7 @@ import { PreparePlayer } from "player.slint";
 import { TrackTable, TableStyle } from "table.slint";
 export { TableStyle }
 import { UserTagPanel, SuggestionPanel } from "user_tags.slint";
-import { ColumnView, ColumnChoice, FilterView, FilterChip, UserTagChip, SuggestionRow } from "structs.slint";
+import { ColumnView, ColumnChoice, FilterView, FilterChip, UserTagChip, SuggestionRow, SoulseekRow } from "structs.slint";
 export { ColumnView, ColumnChoice, FilterView, FilterChip, UserTagChip, SuggestionRow }
 import { FilterChips } from "filter.slint";
 import { DeviceLine, StickCheck, StickCheckRow, StickCheckPanel, Emergency, EmergencyKey, EmergencyBand, FormatBadges } from "devices.slint";
@@ -173,6 +173,17 @@ export component AppWindow inherits Window {
     in property <bool> soulseek-busy;
     callback soulseek-set-socket(string);
     callback soulseek-check();
+    // Soulseek search: the text in the field (two-way), its line, the
+    // results and the quick quality filter.
+    in-out property <string> soulseek-query;
+    in property <string> soulseek-search-text;
+    in property <bool> soulseek-searching;
+    in property <[SoulseekRow]> soulseek-rows;
+    in property <bool> soulseek-flac;
+    in property <bool> soulseek-kbps;
+    callback soulseek-search();
+    callback soulseek-set-filter(string, bool);
+    callback soulseek-select-row(int);
 
     // Selected track.
     in property <bool> has-track;
@@ -1488,8 +1499,17 @@ export component AppWindow inherits Window {
                             socket: root.soulseek-socket;
                             default-socket: root.soulseek-default;
                             busy: root.soulseek-busy;
+                            query <=> root.soulseek-query;
+                            search-text: root.soulseek-search-text;
+                            searching: root.soulseek-searching;
+                            rows: root.soulseek-rows;
+                            flac: root.soulseek-flac;
+                            kbps: root.soulseek-kbps;
                             set-socket(s) => { root.soulseek-set-socket(s); }
                             check => { root.soulseek-check(); }
+                            search => { root.soulseek-search(); }
+                            set-filter(f, v) => { root.soulseek-set-filter(f, v); }
+                            select-row(i) => { root.soulseek-select-row(i); }
                         }
                     }
                     // [29] Dead air or a do-not-play track: over the foot of the

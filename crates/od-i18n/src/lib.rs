@@ -1721,6 +1721,27 @@ const DE: &[(&str, &str)] = &[
     ),
     ("The daemon is not logged in.", "Der Daemon ist nicht angemeldet."),
     ("Soulseek", "Soulseek"),
+    (
+        "Type what you are looking for and press SEARCH.",
+        "Tippe ein, was du suchst, und drücke SUCHEN.",
+    ),
+    (
+        "Type what you are looking for first.",
+        "Tippe zuerst ein, was du suchst.",
+    ),
+    (
+        "Connect to the soulseek-rs daemon first.",
+        "Verbinde dich zuerst mit dem soulseek-rs-Daemon.",
+    ),
+    ("Searching… {} files from {} peers", "Suche … {} Dateien von {} Peers"),
+    (
+        "Nothing answered this search.",
+        "Niemand hat auf diese Suche geantwortet.",
+    ),
+    ("{} of {} files match the filter", "{} von {} Dateien passen zum Filter"),
+    ("{} files from {} peers", "{} Dateien von {} Peers"),
+    ("FREE", "FREI"),
+    ("QUEUE", "WARTESCHLANGE"),
 ];
 
 /// Whether `english` has a German translation (independent of the

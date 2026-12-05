@@ -138,6 +138,37 @@ fn a_missing_daemon_says_where_it_looked() {
 }
 
 #[test]
+fn a_search_starts_and_its_results_are_read() {
+    let (_dir, path, seen) = fake("od-soulseek-search", 2, |method, params| match method {
+        "auth" => Ok(json!({ "username": "gsus" })),
+        "search.start" => {
+            assert_eq!(params.get("query").and_then(Value::as_str), Some("bicep glue"));
+            Ok(json!({ "ok": true }))
+        }
+        "search.results" => Ok(json!({
+            "results": [
+                { "username": "one", "slots": 1, "speed": 1000, "files": [
+                    { "name": "d\\a.flac", "size": 10, "attribs": { "0": 1411, "1": 240 } }
+                ] },
+                { "username": "two", "slots": 0, "speed": 900, "files": [] }
+            ]
+        })),
+        other => Err((-32601, format!("no such method: {other}"))),
+    });
+    let client = Client::new(&path);
+    client.start_search("bicep glue").unwrap();
+    let results = client.search_results("bicep glue").unwrap();
+    assert_eq!(results.results.len(), 2);
+    assert_eq!(results.results[0].files[0].basename(), "a.flac");
+    assert_eq!(results.results[0].files[0].bitrate_kbps(), Some(1411));
+    assert_eq!(results.results[1].slots, 0, "the peer queues");
+    assert_eq!(
+        *seen.lock().unwrap(),
+        vec!["auth", "search.start", "auth", "search.results"]
+    );
+}
+
+#[test]
 fn notifications_before_the_answer_are_skipped() {
     let dir = tempfile::Builder::new()
         .prefix("od-soulseek-events")

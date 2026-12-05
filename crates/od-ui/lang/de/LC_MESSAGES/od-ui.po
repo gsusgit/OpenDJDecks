@@ -12200,3 +12200,68 @@ msgstr "Den soulseek-rs-Daemon fragen, ob er angemeldet ist"
 msgctxt "SoulseekPage"
 msgid "OpenDJDecks never logs in to Soulseek itself: the soulseek-rs daemon on this computer holds the account, and with it the searches and the downloads. Start it with soulseek-rs daemon, or keep it running as a service. Nothing here searches or downloads unless you ask it to."
 msgstr "OpenDJDecks meldet sich nie selbst bei Soulseek an: Der soulseek-rs-Daemon auf diesem Rechner hält das Konto und damit die Suchen und die Downloads. Starte ihn mit soulseek-rs daemon oder lass ihn als Dienst laufen. Hier wird nur gesucht oder geladen, wenn du es auslöst."
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
+msgid "TITLE"
+msgstr "TITEL"
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
+msgid "ARTIST"
+msgstr "KÜNSTLER"
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
+msgid "FORMAT"
+msgstr "FORMAT"
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
+msgid "BITRATE"
+msgstr "BITRATE"
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
+msgid "SIZE"
+msgstr "GRÖSSE"
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
+msgid "USER"
+msgstr "NUTZER"
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
+msgid "SLOT"
+msgstr "SLOT"
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
+msgid "ARTIST, TITLE, LABEL…"
+msgstr "KÜNSTLER, TITEL, LABEL …"
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
+msgid "SEARCH"
+msgstr "SUCHEN"
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
+msgid "Search the network for what is in the field"
+msgstr "Im Netz nach dem suchen, was im Feld steht"
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
+msgid "Only FLAC files"
+msgstr "Nur FLAC-Dateien"
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
+msgid "≥ 320"
+msgstr "≥ 320"
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
+msgid "Only 320 kbps and up (lossless always shows)"
+msgstr "Nur 320 kbps und mehr (verlustfrei erscheint immer)"

@@ -2,6 +2,7 @@
 //! are ignored, so a newer soulseek-rs keeps working with an older client.
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// What `auth` answers.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -50,6 +51,63 @@ impl DaemonStatus {
     }
 }
 
+/// What `search.results` answers: every peer that has answered so far.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct SearchResults {
+    pub results: Vec<PeerResults>,
+}
+
+/// One peer's answer to a search.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct PeerResults {
+    pub username: String,
+    /// Free upload slots (0 = the peer makes you queue).
+    pub slots: u8,
+    /// Advertised speed, bytes per second.
+    pub speed: u32,
+    pub files: Vec<RemoteFile>,
+}
+
+/// One file a peer offers.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct RemoteFile {
+    /// The path on the peer, with its own separators
+    /// (`Artist\\Album\\Track.flac`).
+    pub name: String,
+    pub size: u64,
+    /// Soulseek attribute codes: 0 = bitrate in kbps (0 = variable),
+    /// 1 = length in seconds.
+    pub attribs: BTreeMap<String, u64>,
+}
+
+impl RemoteFile {
+    /// The name without its folders.
+    pub fn basename(&self) -> &str {
+        self.name
+            .rsplit(['\\', '/'])
+            .next()
+            .unwrap_or(self.name.as_str())
+    }
+
+    /// The advertised bitrate; 0 (variable) and a missing one read as none.
+    pub fn bitrate_kbps(&self) -> Option<u32> {
+        self.attribs
+            .get("0")
+            .and_then(|v| u32::try_from(*v).ok())
+            .filter(|b| *b > 0)
+    }
+
+    /// The length the peer advertises.
+    pub fn length_seconds(&self) -> Option<u32> {
+        self.attribs
+            .get("1")
+            .and_then(|v| u32::try_from(*v).ok())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -85,5 +143,25 @@ mod tests {
             ..Default::default()
         };
         assert!(!s.displaced() && !s.disconnected());
+    }
+
+    #[test]
+    fn search_results_are_read() {
+        let r: SearchResults = serde_json::from_str(
+            r#"{"results":[{"username":"peer","slots":2,"speed":100000,"files":[
+                {"name":"A\\B\\Track.flac","size":42,"attribs":{"0":1411,"1":245}},
+                {"name":"x.mp3","size":7,"attribs":{"0":0}}
+            ]}]}"#,
+        )
+        .unwrap();
+        let peer = &r.results[0];
+        assert_eq!(peer.username, "peer");
+        assert_eq!(peer.slots, 2);
+        assert_eq!(peer.files[0].basename(), "Track.flac");
+        assert_eq!(peer.files[0].bitrate_kbps(), Some(1411));
+        assert_eq!(peer.files[0].length_seconds(), Some(245));
+        assert_eq!(peer.files[1].bitrate_kbps(), None, "variable bitrate");
+        assert_eq!(peer.files[1].length_seconds(), None);
+        assert_eq!(peer.files[1].basename(), "x.mp3");
     }
 }

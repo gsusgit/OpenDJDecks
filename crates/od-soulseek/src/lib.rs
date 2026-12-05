@@ -40,7 +40,7 @@ mod rpc {
     }
 }
 
-pub use model::{AuthResult, DaemonStatus};
+pub use model::{AuthResult, DaemonStatus, PeerResults, RemoteFile, SearchResults};
 pub use rpc::Error;
 
 use serde_json::json;
@@ -79,6 +79,22 @@ impl Client {
     pub fn status(&self) -> Result<DaemonStatus, Error> {
         let mut c = self.connect()?;
         let answer = c.call("daemon.status", json!({}))?;
+        serde_json::from_value(answer).map_err(|e| Error::Parse(e.to_string()))
+    }
+
+    /// Puts a search on the wire; the daemon returns at once and results
+    /// accumulate as peers answer.
+    pub fn start_search(&self, query: &str) -> Result<(), Error> {
+        let mut c = self.connect()?;
+        c.call("search.start", json!({ "query": query }))?;
+        Ok(())
+    }
+
+    /// Everything that has answered `query` so far (since the daemon
+    /// started, shared with its other clients).
+    pub fn search_results(&self, query: &str) -> Result<SearchResults, Error> {
+        let mut c = self.connect()?;
+        let answer = c.call("search.results", json!({ "query": query }))?;
         serde_json::from_value(answer).map_err(|e| Error::Parse(e.to_string()))
     }
 
