@@ -8,9 +8,36 @@ import { VLine, HLine, ProgressLine } from "lines.slint";
 import { Caps, Field, PlateButton, LineToggle } from "controls.slint";
 import { SoulseekRow, SoulseekTransfer } from "structs.slint";
 
+// The results' grid: every column takes its x and width from the row's own
+// width, so the header and each line agree whatever the text length. The
+// title, artist and peer share the fluid room 3:2:1.2; the figures keep fixed
+// widths and read as columns, like the track list's cells.
+global SoulseekCols {
+    // Padding (12 + 12) and six gaps of 12 leave the four fixed columns.
+    public pure function fluid(room: length) -> length {
+        return max(0px, room - 24px - 72px - 56px - 64px - 72px - 58px);
+    }
+    public pure function title-x(room: length) -> length { return 12px; }
+    public pure function title-w(room: length) -> length { return fluid(room) * 0.4839; }
+    public pure function artist-x(room: length) -> length { return title-x(room) + title-w(room) + 12px; }
+    public pure function artist-w(room: length) -> length { return fluid(room) * 0.3226; }
+    public pure function format-x(room: length) -> length { return artist-x(room) + artist-w(room) + 12px; }
+    public pure function format-w(room: length) -> length { return 56px; }
+    public pure function bitrate-x(room: length) -> length { return format-x(room) + 56px + 12px; }
+    public pure function bitrate-w(room: length) -> length { return 64px; }
+    public pure function size-x(room: length) -> length { return bitrate-x(room) + 64px + 12px; }
+    public pure function size-w(room: length) -> length { return 72px; }
+    public pure function user-x(room: length) -> length { return size-x(room) + 72px + 12px; }
+    public pure function user-w(room: length) -> length { return fluid(room) * 0.1935; }
+    public pure function slot-x(room: length) -> length { return user-x(room) + user-w(room) + 12px; }
+    public pure function slot-w(room: length) -> length { return 58px; }
+}
+
 // One file found: title leads, the peer and its quality follow.
 component ResultLine inherits Rectangle {
     in property <SoulseekRow> item;
+    // Its place in the list: the cells' accessible ids.
+    in property <int> index: -1;
     callback clicked();
     callback activate();
     height: Theme.row-height;
@@ -23,72 +50,139 @@ component ResultLine inherits Rectangle {
         clicked => { root.clicked(); }
         double-clicked => { root.activate(); }
     }
-    HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        spacing: 12px;
-        Text {
-            horizontal-stretch: 3; min-width: 0px; max-width: 100000px;
-            text: root.item.title; overflow: elide;
-            font-family: Theme.family; font-size: Theme.body; color: root.ink;
-            vertical-alignment: center;
-        }
-        Text {
-            horizontal-stretch: 2; min-width: 0px; max-width: 100000px;
-            text: root.item.artist; overflow: elide;
-            font-family: Theme.family; font-size: Theme.body;
-            color: root.item.selected ? Theme.bone-2 : Theme.bone-3;
-            vertical-alignment: center;
-        }
-        Caps {
-            horizontal-stretch: 0;
-            min-width: 56px; max-width: 56px; preferred-width: 56px;
-            text: root.item.format; overflow: elide; color: root.ink;
-        }
-        Caps {
-            horizontal-stretch: 0;
-            min-width: 64px; max-width: 64px; preferred-width: 64px;
-            horizontal-alignment: right;
-            text: root.item.quality; overflow: elide;
-            color: root.ink;
-        }
-        Caps {
-            horizontal-stretch: 0;
-            min-width: 72px; max-width: 72px; preferred-width: 72px;
-            horizontal-alignment: right;
-            text: root.item.size; overflow: elide;
-            color: root.ink;
-        }
-        Text {
-            horizontal-stretch: 1.2; min-width: 0px; max-width: 100000px;
-            text: root.item.user; overflow: elide;
-            font-family: Theme.family; font-size: Theme.control;
-            color: root.item.selected ? Theme.bone-2 : Theme.bone-3;
-            vertical-alignment: center;
-        }
-        Caps {
-            horizontal-stretch: 0;
-            min-width: 58px; max-width: 58px; preferred-width: 58px;
-            text: root.item.access; overflow: elide;
-            color: root.item.slots > 0 ? Theme.live : Theme.attention;
-        }
+    Text {
+        x: SoulseekCols.title-x(root.width); y: 0;
+        width: SoulseekCols.title-w(root.width); height: parent.height;
+        text: root.item.title; overflow: elide;
+        font-family: Theme.family; font-size: Theme.body; color: root.ink;
+        vertical-alignment: center;
+        accessible-id: "soulseek.row\{root.index}.title";
+        accessible-role: AccessibleRole.text;
+        accessible-value: self.text;
+    }
+    Text {
+        x: SoulseekCols.artist-x(root.width); y: 0;
+        width: SoulseekCols.artist-w(root.width); height: parent.height;
+        text: root.item.artist; overflow: elide;
+        font-family: Theme.family; font-size: Theme.body;
+        color: root.item.selected ? Theme.bone-2 : Theme.bone-3;
+        vertical-alignment: center;
+        accessible-id: "soulseek.row\{root.index}.artist";
+        accessible-role: AccessibleRole.text;
+        accessible-value: self.text;
+    }
+    Caps {
+        x: SoulseekCols.format-x(root.width); y: 0;
+        width: SoulseekCols.format-w(root.width); height: parent.height;
+        text: root.item.format; overflow: elide; color: root.ink;
+        vertical-alignment: center;
+        accessible-id: "soulseek.row\{root.index}.format";
+        accessible-role: AccessibleRole.text;
+        accessible-value: self.text;
+    }
+    Caps {
+        x: SoulseekCols.bitrate-x(root.width); y: 0;
+        width: SoulseekCols.bitrate-w(root.width); height: parent.height;
+        horizontal-alignment: right;
+        text: root.item.quality; overflow: elide; color: root.ink;
+        vertical-alignment: center;
+        accessible-id: "soulseek.row\{root.index}.bitrate";
+        accessible-role: AccessibleRole.text;
+        accessible-value: self.text;
+    }
+    Caps {
+        x: SoulseekCols.size-x(root.width); y: 0;
+        width: SoulseekCols.size-w(root.width); height: parent.height;
+        horizontal-alignment: right;
+        text: root.item.size; overflow: elide; color: root.ink;
+        vertical-alignment: center;
+        accessible-id: "soulseek.row\{root.index}.size";
+        accessible-role: AccessibleRole.text;
+        accessible-value: self.text;
+    }
+    Text {
+        x: SoulseekCols.user-x(root.width); y: 0;
+        width: SoulseekCols.user-w(root.width); height: parent.height;
+        text: root.item.user; overflow: elide;
+        font-family: Theme.family; font-size: Theme.control;
+        color: root.item.selected ? Theme.bone-2 : Theme.bone-3;
+        vertical-alignment: center;
+        accessible-id: "soulseek.row\{root.index}.user";
+        accessible-role: AccessibleRole.text;
+        accessible-value: self.text;
+    }
+    Caps {
+        x: SoulseekCols.slot-x(root.width); y: 0;
+        width: SoulseekCols.slot-w(root.width); height: parent.height;
+        text: root.item.access; overflow: elide;
+        color: root.item.slots > 0 ? Theme.live : Theme.attention;
+        vertical-alignment: center;
+        accessible-id: "soulseek.row\{root.index}.slot";
+        accessible-role: AccessibleRole.text;
+        accessible-value: self.text;
     }
 }
 
-// The column names above the results, on the rows' own grid.
+// The column names above the results, on the same grid.
 component ResultHeader inherits Rectangle {
     height: 20px;
-    HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        spacing: 12px;
-        Caps { horizontal-stretch: 3; min-width: 0px; max-width: 100000px; text: @tr("TITLE"); overflow: elide; }
-        Caps { horizontal-stretch: 2; min-width: 0px; max-width: 100000px; text: @tr("ARTIST"); overflow: elide; }
-        Caps { horizontal-stretch: 0; min-width: 56px; max-width: 56px; preferred-width: 56px; text: @tr("FORMAT"); overflow: elide; }
-        Caps { horizontal-stretch: 0; min-width: 64px; max-width: 64px; preferred-width: 64px; horizontal-alignment: right; text: @tr("BITRATE"); overflow: elide; }
-        Caps { horizontal-stretch: 0; min-width: 72px; max-width: 72px; preferred-width: 72px; horizontal-alignment: right; text: @tr("SIZE"); overflow: elide; }
-        Caps { horizontal-stretch: 1.2; min-width: 0px; max-width: 100000px; text: @tr("USER"); overflow: elide; }
-        Caps { horizontal-stretch: 0; min-width: 58px; max-width: 58px; preferred-width: 58px; text: @tr("SLOT"); overflow: elide; }
+    Caps {
+        x: SoulseekCols.title-x(root.width); y: 0;
+        width: SoulseekCols.title-w(root.width); height: parent.height;
+        text: @tr("TITLE"); overflow: elide; vertical-alignment: center;
+        accessible-id: "soulseek.head.title";
+        accessible-role: AccessibleRole.text;
+        accessible-value: self.text;
+    }
+    Caps {
+        x: SoulseekCols.artist-x(root.width); y: 0;
+        width: SoulseekCols.artist-w(root.width); height: parent.height;
+        text: @tr("ARTIST"); overflow: elide; vertical-alignment: center;
+        accessible-id: "soulseek.head.artist";
+        accessible-role: AccessibleRole.text;
+        accessible-value: self.text;
+    }
+    Caps {
+        x: SoulseekCols.format-x(root.width); y: 0;
+        width: SoulseekCols.format-w(root.width); height: parent.height;
+        text: @tr("FORMAT"); overflow: elide; vertical-alignment: center;
+        accessible-id: "soulseek.head.format";
+        accessible-role: AccessibleRole.text;
+        accessible-value: self.text;
+    }
+    Caps {
+        x: SoulseekCols.bitrate-x(root.width); y: 0;
+        width: SoulseekCols.bitrate-w(root.width); height: parent.height;
+        horizontal-alignment: right;
+        text: @tr("BITRATE"); overflow: elide; vertical-alignment: center;
+        accessible-id: "soulseek.head.bitrate";
+        accessible-role: AccessibleRole.text;
+        accessible-value: self.text;
+    }
+    Caps {
+        x: SoulseekCols.size-x(root.width); y: 0;
+        width: SoulseekCols.size-w(root.width); height: parent.height;
+        horizontal-alignment: right;
+        text: @tr("SIZE"); overflow: elide; vertical-alignment: center;
+        accessible-id: "soulseek.head.size";
+        accessible-role: AccessibleRole.text;
+        accessible-value: self.text;
+    }
+    Caps {
+        x: SoulseekCols.user-x(root.width); y: 0;
+        width: SoulseekCols.user-w(root.width); height: parent.height;
+        text: @tr("USER"); overflow: elide; vertical-alignment: center;
+        accessible-id: "soulseek.head.user";
+        accessible-role: AccessibleRole.text;
+        accessible-value: self.text;
+    }
+    Caps {
+        x: SoulseekCols.slot-x(root.width); y: 0;
+        width: SoulseekCols.slot-w(root.width); height: parent.height;
+        text: @tr("SLOT"); overflow: elide; vertical-alignment: center;
+        accessible-id: "soulseek.head.slot";
+        accessible-role: AccessibleRole.text;
+        accessible-value: self.text;
     }
 }
 
@@ -320,6 +414,7 @@ export component SoulseekPage inherits VerticalLayout {
         vertical-stretch: 1;
         for row[i] in root.rows: ResultLine {
             item: row;
+            index: i;
             clicked => { root.select-row(i); }
             activate => { root.download(); }
         }

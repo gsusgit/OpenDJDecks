@@ -54,3 +54,4 @@ mod lighting_craft;
 mod lighting_operator;
 mod overflow;
 mod set_safety;
+mod soulseek;

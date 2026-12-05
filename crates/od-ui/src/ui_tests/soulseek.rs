@@ -1,0 +1,63 @@
+//! The Soulseek results sit on their columns whatever the text length: the
+//! header and every line share the grid in `SoulseekCols` (ui/soulseek.slint).
+
+use super::harness::{Rect, Ui};
+
+fn row(
+    title: &str,
+    artist: &str,
+    format: &str,
+    quality: &str,
+    size: &str,
+    user: &str,
+    slots: i32,
+) -> crate::SoulseekRow {
+    crate::SoulseekRow {
+        title: title.into(),
+        artist: artist.into(),
+        format: format.into(),
+        quality: quality.into(),
+        size: size.into(),
+        user: user.into(),
+        slots,
+        access: if slots > 0 { "FREE" } else { "QUEUE" }.into(),
+        unsupported: false,
+        selected: false,
+    }
+}
+
+/// Three lines with very different text lengths: their cells must not move.
+#[test]
+fn the_results_sit_under_their_headers() {
+    let ui = Ui::open((1440, 900));
+    ui.app.ui.invoke_select_section("soulseek".into());
+    ui.pump(300);
+    let rows = vec![
+        row("Short", "A", "MP3", "320k", "15 MB", "u", 1),
+        row(
+            "A much longer title that elides somewhere in the middle",
+            "An artist with a long name",
+            "FLAC",
+            "VBR",
+            "45 MB",
+            "a_long_peer_name",
+            0,
+        ),
+        row("X", "", "WAV", "VBR", "66 MB", "z", 0),
+    ];
+    ui.app
+        .ui
+        .set_soulseek_rows(slint::ModelRc::new(slint::VecModel::from(rows)));
+    ui.pump(300);
+    for col in ["title", "artist", "format", "bitrate", "size", "user", "slot"] {
+        let head = Rect::of(&ui.get(&format!("soulseek.head.{col}")));
+        assert!(head.w > 0.0, "{col}: the header keeps a width");
+        for i in 0..3 {
+            let cell = Rect::of(&ui.get(&format!("soulseek.row{i}.{col}")));
+            assert!(
+                (cell.x - head.x).abs() < 0.5 && (cell.w - head.w).abs() < 0.5,
+                "{col} line {i} does not sit under its header: {cell:?} against {head:?}"
+            );
+        }
+    }
+}
