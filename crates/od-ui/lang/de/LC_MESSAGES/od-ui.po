@@ -12151,50 +12151,10 @@ msgctxt "AppWindow"
 msgid "SOULSEEK"
 msgstr "SOULSEEK"
 
-#: ui/app.slint
-msgctxt "AppWindow"
-msgid "MANUAL SEARCH AND DOWNLOADS"
-msgstr "SUCHE UND DOWNLOADS VON HAND"
-
 #: ui/sidebar.slint
 msgctxt "Sidebar"
 msgid "Soulseek: search the network and download by hand"
 msgstr "Soulseek: im Netz suchen und von Hand herunterladen"
-
-#: ui/soulseek.slint
-msgctxt "SoulseekPage"
-msgid "CONNECTED"
-msgstr "VERBUNDEN"
-
-#: ui/soulseek.slint
-msgctxt "SoulseekPage"
-msgid "CHECKING"
-msgstr "PRÜFE"
-
-#: ui/soulseek.slint
-msgctxt "SoulseekPage"
-msgid "NOT CONNECTED"
-msgstr "NICHT VERBUNDEN"
-
-#: ui/soulseek.slint
-msgctxt "SoulseekPage"
-msgid "NOT CHECKED"
-msgstr "NICHT GEPRÜFT"
-
-#: ui/soulseek.slint
-msgctxt "SoulseekPage"
-msgid "DAEMON SOCKET"
-msgstr "DAEMON-SOCKET"
-
-#: ui/soulseek.slint
-msgctxt "SoulseekPage"
-msgid "TEST CONNECTION"
-msgstr "VERBINDUNG TESTEN"
-
-#: ui/soulseek.slint
-msgctxt "SoulseekPage"
-msgid "Ask the soulseek-rs daemon whether it is logged in"
-msgstr "Den soulseek-rs-Daemon fragen, ob er angemeldet ist"
 
 #: ui/soulseek.slint
 msgctxt "SoulseekPage"
@@ -12263,16 +12223,6 @@ msgstr "Nur 320 kbps und mehr (verlustfrei erscheint immer)"
 
 #: ui/soulseek.slint
 msgctxt "SoulseekPage"
-msgid "DOWNLOAD FOLDER"
-msgstr "DOWNLOAD-ORDNER"
-
-#: ui/soulseek.slint
-msgctxt "SoulseekPage"
-msgid "Choose the download folder"
-msgstr "Download-Ordner wählen"
-
-#: ui/soulseek.slint
-msgctxt "SoulseekPage"
 msgid "CANCEL"
 msgstr "ABBRECHEN"
 
@@ -12296,13 +12246,83 @@ msgctxt "SoulseekPage"
 msgid "DOWNLOADS"
 msgstr "DOWNLOADS"
 
-
 #: ui/soulseek.slint
 msgctxt "SoulseekPage"
-msgid "START WITH THE APP"
-msgstr "MIT DER APP STARTEN"
+msgid "SOULSEEK"
+msgstr "SOULSEEK"
 
-#: ui/soulseek.slint
-msgctxt "SoulseekPage"
-msgid "Start the soulseek-rs daemon when OpenDJDecks opens, if it is not running"
-msgstr "Den soulseek-rs-Daemon beim Start von OpenDJDecks starten, wenn er nicht läuft"
+#: ui/preferences.slint
+msgctxt "PreferencesWindow"
+msgid "SOULSEEK"
+msgstr "SOULSEEK"
+
+#: ui/preferences.slint
+msgctxt "PreferencesWindow"
+msgid "Soulseek"
+msgstr "Soulseek"
+
+#: ui/preferences.slint
+msgctxt "PreferencesWindow"
+msgid "Connection"
+msgstr "Verbindung"
+
+#: ui/preferences.slint
+msgctxt "PreferencesWindow"
+msgid "State"
+msgstr "Status"
+
+#: ui/preferences.slint
+msgctxt "PreferencesWindow"
+msgid "TEST CONNECTION"
+msgstr "VERBINDUNG TESTEN"
+
+#: ui/preferences.slint
+msgctxt "PreferencesWindow"
+msgid "Settings"
+msgstr "Einstellungen"
+
+#: ui/preferences.slint
+msgctxt "PreferencesWindow"
+msgid "Daemon socket"
+msgstr "Daemon-Socket"
+
+#: ui/preferences.slint
+msgctxt "PreferencesWindow"
+msgid "Download folder"
+msgstr "Download-Ordner"
+
+#: ui/preferences.slint
+msgctxt "PreferencesWindow"
+msgid "THE DAEMON'S OWN FOLDER"
+msgstr "DER EIGENE ORDNER DES DAEMONS"
+
+#: ui/preferences.slint
+msgctxt "PreferencesWindow"
+msgid "Start the soulseek-rs daemon with OpenDJDecks"
+msgstr "Den soulseek-rs-Daemon mit OpenDJDecks starten"
+
+#: ui/preferences.slint
+msgctxt "PreferencesWindow"
+msgid "Empty means the control socket soulseek-rs uses by default."
+msgstr "Leer bedeutet den Steuer-Socket, den soulseek-rs standardmäßig nutzt."
+
+#: ui/preferences.slint
+msgctxt "PreferencesWindow"
+msgid "Empty keeps the daemon's own folder. The folder belongs to the daemon, so its other clients' downloads land there too while it is set."
+msgstr "Leer lässt den eigenen Ordner des Daemons. Der Ordner gehört dem Daemon, also landen dort auch die Downloads seiner anderen Clients, solange er gesetzt ist."
+
+#: ui/preferences.slint
+msgctxt "PreferencesWindow"
+msgid "Ask the soulseek-rs daemon whether it is logged in"
+msgstr "Den soulseek-rs-Daemon fragen, ob er angemeldet ist"
+
+#: ui/preferences.slint
+msgctxt "PreferencesWindow"
+msgid "Choose the download folder"
+msgstr "Download-Ordner wählen"
+
+#: ui/preferences.slint
+msgctxt "PreferencesWindow"
+msgid "The account belongs to the soulseek-rs daemon on this computer: OpenDJDecks never signs in itself. The app starts the daemon when it is not running (unless you switch that off). If the daemon is not signed in, sign in once with soulseek-rs in its terminal window, or manage the account with soulseek-rs account, and press TEST CONNECTION."
+msgstr "Das Konto gehört dem soulseek-rs-Daemon auf diesem Rechner: OpenDJDecks meldet sich nie selbst an. Die App startet den Daemon, wenn er nicht läuft (außer du schaltest das ab). Ist der Daemon nicht angemeldet, melde dich einmal mit soulseek-rs im Terminal an oder verwalte das Konto mit soulseek-rs account, und drücke VERBINDUNG TESTEN."
+

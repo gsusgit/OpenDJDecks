@@ -295,6 +295,22 @@ fn with_window(app: &App, f: impl FnOnce(&PreferencesWindow)) {
     }
 }
 
+/// The Soulseek page's state and settings, pushed while the window is open
+/// (cheap: no device or library work).
+pub(crate) fn refresh_soulseek(app: &App) {
+    let p = crate::soulseek::prefs(app);
+    with_window(app, |w| {
+        w.set_soulseek_state(p.state.into());
+        w.set_soulseek_text(p.text.into());
+        w.set_soulseek_socket(p.socket.into());
+        w.set_soulseek_default(p.default.into());
+        w.set_soulseek_dir(p.dir.into());
+        w.set_soulseek_default_dir(p.default_dir.into());
+        w.set_soulseek_auto_start(p.auto_start);
+        w.set_soulseek_busy(p.busy);
+    });
+}
+
 /// Runs `f` on the Preferences window's theme, if the window exists.
 pub(crate) fn with_theme(app: &App, f: impl FnOnce(&crate::Theme<'_>)) {
     with_window(app, |w| f(&w.global::<crate::Theme>()));
@@ -324,6 +340,7 @@ fn strings(v: Vec<String>) -> slint::ModelRc<SharedString> {
 
 /// Pushes every setting into the window.
 pub(crate) fn refresh(app: &App) {
+    refresh_soulseek(app);
     let devices: Vec<String> = od_audio_io::list_devices(od_audio_io::Backend::Default)
         .map(|d| {
             d.into_iter()
@@ -1037,7 +1054,7 @@ fn start_recording(app: &App, id: &str) {
     set_message(app, od_i18n::trf("Press the new keys for {}", &[&title]));
 }
 
-pub(crate) const PAGES: [&str; 7] = [
+pub(crate) const PAGES: [&str; 8] = [
     "audio",
     "view",
     "analysis",
@@ -1045,6 +1062,7 @@ pub(crate) const PAGES: [&str; 7] = [
     "keyboard",
     "recording",
     "advanced",
+    "soulseek",
 ];
 
 /// Words that find each page in the preferences search (English and
@@ -1191,6 +1209,18 @@ const PAGE_TERMS: &[(&str, &[&str])] = &[
             "sicherung",
             "verschob",
             "zusammenführ",
+        ],
+    ),
+    (
+        "soulseek",
+        &[
+            "soulseek",
+            "slsk",
+            "daemon",
+            "downloads",
+            "descargas",
+            "socket",
+            "peer",
         ],
     ),
 ];
@@ -1759,6 +1789,7 @@ fn act(app: &App, what: &str) {
                         s.mixer = d.mixer.clone();
                     }
                     "recording" => s.recording = d.recording.clone(),
+                    "soulseek" => s.soulseek = d.soulseek.clone(),
                     "advanced" => {
                         s.advanced = d.advanced.clone();
                         s.update.auto_check = d.update.auto_check;
@@ -1939,6 +1970,19 @@ fn wire_window(app: &Rc<App>, w: &PreferencesWindow) {
         &a,
         p.as_str()
     )));
+    w.on_soulseek_check(handler!(app, |a| crate::soulseek::connect(&a, true)));
+    w.on_soulseek_set_socket(handler!(app, |a, t: SharedString| {
+        crate::soulseek::set_socket(&a, t.as_str())
+    }));
+    w.on_soulseek_set_dir(handler!(app, |a, t: SharedString| {
+        crate::soulseek::set_download_dir(&a, t.as_str())
+    }));
+    w.on_soulseek_pick_dir(handler!(app, |a| crate::soulseek::pick_download_dir(
+        &a
+    )));
+    w.on_soulseek_set_auto_start(handler!(app, |a, on: bool| {
+        crate::soulseek::set_auto_start(&a, on)
+    }));
     w.on_search_settings(handler!(app, |a, t: SharedString| {
         if let Some(page) = page_for_search(t.as_str()) {
             select_page(&a, page);

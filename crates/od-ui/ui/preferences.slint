@@ -559,11 +559,27 @@ export component PreferencesWindow inherits Window {
     in property <string> stems-status;
     in property <bool> stems-help;
 
+    // Soulseek: the local soulseek-rs daemon (its state and its settings).
+    in property <string> soulseek-state: "unknown";
+    in property <string> soulseek-text;
+    in property <string> soulseek-socket;
+    in property <string> soulseek-default;
+    in property <string> soulseek-dir;
+    in property <string> soulseek-default-dir;
+    in property <bool> soulseek-auto-start;
+    in property <bool> soulseek-busy;
+
     callback select-page(string);
     // Choices by key ("audio.device", "view.language", …) and index.
     callback choose(string, int);
     callback flag(string, bool);
     callback act(string);
+    // Soulseek page.
+    callback soulseek-check();
+    callback soulseek-set-socket(string);
+    callback soulseek-set-dir(string);
+    callback soulseek-pick-dir();
+    callback soulseek-set-auto-start(bool);
     // A typed setting by key ("rec.pattern"), on Return.
     callback text(string, string);
     callback search-keys(string);
@@ -631,6 +647,7 @@ export component PreferencesWindow inherits Window {
                     Category { accessible-id: "prefs.nav.keyboard"; label: @tr("KEYBOARD"); current: root.page == "keyboard"; clicked => { root.select-page("keyboard"); } }
                     Category { accessible-id: "prefs.nav.recording"; label: @tr("RECORDING"); current: root.page == "recording"; clicked => { root.select-page("recording"); } }
                     Category { accessible-id: "prefs.nav.advanced"; label: @tr("ADVANCED"); current: root.page == "advanced"; clicked => { root.select-page("advanced"); } }
+                    Category { accessible-id: "prefs.nav.soulseek"; label: @tr("SOULSEEK"); current: root.page == "soulseek"; clicked => { root.select-page("soulseek"); } }
                 }
                 Caps {
                     x: 28px; y: parent.height - 58px; width: parent.width - 36px; height: 50px;
@@ -651,7 +668,7 @@ export component PreferencesWindow inherits Window {
                     height: 36px;
                     Text {
                         text: root.page == "audio" ? @tr("Audio") : root.page == "view" ? @tr("View") : root.page == "analysis" ? @tr("Analysis")
-                            : root.page == "controller" ? @tr("Controller") : root.page == "keyboard" ? @tr("Keyboard") : root.page == "recording" ? @tr("Recording") : @tr("Advanced");
+                            : root.page == "controller" ? @tr("Controller") : root.page == "keyboard" ? @tr("Keyboard") : root.page == "recording" ? @tr("Recording") : root.page == "soulseek" ? @tr("Soulseek") : @tr("Advanced");
                         font-family: Theme.family; font-size: Theme.heading; font-weight: Theme.weight-semi; color: Theme.bone;
                         vertical-alignment: center;
                     }
@@ -1119,6 +1136,85 @@ export component PreferencesWindow inherits Window {
                             Button { a11y-label: "prefs.advanced.update-check"; label: @tr("CHECK NOW"); tone: Theme.live; clicked => { root.act("update.check"); } }
                         }
                         Note { text: @tr("Only GitHub's public release list is read; nothing about you or your library is sent. Checks never run while a deck plays in Perform, and an update never interrupts a performance."); }
+                    }
+                }
+
+                // ── Soulseek ──
+                if root.page == "soulseek": Flickable {
+                    vertical-stretch: 1;
+                    content-width: self.width;
+                    VerticalLayout {
+                        width: parent.width;
+                        alignment: start;
+                        spacing: Theme.s1;
+                        Heading { text: @tr("Connection"); }
+                        Row {
+                            label: @tr("State");
+                            Text {
+                                accessible-id: "prefs.soulseek.state";
+                                accessible-role: AccessibleRole.text;
+                                accessible-value: self.text;
+                                horizontal-stretch: 1;
+                                text: root.soulseek-text;
+                                font-family: Theme.family; font-size: Theme.control;
+                                color: root.soulseek-state == "ready" ? Theme.bone-2
+                                    : root.soulseek-state == "failed" ? Theme.fault : Theme.attention;
+                                vertical-alignment: center; overflow: elide;
+                            }
+                            Button {
+                                a11y-label: "prefs.soulseek.check";
+                                label: @tr("TEST CONNECTION"); tone: Theme.live;
+                                tooltip: @tr("Ask the soulseek-rs daemon whether it is logged in");
+                                clicked => { root.soulseek-check(); }
+                            }
+                        }
+                        Note { text: @tr("The account belongs to the soulseek-rs daemon on this computer: OpenDJDecks never signs in itself. The app starts the daemon when it is not running (unless you switch that off). If the daemon is not signed in, sign in once with soulseek-rs in its terminal window, or manage the account with soulseek-rs account, and press TEST CONNECTION."); }
+                        Heading { text: @tr("Settings"); }
+                        Row {
+                            label: @tr("Daemon socket");
+                            Field {
+                                accessible-id: "prefs.soulseek.socket";
+                                accessible-role: AccessibleRole.text-input;
+                                accessible-value: self.text;
+                                accessible-placeholder-text: self.placeholder;
+                                horizontal-stretch: 1; height: 28px;
+                                placeholder: root.soulseek-default == "" ? @tr("DEFAULT") : root.soulseek-default;
+                                text: root.soulseek-socket;
+                                tone: Theme.w546;
+                                accepted => { root.soulseek-set-socket(self.text); }
+                            }
+                        }
+                        Note { text: @tr("Empty means the control socket soulseek-rs uses by default."); }
+                        Row {
+                            label: @tr("Download folder");
+                            Field {
+                                accessible-id: "prefs.soulseek.dir";
+                                accessible-role: AccessibleRole.text-input;
+                                accessible-value: self.text;
+                                accessible-placeholder-text: self.placeholder;
+                                horizontal-stretch: 1; height: 28px;
+                                placeholder: root.soulseek-default-dir == "" ? @tr("THE DAEMON'S OWN FOLDER") : root.soulseek-default-dir;
+                                text: root.soulseek-dir;
+                                tone: Theme.w546;
+                                accepted => { root.soulseek-set-dir(self.text); }
+                            }
+                            Button {
+                                a11y-label: "prefs.soulseek.pick-dir";
+                                label: @tr("CHOOSE…");
+                                tooltip: @tr("Choose the download folder");
+                                clicked => { root.soulseek-pick-dir(); }
+                            }
+                        }
+                        Note { text: @tr("Empty keeps the daemon's own folder. The folder belongs to the daemon, so its other clients' downloads land there too while it is set."); }
+                        Row {
+                            label: @tr("At start");
+                            Switch {
+                                accessible-id: "prefs.soulseek.auto-start";
+                                label: @tr("Start the soulseek-rs daemon with OpenDJDecks");
+                                on: root.soulseek-auto-start;
+                                toggled(v) => { root.soulseek-set-auto-start(v); }
+                            }
+                        }
                     }
                 }
 

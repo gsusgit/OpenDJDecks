@@ -952,19 +952,10 @@ fn apply(app: &App, msg: Msg) -> bool {
     }
 }
 
-/// Pushes the connection, the results and the transfers into the tab.
+/// Pushes the results and the transfers into the tab, and the connection's
+/// state and settings into the Preferences page.
 pub(crate) fn refresh(app: &App) {
-    let phase = app.soulseek.borrow().phase.clone();
-    let (state, text) = view(&phase);
-    app.ui.set_soulseek_state(state.into());
-    app.ui.set_soulseek_text(text.into());
-    app.ui.set_soulseek_busy(matches!(phase, Phase::Checking));
-    app.ui.set_soulseek_socket(socket(app).into());
-    app.ui
-        .set_soulseek_default(od_soulseek::default_socket().display().to_string().into());
-
-    let folder = folder_setting(app);
-    let (transfers, line, searching, flac, kbps, daemon_dir) = {
+    let (transfers, line, searching, flac, kbps) = {
         let mut rt = app.soulseek.borrow_mut();
         let selected = rt.selected.as_ref();
         let mut visible = Vec::new();
@@ -1000,7 +991,6 @@ pub(crate) fn refresh(app: &App) {
             matches!(rt.search, Search::Collecting { .. }),
             rt.filter.flac,
             rt.filter.kbps320,
-            rt.directory.clone(),
         )
     };
     app.ui.set_soulseek_transfers(model(transfers));
@@ -1008,10 +998,36 @@ pub(crate) fn refresh(app: &App) {
     app.ui.set_soulseek_searching(searching);
     app.ui.set_soulseek_flac(flac);
     app.ui.set_soulseek_kbps(kbps);
-    app.ui.set_soulseek_download_dir(folder.into());
-    app.ui.set_soulseek_default_dir(daemon_dir.into());
-    app.ui
-        .set_soulseek_auto_start(app.state.borrow().settings.soulseek.auto_start);
+    crate::preferences::refresh_soulseek(app);
+}
+
+/// The connection's state and settings, as the Preferences page shows them.
+pub(crate) struct Prefs {
+    pub state: &'static str,
+    pub text: String,
+    pub socket: String,
+    /// The socket used when the field is empty.
+    pub default: String,
+    pub dir: String,
+    /// Where the daemon lands downloads now.
+    pub default_dir: String,
+    pub auto_start: bool,
+    pub busy: bool,
+}
+
+pub(crate) fn prefs(app: &App) -> Prefs {
+    let phase = app.soulseek.borrow().phase.clone();
+    let (state, text) = view(&phase);
+    Prefs {
+        state,
+        text,
+        socket: socket(app),
+        default: od_soulseek::default_socket().display().to_string(),
+        dir: folder_setting(app),
+        default_dir: app.soulseek.borrow().directory.clone(),
+        auto_start: app.state.borrow().settings.soulseek.auto_start,
+        busy: matches!(phase, Phase::Checking),
+    }
 }
 
 /// The tab was opened: show the state and ask the daemon again (starting it
@@ -1027,7 +1043,7 @@ pub(crate) fn opened(app: &App) {
 }
 
 /// The socket field: stored, then the daemon is asked at the new address.
-fn set_socket(app: &App, text: &str) {
+pub(crate) fn set_socket(app: &App, text: &str) {
     let clean = text.trim().to_string();
     app.state
         .borrow_mut()
@@ -1040,7 +1056,7 @@ fn set_socket(app: &App, text: &str) {
 }
 
 /// Whether the app starts the daemon with it.
-fn set_auto_start(app: &App, on: bool) {
+pub(crate) fn set_auto_start(app: &App, on: bool) {
     app.state
         .borrow_mut()
         .change_settings(|s| s.soulseek.auto_start = on);
@@ -1049,7 +1065,7 @@ fn set_auto_start(app: &App, on: bool) {
 
 /// The download folder: stored, then given to the daemon so new transfers
 /// land there (the daemon's own clients' too, until it changes again).
-fn set_download_dir(app: &App, text: &str) {
+pub(crate) fn set_download_dir(app: &App, text: &str) {
     let clean = text.trim().to_string();
     app.state
         .borrow_mut()
@@ -1063,7 +1079,7 @@ fn set_download_dir(app: &App, text: &str) {
 }
 
 /// The folder chooser of the download folder.
-fn pick_download_dir(app: &App) {
+pub(crate) fn pick_download_dir(app: &App) {
     let Some(dir) = rfd::FileDialog::new()
         .set_title(od_i18n::tr("Choose the download folder"))
         .pick_folder()
@@ -1132,12 +1148,6 @@ fn select_row(app: &App, row: i32) {
 
 pub(crate) fn wire(app: &Rc<App>) {
     let ui = &app.ui;
-    ui.on_soulseek_check(handler!(app, |a| connect(&a, true)));
-    ui.on_soulseek_set_socket(handler!(app, |a, t: SharedString| set_socket(
-        &a,
-        t.as_str()
-    )));
-    ui.on_soulseek_set_auto_start(handler!(app, |a, on: bool| set_auto_start(&a, on)));
     ui.on_soulseek_search(handler!(app, |a| search(&a)));
     ui.on_soulseek_set_filter(handler!(
         app,
@@ -1147,10 +1157,6 @@ pub(crate) fn wire(app: &Rc<App>) {
     ui.on_soulseek_download(handler!(app, |a| download(&a)));
     ui.on_soulseek_cancel(handler!(app, |a, row: i32| cancel(&a, row)));
     ui.on_soulseek_clear(handler!(app, |a, row: i32| clear(&a, row)));
-    ui.on_soulseek_set_download_dir(handler!(app, |a, t: SharedString| {
-        set_download_dir(&a, t.as_str())
-    }));
-    ui.on_soulseek_pick_download_dir(handler!(app, |a| pick_download_dir(&a)));
 }
 
 #[cfg(test)]

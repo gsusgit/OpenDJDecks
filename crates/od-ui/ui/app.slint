@@ -158,20 +158,9 @@ export component AppWindow inherits Window {
     // Explorer folder list also shows the files of all sub-folders.
     in-out property <bool> explorer-recursive;
 
-    // Soulseek: the local soulseek-rs daemon ("unknown" | "checking" |
-    // "ready" | "failed"), the answer in words, its control socket ("" =
-    // the default one) and the default its placeholder shows.
-    in property <string> soulseek-state: "unknown";
-    in property <string> soulseek-text;
-    in property <string> soulseek-socket;
-    in property <string> soulseek-default;
-    in property <bool> soulseek-busy;
-    in property <bool> soulseek-auto-start;
-    callback soulseek-set-socket(string);
-    callback soulseek-check();
-    callback soulseek-set-auto-start(bool);
     // Soulseek search: the text in the field (two-way), its line, the
-    // results and the quick quality filter.
+    // results and the quick quality filter. Its connection and settings
+    // live in the Preferences window.
     in-out property <string> soulseek-query;
     in property <string> soulseek-search-text;
     in property <bool> soulseek-searching;
@@ -181,16 +170,11 @@ export component AppWindow inherits Window {
     callback soulseek-search();
     callback soulseek-set-filter(string, bool);
     callback soulseek-select-row(int);
-    // Soulseek downloads: the selected line, the folder asked for ("" = the
-    // daemon's) with its default, and our transfers.
-    in property <string> soulseek-download-dir;
-    in property <string> soulseek-default-dir;
+    // Soulseek downloads: the transfers this app started.
     in property <[SoulseekTransfer]> soulseek-transfers;
     callback soulseek-download();
     callback soulseek-cancel(int);
     callback soulseek-clear(int);
-    callback soulseek-set-download-dir(string);
-    callback soulseek-pick-download-dir();
 
     // Selected track.
     in property <bool> has-track;
