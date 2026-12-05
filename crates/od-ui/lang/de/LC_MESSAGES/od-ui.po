@@ -12273,16 +12273,6 @@ msgstr "Download-Ordner wählen"
 
 #: ui/soulseek.slint
 msgctxt "SoulseekPage"
-msgid "DOWNLOAD"
-msgstr "HERUNTERLADEN"
-
-#: ui/soulseek.slint
-msgctxt "SoulseekPage"
-msgid "Download the selected file"
-msgstr "Die gewählte Datei herunterladen"
-
-#: ui/soulseek.slint
-msgctxt "SoulseekPage"
 msgid "CANCEL"
 msgstr "ABBRECHEN"
 

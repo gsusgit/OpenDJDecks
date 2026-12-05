@@ -964,7 +964,7 @@ pub(crate) fn refresh(app: &App) {
         .set_soulseek_default(od_soulseek::default_socket().display().to_string().into());
 
     let folder = folder_setting(app);
-    let (transfers, line, searching, has_selection, flac, kbps, daemon_dir) = {
+    let (transfers, line, searching, flac, kbps, daemon_dir) = {
         let mut rt = app.soulseek.borrow_mut();
         let selected = rt.selected.as_ref();
         let mut visible = Vec::new();
@@ -998,7 +998,6 @@ pub(crate) fn refresh(app: &App) {
             rt.transfers.iter().map(transfer_row).collect::<Vec<_>>(),
             search_text(&rt),
             matches!(rt.search, Search::Collecting { .. }),
-            rt.selected.is_some(),
             rt.filter.flac,
             rt.filter.kbps320,
             rt.directory.clone(),
@@ -1007,7 +1006,6 @@ pub(crate) fn refresh(app: &App) {
     app.ui.set_soulseek_transfers(model(transfers));
     app.ui.set_soulseek_search_text(line.into());
     app.ui.set_soulseek_searching(searching);
-    app.ui.set_soulseek_has_selection(has_selection);
     app.ui.set_soulseek_flac(flac);
     app.ui.set_soulseek_kbps(kbps);
     app.ui.set_soulseek_download_dir(folder.into());

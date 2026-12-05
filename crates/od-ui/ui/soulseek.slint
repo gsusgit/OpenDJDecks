@@ -4,8 +4,8 @@
 
 import { ListView } from "std-widgets.slint";
 import { Theme } from "tokens.slint";
-import { VLine, HLine, ProgressLine } from "lines.slint";
-import { Caps, Field, PlateButton, LineToggle } from "controls.slint";
+import { VLine, ProgressLine } from "lines.slint";
+import { Caps, Field, PlateButton, LineToggle, PageTitle } from "controls.slint";
 import { SoulseekRow, SoulseekTransfer } from "structs.slint";
 
 // The results' grid: every column takes its x and width from the row's own
@@ -228,18 +228,6 @@ component TransferLine inherits Rectangle {
 }
 
 export component SoulseekPage inherits VerticalLayout {
-    // Connection: "unknown" | "checking" | "ready" | "failed" and its text.
-    in property <string> state: "unknown";
-    in property <string> text;
-    // The daemon socket as configured ("" = the default one).
-    in property <string> socket;
-    // The socket used when the field is empty (its placeholder).
-    in property <string> default-socket;
-    // A connection check is in flight.
-    in property <bool> busy;
-    // The app starts the daemon with it when it is not running.
-    in property <bool> auto-start;
-
     // Search: the text in the field (two-way), its line and the results.
     in-out property <string> query;
     in property <string> search-text;
@@ -247,157 +235,61 @@ export component SoulseekPage inherits VerticalLayout {
     in property <[SoulseekRow]> rows;
     in property <bool> flac;
     in property <bool> kbps;
-    // The selected result (the DOWNLOAD key needs one).
-    in property <bool> has-selection;
-
-    // Downloads: the folder asked for ("" = the daemon's) and its default,
-    // and the transfers this app started.
-    in property <string> download-dir;
-    in property <string> default-dir;
+    // The transfers this app started.
     in property <[SoulseekTransfer]> transfers;
 
-    callback set-socket(string);
-    callback check();
-    callback set-auto-start(bool);
     callback search();
     callback set-filter(string, bool);
     callback select-row(int);
     callback download();
     callback cancel(int);
     callback clear(int);
-    callback set-download-dir(string);
-    callback pick-dir();
 
     spacing: Theme.s3;
 
-    // The connection: the state, its text and the keys on one line.
-    band := Rectangle {
-        height: Theme.touch ? 44px : 32px;
-        property <color> tone: root.state == "ready" ? Theme.live
-            : root.state == "failed" ? Theme.fault
-            : root.state == "checking" ? Theme.attention
-            : Theme.bone-3;
-        HorizontalLayout {
-            padding-left: 14px;
-            spacing: Theme.s2;
-            alignment: start;
-            Rectangle { width: 2px; height: 14px; background: band.tone; }
-            Caps {
-                accessible-id: "soulseek.state"; accessible-role: AccessibleRole.text; accessible-value: root.text;
-                text: root.state == "ready" ? @tr("CONNECTED")
-                    : root.state == "checking" ? @tr("CHECKING")
-                    : root.state == "failed" ? @tr("NOT CONNECTED")
-                    : @tr("NOT CHECKED");
-                color: band.tone; font-weight: Theme.weight-semi;
-            }
-            Text {
-                horizontal-stretch: 1; min-width: 0px; overflow: elide;
-                text: root.state == "ready" ? "" : root.text;
-                font-family: Theme.family; font-size: Theme.body; color: Theme.bone-2;
-                vertical-alignment: center;
-            }
-            PlateButton {
-                accessible-id: "soulseek.download"; accessible-role: AccessibleRole.button;
-                horizontal-stretch: 0;
-                enabled: root.has-selection;
-                label: @tr("DOWNLOAD"); tone: Theme.live;
-                tooltip: @tr("Download the selected file");
-                clicked => { root.download(); }
-            }
-            LineToggle {
-                accessible-id: "soulseek.filter.flac"; accessible-role: AccessibleRole.checkbox;
-                accessible-checkable: true; accessible-checked: self.checked;
-                horizontal-stretch: 0;
-                label: "FLAC"; tooltip: @tr("Only FLAC files");
-                checked: root.flac;
-                toggled(v) => { root.set-filter("flac", v); }
-            }
-            LineToggle {
-                accessible-id: "soulseek.filter.320"; accessible-role: AccessibleRole.checkbox;
-                accessible-checkable: true; accessible-checked: self.checked;
-                horizontal-stretch: 0;
-                label: @tr("≥ 320"); tooltip: @tr("Only 320 kbps and up (lossless always shows)");
-                checked: root.kbps;
-                toggled(v) => { root.set-filter("kbps", v); }
-            }
-            Field {
-                accessible-id: "soulseek.query"; accessible-role: AccessibleRole.text-input;
-                accessible-value: self.text;
-                accessible-placeholder-text: self.placeholder;
-                placeholder: @tr("ARTIST, TITLE, LABEL…");
-                text <=> root.query;
-                min-width: 160px; preferred-width: 260px; max-width: 320px;
-                horizontal-stretch: 0;
-                height: Theme.touch ? 44px : 32px;
-                accepted => { root.search(); }
-            }
-            PlateButton {
-                accessible-id: "soulseek.search"; accessible-role: AccessibleRole.button;
-                horizontal-stretch: 0;
-                enabled: !root.searching;
-                label: @tr("SEARCH"); tone: Theme.live;
-                tooltip: @tr("Search the network for what is in the field");
-                clicked => { root.search(); }
-            }
-        }
-    }
-
-    // The daemon's control socket and where downloads land.
+    // The header line: the page's title and its search, as in the library.
     HorizontalLayout {
+        height: Theme.touch ? 44px : 32px;
         spacing: Theme.s2;
         alignment: start;
+        PageTitle { text: @tr("SOULSEEK"); }
+        Rectangle { horizontal-stretch: 1; }
         Field {
-            accessible-id: "soulseek.socket"; accessible-role: AccessibleRole.text-input;
+            accessible-id: "soulseek.query"; accessible-role: AccessibleRole.text-input;
             accessible-value: self.text;
             accessible-placeholder-text: self.placeholder;
-            placeholder: root.default-socket == "" ? @tr("DAEMON SOCKET") : root.default-socket;
-            text: root.socket;
-            min-width: 120px; preferred-width: 320px;
-            horizontal-stretch: 1;
+            placeholder: @tr("ARTIST, TITLE, LABEL…");
+            text <=> root.query;
+            min-width: 160px; preferred-width: 260px; max-width: 320px;
+            horizontal-stretch: 0;
             height: Theme.touch ? 44px : 32px;
-            tone: Theme.w546;
-            accepted => { root.set-socket(self.text); }
-        }
-        Field {
-            accessible-id: "soulseek.download-dir"; accessible-role: AccessibleRole.text-input;
-            accessible-value: self.text;
-            accessible-placeholder-text: self.placeholder;
-            placeholder: root.default-dir == "" ? @tr("DOWNLOAD FOLDER") : root.default-dir;
-            text: root.download-dir;
-            min-width: 120px; preferred-width: 320px;
-            horizontal-stretch: 1;
-            height: Theme.touch ? 44px : 32px;
-            tone: Theme.w546;
-            accepted => { root.set-download-dir(self.text); }
+            accepted => { root.search(); }
         }
         PlateButton {
-            accessible-id: "soulseek.pick-dir"; accessible-role: AccessibleRole.button;
+            accessible-id: "soulseek.search"; accessible-role: AccessibleRole.button;
             horizontal-stretch: 0;
-            label: "…";
-            tooltip: @tr("Choose the download folder");
-            clicked => { root.pick-dir(); }
-        }
-        PlateButton {
-            accessible-id: "soulseek.check"; accessible-role: AccessibleRole.button;
-            horizontal-stretch: 0;
-            compact: true;
-            enabled: !root.busy;
-            label: @tr("TEST CONNECTION"); tone: Theme.live;
-            tooltip: @tr("Ask the soulseek-rs daemon whether it is logged in");
-            clicked => { root.check(); }
+            enabled: !root.searching;
+            label: @tr("SEARCH"); tone: Theme.live;
+            tooltip: @tr("Search the network for what is in the field");
+            clicked => { root.search(); }
         }
         LineToggle {
-            accessible-id: "soulseek.auto-start"; accessible-role: AccessibleRole.checkbox;
+            accessible-id: "soulseek.filter.flac"; accessible-role: AccessibleRole.checkbox;
             accessible-checkable: true; accessible-checked: self.checked;
             horizontal-stretch: 0;
-            label: @tr("START WITH THE APP");
-            tooltip: @tr("Start the soulseek-rs daemon when OpenDJDecks opens, if it is not running");
-            checked: root.auto-start;
-            toggled(v) => { root.set-auto-start(v); }
+            label: "FLAC"; tooltip: @tr("Only FLAC files");
+            checked: root.flac;
+            toggled(v) => { root.set-filter("flac", v); }
+        }
+        LineToggle {
+            accessible-id: "soulseek.filter.320"; accessible-role: AccessibleRole.checkbox;
+            accessible-checkable: true; accessible-checked: self.checked;
+            horizontal-stretch: 0;
+            label: @tr("≥ 320"); tooltip: @tr("Only 320 kbps and up (lossless always shows)");
+            checked: root.kbps;
+            toggled(v) => { root.set-filter("kbps", v); }
         }
     }
-
-    HLine { tone: Theme.rule; }
 
     // How the search is going, or why it failed.
     Text {

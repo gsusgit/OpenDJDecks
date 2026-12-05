@@ -8,7 +8,7 @@ export { LaneDrag } from "wave.slint";
 export { PopupPlace }
 export { DeckTime, GridEdit, DeckGrid, DeckGridView, DeckMix, AnalysisSure, EditInPrepare, PlayerTabs } from "structs.slint";
 import { InfoPanel, TrackInfo } from "info.slint";
-import { Caps, PlateButton, Field, LineToggle, Splitter, TooltipState, PopupPlace, FirstStart, GuideMark, ControllerSetup, KeyFocus, FocusRing } from "controls.slint";
+import { Caps, PlateButton, Field, LineToggle, Splitter, TooltipState, PopupPlace, FirstStart, GuideMark, ControllerSetup, KeyFocus, FocusRing, PageTitle } from "controls.slint";
 import { FirstStartBar } from "first_start.slint";
 import { ControllerSetupBar } from "controller_setup.slint";
 export { ControllerSetup }
@@ -99,12 +99,7 @@ component SectionTitle inherits HorizontalLayout {
     in property <string> title;
     in property <string> sub;
     spacing: Theme.s4;
-    Text {
-        text: root.title;
-        font-family: Theme.family; font-size: Theme.heading; font-weight: Theme.weight-semi;
-        color: Theme.bone; vertical-alignment: center;
-        overflow: elide;
-    }
+    PageTitle { text: root.title; }
     Caps { text: root.sub; vertical-alignment: center; }
 }
 
@@ -188,7 +183,6 @@ export component AppWindow inherits Window {
     callback soulseek-select-row(int);
     // Soulseek downloads: the selected line, the folder asked for ("" = the
     // daemon's) with its default, and our transfers.
-    in property <bool> soulseek-has-selection;
     in property <string> soulseek-download-dir;
     in property <string> soulseek-default-dir;
     in property <[SoulseekTransfer]> soulseek-transfers;
@@ -1504,36 +1498,21 @@ export component AppWindow inherits Window {
                             split(id) => { root.split-recording(id); }
                         }
                         // ── Soulseek section ──
-                        if root.section == "soulseek": SectionTitle { title: @tr("SOULSEEK"); sub: @tr("MANUAL SEARCH AND DOWNLOADS"); }
                         if root.section == "soulseek": SoulseekPage {
                             vertical-stretch: 1;
-                            state: root.soulseek-state;
-                            text: root.soulseek-text;
-                            socket: root.soulseek-socket;
-                            default-socket: root.soulseek-default;
-                            busy: root.soulseek-busy;
-                            auto-start: root.soulseek-auto-start;
                             query <=> root.soulseek-query;
                             search-text: root.soulseek-search-text;
                             searching: root.soulseek-searching;
                             rows: root.soulseek-rows;
                             flac: root.soulseek-flac;
                             kbps: root.soulseek-kbps;
-                            has-selection: root.soulseek-has-selection;
-                            download-dir: root.soulseek-download-dir;
-                            default-dir: root.soulseek-default-dir;
                             transfers: root.soulseek-transfers;
-                            set-socket(s) => { root.soulseek-set-socket(s); }
-                            check => { root.soulseek-check(); }
-                            set-auto-start(v) => { root.soulseek-set-auto-start(v); }
                             search => { root.soulseek-search(); }
                             set-filter(f, v) => { root.soulseek-set-filter(f, v); }
                             select-row(i) => { root.soulseek-select-row(i); }
                             download => { root.soulseek-download(); }
                             cancel(i) => { root.soulseek-cancel(i); }
                             clear(i) => { root.soulseek-clear(i); }
-                            set-download-dir(t) => { root.soulseek-set-download-dir(t); }
-                            pick-dir => { root.soulseek-pick-download-dir(); }
                         }
                     }
                     // [29] Dead air or a do-not-play track: over the foot of the

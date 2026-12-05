@@ -86,6 +86,17 @@ export component Caps inherits Text {
     font-weight: Theme.weight-medium;
 }
 
+// The title of a page or a list: the library header and every section use
+// the same type, so no page invents its own.
+export component PageTitle inherits Text {
+    font-family: Theme.family;
+    font-size: Theme.heading;
+    font-weight: Theme.weight-semi;
+    color: Theme.bone;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
 // The focus ring: 2px bone at a 2px offset (DESIGN.md), the same on every
 // control. Sits over the control and takes no input.
 export component FocusRing inherits Rectangle {
