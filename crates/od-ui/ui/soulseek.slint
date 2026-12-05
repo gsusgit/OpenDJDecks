@@ -322,11 +322,4 @@ export component SoulseekPage inherits VerticalLayout {
         item: t;
         cancel => { root.cancel(i); }
     }
-
-    Text {
-        min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
-        text: @tr("OpenDJDecks never logs in to Soulseek itself: the soulseek-rs daemon on this computer holds the account, and with it the searches and the downloads. The app starts the daemon when it is not running (unless you switch that off); nothing here searches or downloads unless you ask it to.");
-        wrap: word-wrap;
-        font-family: Theme.family; font-size: Theme.body; color: Theme.bone-3;
-    }
 }

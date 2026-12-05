@@ -12198,11 +12198,6 @@ msgstr "Den soulseek-rs-Daemon fragen, ob er angemeldet ist"
 
 #: ui/soulseek.slint
 msgctxt "SoulseekPage"
-msgid "OpenDJDecks never logs in to Soulseek itself: the soulseek-rs daemon on this computer holds the account, and with it the searches and the downloads. The app starts the daemon when it is not running (unless you switch that off); nothing here searches or downloads unless you ask it to."
-msgstr "OpenDJDecks meldet sich nie selbst bei Soulseek an: Der soulseek-rs-Daemon auf diesem Rechner hält das Konto und damit die Suchen und die Downloads. Die App startet den Daemon, wenn er nicht läuft (außer du schaltest das ab); hier wird nur gesucht oder geladen, wenn du es auslöst."
-
-#: ui/soulseek.slint
-msgctxt "SoulseekPage"
 msgid "TITLE"
 msgstr "TITEL"
 
