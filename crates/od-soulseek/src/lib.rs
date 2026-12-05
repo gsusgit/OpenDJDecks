@@ -115,8 +115,10 @@ pub(crate) fn pick_socket(
         candidates.push(p.to_path_buf());
     }
     if let Some(d) = data {
-        candidates.push(d.join("soulseek-rs").join("daemon.sock"));
+        // This soulseek-rs keeps its socket under `state/`; older layouts
+        // put it one level up.
         candidates.push(d.join("soulseek-rs").join("state").join("daemon.sock"));
+        candidates.push(d.join("soulseek-rs").join("daemon.sock"));
     }
     if let Some(r) = runtime {
         candidates.push(r.join("soulseek-rs").join("daemon.sock"));
@@ -145,15 +147,17 @@ mod tests {
     fn the_first_existing_candidate_wins() {
         let home = tempfile::tempdir().unwrap();
         let data = home.path().join("share");
-        // Nothing exists yet: the first default location.
+        // Nothing exists yet: the first default location (the one this
+        // soulseek-rs uses), so the error names the real path.
         let none = pick_socket(None, Some(&data), None);
-        assert_eq!(none, data.join("soulseek-rs/daemon.sock"));
-        // A daemon that keeps its socket under `state/`.
-        std::fs::create_dir_all(data.join("soulseek-rs/state")).unwrap();
-        std::fs::write(data.join("soulseek-rs/state/daemon.sock"), b"").unwrap();
+        assert_eq!(none, data.join("soulseek-rs/state/daemon.sock"));
+        // A daemon that keeps its socket one level up still wins once it
+        // exists.
+        std::fs::create_dir_all(data.join("soulseek-rs")).unwrap();
+        std::fs::write(data.join("soulseek-rs/daemon.sock"), b"").unwrap();
         assert_eq!(
             pick_socket(None, Some(&data), None),
-            data.join("soulseek-rs/state/daemon.sock")
+            data.join("soulseek-rs/daemon.sock")
         );
     }
 

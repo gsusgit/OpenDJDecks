@@ -157,11 +157,12 @@ pub(crate) fn refresh(app: &App) {
         .set_soulseek_default(od_soulseek::default_socket().display().to_string().into());
 }
 
-/// The tab was opened: show the state and ask the daemon the first time.
+/// The tab was opened: show the state and ask the daemon again unless a
+/// check is already in flight (the daemon may have been started meanwhile).
 pub(crate) fn opened(app: &App) {
     refresh(app);
     let ask = !app.state.borrow().config.headless
-        && matches!(app.soulseek.borrow().phase, Phase::Unknown);
+        && !matches!(app.soulseek.borrow().phase, Phase::Checking);
     if ask {
         check(app);
     }
