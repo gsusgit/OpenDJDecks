@@ -197,22 +197,47 @@ export component SoulseekPage inherits VerticalLayout {
                 vertical-alignment: center;
             }
             PlateButton {
-                accessible-id: "soulseek.check"; accessible-role: AccessibleRole.button;
+                accessible-id: "soulseek.download"; accessible-role: AccessibleRole.button;
                 horizontal-stretch: 0;
-                compact: true;
-                enabled: !root.busy;
-                label: @tr("TEST CONNECTION"); tone: Theme.live;
-                tooltip: @tr("Ask the soulseek-rs daemon whether it is logged in");
-                clicked => { root.check(); }
+                enabled: root.has-selection;
+                label: @tr("DOWNLOAD"); tone: Theme.live;
+                tooltip: @tr("Download the selected file");
+                clicked => { root.download(); }
             }
             LineToggle {
-                accessible-id: "soulseek.auto-start"; accessible-role: AccessibleRole.checkbox;
+                accessible-id: "soulseek.filter.flac"; accessible-role: AccessibleRole.checkbox;
                 accessible-checkable: true; accessible-checked: self.checked;
                 horizontal-stretch: 0;
-                label: @tr("START WITH THE APP");
-                tooltip: @tr("Start the soulseek-rs daemon when OpenDJDecks opens, if it is not running");
-                checked: root.auto-start;
-                toggled(v) => { root.set-auto-start(v); }
+                label: "FLAC"; tooltip: @tr("Only FLAC files");
+                checked: root.flac;
+                toggled(v) => { root.set-filter("flac", v); }
+            }
+            LineToggle {
+                accessible-id: "soulseek.filter.320"; accessible-role: AccessibleRole.checkbox;
+                accessible-checkable: true; accessible-checked: self.checked;
+                horizontal-stretch: 0;
+                label: @tr("≥ 320"); tooltip: @tr("Only 320 kbps and up (lossless always shows)");
+                checked: root.kbps;
+                toggled(v) => { root.set-filter("kbps", v); }
+            }
+            Field {
+                accessible-id: "soulseek.query"; accessible-role: AccessibleRole.text-input;
+                accessible-value: self.text;
+                accessible-placeholder-text: self.placeholder;
+                placeholder: @tr("ARTIST, TITLE, LABEL…");
+                text <=> root.query;
+                min-width: 160px; preferred-width: 260px; max-width: 320px;
+                horizontal-stretch: 0;
+                height: Theme.touch ? 44px : 32px;
+                accepted => { root.search(); }
+            }
+            PlateButton {
+                accessible-id: "soulseek.search"; accessible-role: AccessibleRole.button;
+                horizontal-stretch: 0;
+                enabled: !root.searching;
+                label: @tr("SEARCH"); tone: Theme.live;
+                tooltip: @tr("Search the network for what is in the field");
+                clicked => { root.search(); }
             }
         }
     }
@@ -252,58 +277,27 @@ export component SoulseekPage inherits VerticalLayout {
             tooltip: @tr("Choose the download folder");
             clicked => { root.pick-dir(); }
         }
+        PlateButton {
+            accessible-id: "soulseek.check"; accessible-role: AccessibleRole.button;
+            horizontal-stretch: 0;
+            compact: true;
+            enabled: !root.busy;
+            label: @tr("TEST CONNECTION"); tone: Theme.live;
+            tooltip: @tr("Ask the soulseek-rs daemon whether it is logged in");
+            clicked => { root.check(); }
+        }
+        LineToggle {
+            accessible-id: "soulseek.auto-start"; accessible-role: AccessibleRole.checkbox;
+            accessible-checkable: true; accessible-checked: self.checked;
+            horizontal-stretch: 0;
+            label: @tr("START WITH THE APP");
+            tooltip: @tr("Start the soulseek-rs daemon when OpenDJDecks opens, if it is not running");
+            checked: root.auto-start;
+            toggled(v) => { root.set-auto-start(v); }
+        }
     }
 
     HLine { tone: Theme.rule; }
-
-    // What to look for, and the quick quality filter.
-    HorizontalLayout {
-        spacing: Theme.s2;
-        alignment: start;
-        Field {
-            accessible-id: "soulseek.query"; accessible-role: AccessibleRole.text-input;
-            accessible-value: self.text;
-            accessible-placeholder-text: self.placeholder;
-            placeholder: @tr("ARTIST, TITLE, LABEL…");
-            text <=> root.query;
-            min-width: 160px; preferred-width: 420px; max-width: 100000px;
-            horizontal-stretch: 1;
-            height: Theme.touch ? 44px : 32px;
-            accepted => { root.search(); }
-        }
-        PlateButton {
-            accessible-id: "soulseek.search"; accessible-role: AccessibleRole.button;
-            horizontal-stretch: 0;
-            enabled: !root.searching;
-            label: @tr("SEARCH"); tone: Theme.live;
-            tooltip: @tr("Search the network for what is in the field");
-            clicked => { root.search(); }
-        }
-        PlateButton {
-            accessible-id: "soulseek.download"; accessible-role: AccessibleRole.button;
-            horizontal-stretch: 0;
-            enabled: root.has-selection;
-            label: @tr("DOWNLOAD"); tone: Theme.live;
-            tooltip: @tr("Download the selected file");
-            clicked => { root.download(); }
-        }
-        LineToggle {
-            accessible-id: "soulseek.filter.flac"; accessible-role: AccessibleRole.checkbox;
-            accessible-checkable: true; accessible-checked: self.checked;
-            horizontal-stretch: 0;
-            label: "FLAC"; tooltip: @tr("Only FLAC files");
-            checked: root.flac;
-            toggled(v) => { root.set-filter("flac", v); }
-        }
-        LineToggle {
-            accessible-id: "soulseek.filter.320"; accessible-role: AccessibleRole.checkbox;
-            accessible-checkable: true; accessible-checked: self.checked;
-            horizontal-stretch: 0;
-            label: @tr("≥ 320"); tooltip: @tr("Only 320 kbps and up (lossless always shows)");
-            checked: root.kbps;
-            toggled(v) => { root.set-filter("kbps", v); }
-        }
-    }
 
     // How the search is going, or why it failed.
     Text {
