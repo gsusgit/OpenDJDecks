@@ -60,6 +60,8 @@ pub struct App {
     pub(crate) import_review: RefCell<crate::import::Review>,
     pub(crate) browser: browser::BrowserViews,
     pub(crate) explorer: explorer::ExplorerRuntime,
+    /// Soulseek through the local soulseek-rs daemon (its connection).
+    pub(crate) soulseek: RefCell<crate::soulseek::Runtime>,
     pub(crate) device_manager: DeviceManager,
     pub(crate) analysis: AnalysisWorker,
     pub(crate) worker_tx: Sender<WorkerEvent>,
@@ -145,6 +147,7 @@ impl App {
             import_review: RefCell::new(Default::default()),
             browser: browser::BrowserViews::default(),
             explorer: explorer::ExplorerRuntime::default(),
+            soulseek: RefCell::new(Default::default()),
             device_manager,
             analysis,
             worker_tx: wtx,
@@ -155,6 +158,7 @@ impl App {
         shell::wire(&app);
         browser::wire(&app);
         explorer::wire(&app);
+        crate::soulseek::wire(&app);
         player::wire(&app);
         devices::wire(&app);
         crate::emergency::wire(&app);
@@ -206,6 +210,10 @@ impl App {
         let _ = app.state.borrow_mut().lib.check_missing();
         shell::restore_view(&app);
         crate::lighting_remote::autostart(&app);
+        if app.ui.get_section() == "soulseek" {
+            // The app restarts on the tab it was on: ask the daemon again.
+            crate::soulseek::opened(&app);
+        }
         app.refresh_all();
         crate::covers::spawn_backfill(&app);
         let weak = Rc::downgrade(&app);
@@ -253,6 +261,7 @@ impl App {
         shell::refresh_status(self);
         recorder::refresh_list(self);
         explorer::refresh_tree(self);
+        crate::soulseek::refresh(self);
     }
 
     /// Periodic work: worker progress, device events, outside changes.

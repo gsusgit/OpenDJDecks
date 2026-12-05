@@ -1708,6 +1708,19 @@ const DE: &[(&str, &str)] = &[
     ("{} could not be read: {}", "{} ließ sich nicht lesen: {}"),
     ("Low-CPU mode on: fewer redraws, no decorative motion", "CPU-Sparmodus an: seltener neu gezeichnet, keine Animationen"),
     ("Low-CPU mode off", "CPU-Sparmodus aus"),
+    ("Not checked yet.", "Noch nicht geprüft."),
+    ("Asking the soulseek-rs daemon…", "Frage den soulseek-rs-Daemon …"),
+    ("Connected as {} · soulseek-rs {}", "Verbunden als {} · soulseek-rs {}"),
+    (
+        "Another program logged in with this Soulseek account; restart soulseek-rs daemon.",
+        "Ein anderes Programm hat sich mit diesem Soulseek-Konto angemeldet; starte den soulseek-rs-Daemon neu.",
+    ),
+    (
+        "The Soulseek server connection dropped; the daemon reconnects by itself.",
+        "Die Verbindung zum Soulseek-Server ist abgebrochen; der Daemon verbindet sich selbst neu.",
+    ),
+    ("The daemon is not logged in.", "Der Daemon ist nicht angemeldet."),
+    ("Soulseek", "Soulseek"),
 ];
 
 /// Whether `english` has a German translation (independent of the

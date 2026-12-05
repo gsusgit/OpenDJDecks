@@ -1,0 +1,177 @@
+//! The client against a fake daemon: a Unix socket that speaks the same
+//! newline-delimited JSON-RPC 2.0 as `soulseek-rs daemon`.
+
+#![cfg(unix)]
+
+use od_soulseek::{Client, Error};
+use serde_json::{Value, json};
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::thread;
+
+type Answer = Result<Value, (i64, String)>;
+
+/// Serves `connections` connections from a fresh socket; `answer` answers
+/// each request. Returns the temp dir (which holds the socket), its path and
+/// the methods received.
+fn fake<F>(
+    name: &str,
+    connections: usize,
+    answer: F,
+) -> (tempfile::TempDir, PathBuf, Arc<Mutex<Vec<String>>>)
+where
+    F: Fn(&str, &Value) -> Answer + Send + 'static,
+{
+    let dir = tempfile::Builder::new().prefix(name).tempdir().unwrap();
+    let path = dir.path().join("daemon.sock");
+    let listener = UnixListener::bind(&path).unwrap();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let log = seen.clone();
+    thread::spawn(move || {
+        for _ in 0..connections {
+            let Ok((stream, _)) = listener.accept() else {
+                return;
+            };
+            serve(stream, &answer, &log);
+        }
+    });
+    (dir, path, seen)
+}
+
+fn serve<F>(stream: UnixStream, answer: &F, seen: &Arc<Mutex<Vec<String>>>)
+where
+    F: Fn(&str, &Value) -> Answer,
+{
+    let mut writer = stream.try_clone().unwrap();
+    let reader = BufReader::new(stream);
+    for line in reader.lines().map_while(Result::ok) {
+        let Ok(request) = serde_json::from_str::<Value>(&line) else {
+            continue;
+        };
+        let method = request
+            .get("method")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        seen.lock().unwrap().push(method.clone());
+        let params = request.get("params").cloned().unwrap_or(Value::Null);
+        let id = request.get("id").cloned().unwrap_or(Value::Null);
+        let response = match answer(&method, &params) {
+            Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
+            Err((code, message)) => json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "error": { "code": code, "message": message, "data": { "exit": 1 } }
+            }),
+        };
+        let mut out = serde_json::to_string(&response).unwrap();
+        out.push('\n');
+        if writer.write_all(out.as_bytes()).is_err() {
+            return;
+        }
+        let _ = writer.flush();
+    }
+}
+
+#[test]
+fn status_reads_the_daemon() {
+    let (_dir, path, seen) = fake("od-soulseek-status", 1, |method, _| match method {
+        "auth" => Ok(json!({ "username": "gsus", "daemon_version": "19.1.0", "protocol": 2 })),
+        "daemon.status" => Ok(json!({
+            "username": "gsus",
+            "daemon_version": "19.1.0",
+            "protocol": 2,
+            "download_dir": "/home/gsus/Downloads/Soulseek",
+            "listen_port": 50000,
+            "server": "server.slsknet.org:2242",
+            "uptime_secs": 42,
+            "clients": 2,
+            "shared_folders": 1,
+            "shared_files": 120,
+            "session_loss": null,
+            "future_field": true
+        })),
+        other => Err((-32601, format!("no such method: {other}"))),
+    });
+    let status = Client::new(&path).status().unwrap();
+    assert_eq!(status.username, "gsus");
+    assert_eq!(status.download_dir, "/home/gsus/Downloads/Soulseek");
+    assert_eq!(status.clients, 2);
+    assert!(!status.displaced() && !status.disconnected());
+    // `auth` is the first request of every connection.
+    assert_eq!(*seen.lock().unwrap(), vec!["auth", "daemon.status"]);
+}
+
+#[test]
+fn an_error_frame_is_reported() {
+    let (_dir, path, _) = fake("od-soulseek-error", 1, |method, _| match method {
+        "auth" => Ok(json!({ "username": "gsus" })),
+        _ => Err((-32601, "no such method".into())),
+    });
+    match Client::new(&path).status() {
+        Err(Error::Rpc {
+            method,
+            code,
+            message,
+        }) => {
+            assert_eq!(method, "daemon.status");
+            assert_eq!(code, -32601);
+            assert_eq!(message, "no such method");
+        }
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_missing_daemon_says_where_it_looked() {
+    let dir = tempfile::Builder::new()
+        .prefix("od-soulseek-missing")
+        .tempdir()
+        .unwrap();
+    let path = dir.path().join("nothing.sock");
+    match Client::new(&path).status() {
+        Err(Error::Unreachable(looked, _)) => assert_eq!(looked, path),
+        other => panic!("expected the socket to be missing, got {other:?}"),
+    }
+}
+
+#[test]
+fn notifications_before_the_answer_are_skipped() {
+    let dir = tempfile::Builder::new()
+        .prefix("od-soulseek-events")
+        .tempdir()
+        .unwrap();
+    let path = dir.path().join("daemon.sock");
+    let listener = UnixListener::bind(&path).unwrap();
+    thread::spawn(move || {
+        let Ok((stream, _)) = listener.accept() else {
+            return;
+        };
+        let mut writer = stream.try_clone().unwrap();
+        let mut lines = BufReader::new(stream).lines();
+        for _ in 0..2 {
+            let Some(Ok(line)) = lines.next() else { return };
+            let Ok(request) = serde_json::from_str::<Value>(&line) else {
+                return;
+            };
+            let id = request.get("id").cloned().unwrap_or(Value::Null);
+            // A pushed event without an id, then the answer.
+            let _ = writer.write_all(
+                b"{\"jsonrpc\":\"2.0\",\"method\":\"event.download_status\",\"params\":{\"payload\":{}}}\n",
+            );
+            let result = if request.get("method").and_then(Value::as_str) == Some("auth") {
+                json!({ "username": "gsus" })
+            } else {
+                json!({ "username": "gsus", "download_dir": "/d" })
+            };
+            let response = json!({ "jsonrpc": "2.0", "id": id, "result": result });
+            let _ = writer.write_all(format!("{response}\n").as_bytes());
+            let _ = writer.flush();
+        }
+    });
+    let status = Client::new(&path).status().unwrap();
+    assert_eq!(status.username, "gsus");
+    assert_eq!(status.download_dir, "/d");
+}

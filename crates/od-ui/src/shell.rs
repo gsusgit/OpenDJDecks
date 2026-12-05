@@ -393,6 +393,7 @@ pub(crate) fn wire(app: &Rc<App>) {
                 devices::refresh(&a);
             }
             "recordings" => recorder::refresh_list(&a),
+            "soulseek" => crate::soulseek::opened(&a),
             _ => {}
         }
     }));

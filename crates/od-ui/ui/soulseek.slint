@@ -1,0 +1,83 @@
+// Soulseek: manual search and downloads through the local soulseek-rs
+// daemon. This step is the connection: the daemon's socket and whether it
+// answers with a logged-in account.
+
+import { Theme } from "tokens.slint";
+import { VLine } from "lines.slint";
+import { Caps, Field, PlateButton } from "controls.slint";
+
+export component SoulseekPage inherits VerticalLayout {
+    // "unknown" | "checking" | "ready" | "failed" (the state line's colour).
+    in property <string> state: "unknown";
+    // The answer in words.
+    in property <string> text;
+    // The daemon socket as configured ("" = the default one).
+    in property <string> socket;
+    // The socket used when the field is empty (its placeholder).
+    in property <string> default-socket;
+    // A check is in flight.
+    in property <bool> busy;
+    callback set-socket(string);
+    callback check();
+
+    spacing: Theme.s3;
+
+    // The connection: one line, ticked like the sources of the rail.
+    band := Rectangle {
+        height: 44px;
+        property <color> tone: root.state == "ready" ? Theme.live
+            : root.state == "failed" ? Theme.fault
+            : root.state == "checking" ? Theme.attention
+            : Theme.bone-3;
+        VLine { x: 0; y: 8px; height: parent.height - 16px; tone: band.tone; }
+        Caps {
+            accessible-id: "soulseek.state"; accessible-role: AccessibleRole.text; accessible-value: root.text;
+            x: 14px; y: 4px; height: 16px;
+            text: root.state == "ready" ? @tr("CONNECTED")
+                : root.state == "checking" ? @tr("CHECKING")
+                : root.state == "failed" ? @tr("NOT CONNECTED")
+                : @tr("NOT CHECKED");
+            color: band.tone; font-weight: Theme.weight-semi;
+        }
+        Text {
+            x: 14px; y: 22px; width: parent.width - 14px;
+            text: root.text; overflow: elide;
+            font-family: Theme.family; font-size: Theme.body; color: Theme.bone-2;
+        }
+    }
+
+    // The daemon's control socket and the check.
+    HorizontalLayout {
+        spacing: Theme.s2;
+        alignment: start;
+        Field {
+            accessible-id: "soulseek.socket"; accessible-role: text-input;
+            accessible-value: self.text;
+            accessible-placeholder-text: self.placeholder;
+            placeholder: root.default-socket == "" ? @tr("DAEMON SOCKET") : root.default-socket;
+            text: root.socket;
+            min-width: 140px; preferred-width: 460px; max-width: 640px;
+            horizontal-stretch: 1;
+            height: Theme.touch ? 44px : 32px;
+            tone: Theme.w546;
+            accepted(t) => { root.set-socket(t); }
+        }
+        PlateButton {
+            accessible-id: "soulseek.check"; accessible-role: AccessibleRole.button;
+            horizontal-stretch: 0;
+            enabled: !root.busy;
+            label: @tr("TEST CONNECTION"); tone: Theme.live;
+            tooltip: @tr("Ask the soulseek-rs daemon whether it is logged in");
+            clicked => { root.check(); }
+        }
+    }
+
+    Text {
+        min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+        text: @tr("OpenDJDecks never logs in to Soulseek itself: the soulseek-rs daemon on this computer holds the account, and with it the searches and the downloads. Start it with soulseek-rs daemon, or keep it running as a service. Nothing here searches or downloads unless you ask it to.");
+        wrap: word-wrap;
+        font-family: Theme.family; font-size: Theme.body; color: Theme.bone-3;
+    }
+
+    Rectangle { vertical-stretch: 1; }
+}

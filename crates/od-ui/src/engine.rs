@@ -525,6 +525,7 @@ fn frame(app: &App) {
     decks::poll_stems(app);
     crate::stems_batch::tick(app);
     explorer::poll(app);
+    crate::soulseek::poll(app);
     crate::browser::poll_artworks(app);
     crate::lighting::poll_remote(app);
     controller::poll(app);

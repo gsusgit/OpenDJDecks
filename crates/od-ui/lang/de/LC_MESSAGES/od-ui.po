@@ -12145,3 +12145,58 @@ msgstr "JETZT SPEICHERN"
 msgctxt "ControllerSetupBar"
 msgid "Save with the core controls; the rest works from the screen and the keyboard"
 msgstr "Mit den Grund-Bedienelementen speichern; der Rest geht über Bildschirm und Tastatur"
+
+#: ui/app.slint
+msgctxt "AppWindow"
+msgid "SOULSEEK"
+msgstr "SOULSEEK"
+
+#: ui/app.slint
+msgctxt "AppWindow"
+msgid "MANUAL SEARCH AND DOWNLOADS"
+msgstr "SUCHE UND DOWNLOADS VON HAND"
+
+#: ui/sidebar.slint
+msgctxt "Sidebar"
+msgid "Soulseek: search the network and download by hand"
+msgstr "Soulseek: im Netz suchen und von Hand herunterladen"
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
+msgid "CONNECTED"
+msgstr "VERBUNDEN"
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
+msgid "CHECKING"
+msgstr "PRÜFE"
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
+msgid "NOT CONNECTED"
+msgstr "NICHT VERBUNDEN"
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
+msgid "NOT CHECKED"
+msgstr "NICHT GEPRÜFT"
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
+msgid "DAEMON SOCKET"
+msgstr "DAEMON-SOCKET"
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
+msgid "TEST CONNECTION"
+msgstr "VERBINDUNG TESTEN"
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
+msgid "Ask the soulseek-rs daemon whether it is logged in"
+msgstr "Den soulseek-rs-Daemon fragen, ob er angemeldet ist"
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
+msgid "OpenDJDecks never logs in to Soulseek itself: the soulseek-rs daemon on this computer holds the account, and with it the searches and the downloads. Start it with soulseek-rs daemon, or keep it running as a service. Nothing here searches or downloads unless you ask it to."
+msgstr "OpenDJDecks meldet sich nie selbst bei Soulseek an: Der soulseek-rs-Daemon auf diesem Rechner hält das Konto und damit die Suchen und die Downloads. Starte ihn mit soulseek-rs daemon oder lass ihn als Dienst laufen. Hier wird nur gesucht oder geladen, wenn du es auslöst."

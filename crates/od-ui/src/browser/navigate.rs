@@ -44,6 +44,8 @@ pub(crate) enum Entry {
     Device { id: i32, name: String },
     /// The recordings.
     Recordings,
+    /// Soulseek: search and download through the local soulseek-rs daemon.
+    Soulseek,
 }
 
 impl Entry {
@@ -77,6 +79,7 @@ impl Entry {
                 name.clone()
             }
             Entry::Recordings => od_i18n::tr("Recordings").to_string(),
+            Entry::Soulseek => od_i18n::tr("Soulseek").to_string(),
         }
     }
 
@@ -109,8 +112,8 @@ fn special(id: i32, name: &str) -> Entry {
 /// The sources of the rail at the left edge of the lists column, in the
 /// order they are drawn (`ui/sidebar.slint`, `rail-items`): all tracks,
 /// playlists, similar tracks, the sampler, the Explorer, sticks, histories,
-/// recordings and the tag list.
-pub(crate) const RAIL: [&str; 9] = [
+/// recordings, the tag list and Soulseek.
+pub(crate) const RAIL: [&str; 10] = [
     "All tracks",
     "Playlists",
     "Similar tracks",
@@ -120,8 +123,10 @@ pub(crate) const RAIL: [&str; 9] = [
     "Histories",
     "Recordings",
     "Tag list",
+    "Soulseek",
 ];
 const RAIL_SAMPLER: usize = 3;
+const RAIL_SOULSEEK: usize = 9;
 
 /// Everything in the lists column, in the order it is drawn
 /// (`ui/sidebar.slint`), in groups with the source of the rail each belongs
@@ -215,6 +220,7 @@ fn current(app: &App, entries: &[Entry]) -> Option<usize> {
     let section = app.ui.get_section();
     let wanted = |e: &Entry| match e {
         Entry::Recordings => section == "recordings",
+        Entry::Soulseek => section == "soulseek",
         Entry::Device { id, .. } => section == "devices" && app.ui.get_device_selected() == *id,
         Entry::Folder { id, .. } => {
             section == "library"
@@ -294,6 +300,7 @@ fn open(app: &App, e: &Entry) {
         }
         Entry::Device { id, .. } => app.ui.invoke_open_device(*id),
         Entry::Recordings => app.ui.invoke_select_section("recordings".into()),
+        Entry::Soulseek => app.ui.invoke_select_section("soulseek".into()),
     }
 }
 
@@ -395,6 +402,10 @@ pub(crate) fn enter(app: &App) {
 fn enter_source(app: &App, r: usize) {
     if r == RAIL_SAMPLER {
         app.ui.invoke_menu_action("browser.source.sampler".into());
+        return;
+    }
+    if r == RAIL_SOULSEEK {
+        app.ui.invoke_select_section("soulseek".into());
         return;
     }
     if let Some(i) = first_of(&sizes(app), r) {
@@ -623,6 +634,6 @@ mod tests {
         assert_eq!(first_of(&groups, 8), Some(6));
         assert_eq!(first_of(&groups, 4), None, "no Explorer roots");
         assert_eq!(first_of(&groups, 3), None, "the sampler has no entries");
-        assert_eq!(RAIL.len(), 9, "one per source of the rail");
+        assert_eq!(RAIL.len(), 10, "one per source of the rail");
     }
 }

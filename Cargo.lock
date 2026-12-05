@@ -4560,6 +4560,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "od-soulseek"
+version = "0.10.1"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "od-stems"
 version = "0.10.1"
 dependencies = [
@@ -4606,6 +4616,7 @@ dependencies = [
  "od-lighting",
  "od-parity",
  "od-recorder",
+ "od-soulseek",
  "od-stems",
  "od-update",
  "rayon",

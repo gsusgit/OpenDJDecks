@@ -80,6 +80,7 @@ mod set_plan;
 mod settings;
 mod shell;
 mod smart_text;
+mod soulseek;
 mod state;
 mod stem_mix;
 mod stems_batch;

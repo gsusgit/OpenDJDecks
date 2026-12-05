@@ -30,6 +30,8 @@ pub struct Settings {
     pub devices: DeviceSyncSettings,
     /// [29] The queue's auto-play mix and the dead-air warning.
     pub queue: QueueSettings,
+    /// Soulseek through the local soulseek-rs daemon.
+    pub soulseek: SoulseekSettings,
 }
 
 /// The queue in Perform ([29]).
@@ -46,6 +48,16 @@ impl Default for QueueSettings {
     fn default() -> Self {
         Self { mix_beats: 16, warn_secs: 30 }
     }
+}
+
+/// Soulseek: the local soulseek-rs daemon. The account belongs to the
+/// daemon (one Soulseek login per machine), so only its socket is configured
+/// here.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SoulseekSettings {
+    /// The daemon's control socket; empty = the one soulseek-rs uses.
+    pub socket: String,
 }
 
 /// "Sync all sticks" (Devices).
@@ -478,6 +490,7 @@ impl Default for Settings {
             browser: BrowserSettings::default(),
             deck: DeckSettings::default(),
             mixer: MixerSettings::default(),
+            soulseek: SoulseekSettings::default(),
         }
     }
 }
@@ -663,6 +676,7 @@ impl Settings {
         if !["wav", "flac", "wav+mp3"].contains(&self.recording.format.as_str()) {
             self.recording.format = "wav".into();
         }
+        self.soulseek.socket = self.soulseek.socket.trim().to_string();
         if !CHANNEL_FX.contains(&self.perform.channel_fx.as_str()) {
             self.perform.channel_fx = "filter".into();
         }

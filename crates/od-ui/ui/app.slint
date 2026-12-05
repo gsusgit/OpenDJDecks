@@ -50,6 +50,7 @@ import { Mic } from "mic.slint";
 import { Queue, QueueRow, QueuePanel, SetAlertBar } from "queue.slint";
 export { Queue, QueueRow }
 import { Rec, RecTrack, RecBar, RecordingRow, RecordingsPage, RecEdit, RecEditRow } from "rec.slint";
+import { SoulseekPage } from "soulseek.slint";
 export { RecordingRow, RecEdit, RecEditRow }
 import { MixPreview, MixPreviewDeck, MixPreviewPanel } from "mix_preview.slint";
 export { MixPreview, MixPreviewDeck }
@@ -161,6 +162,17 @@ export component AppWindow inherits Window {
     in property <int> explorer-selected: -1;
     // Explorer folder list also shows the files of all sub-folders.
     in-out property <bool> explorer-recursive;
+
+    // Soulseek: the local soulseek-rs daemon ("unknown" | "checking" |
+    // "ready" | "failed"), the answer in words, its control socket ("" =
+    // the default one) and the default its placeholder shows.
+    in property <string> soulseek-state: "unknown";
+    in property <string> soulseek-text;
+    in property <string> soulseek-socket;
+    in property <string> soulseek-default;
+    in property <bool> soulseek-busy;
+    callback soulseek-set-socket(string);
+    callback soulseek-check();
 
     // Selected track.
     in property <bool> has-track;
@@ -1466,6 +1478,18 @@ export component AppWindow inherits Window {
                             rows: root.recordings;
                             reveal(id) => { root.reveal-recording(id); }
                             split(id) => { root.split-recording(id); }
+                        }
+                        // ── Soulseek section ──
+                        if root.section == "soulseek": SectionTitle { title: @tr("SOULSEEK"); sub: @tr("MANUAL SEARCH AND DOWNLOADS"); }
+                        if root.section == "soulseek": SoulseekPage {
+                            vertical-stretch: 1;
+                            state: root.soulseek-state;
+                            text: root.soulseek-text;
+                            socket: root.soulseek-socket;
+                            default-socket: root.soulseek-default;
+                            busy: root.soulseek-busy;
+                            set-socket(s) => { root.soulseek-set-socket(s); }
+                            check => { root.soulseek-check(); }
                         }
                     }
                     // [29] Dead air or a do-not-play track: over the foot of the

@@ -331,6 +331,7 @@ export component Sidebar inherits Rectangle {
         { a11y: "browser.rail.histories", label: @tr("HISTORY"), icon: "clock", tone: Theme.bone-2, tip: @tr("Histories: every session you played") },
         { a11y: "browser.rail.recordings", label: @tr("RECORDINGS"), icon: "mic", tone: Theme.w656, tip: @tr("Recordings: your mixes") },
         { a11y: "browser.rail.tag-list", label: @tr("TAG LIST"), icon: "bookmark", tone: Theme.attention, tip: @tr("Tag list: tracks collected for later") },
+        { a11y: "browser.rail.soulseek", label: "SOULSEEK", icon: "search", tone: Theme.w546, tip: @tr("Soulseek: search the network and download by hand") },
     ];
     // The open source of the rail.
     function rail-current(i: int) -> bool {
@@ -342,6 +343,7 @@ export component Sidebar inherits Rectangle {
         if (i == 6) { return root.section == "library" && root.node-kind == "history"; }
         if (i == 7) { return root.section == "recordings"; }
         if (i == 8) { return root.section == "library" && root.selected-node == -3; }
+        if (i == 9) { return root.section == "soulseek"; }
         return false;
     }
     // A source of the rail: opens it or scrolls the tree to it.
@@ -358,6 +360,7 @@ export component Sidebar inherits Rectangle {
         if (i == 6) { root.reveal(hist-h.y); }
         if (i == 7) { root.reveal(rec-h.y); root.select-section("recordings"); }
         if (i == 8) { root.reveal(tag-h.y); root.select-node(-3); }
+        if (i == 9) { root.select-section("soulseek"); }
     }
 
     // Scrolls the tree so that `y` (a heading's position) is at the top.
@@ -417,9 +420,9 @@ export component Sidebar inherits Rectangle {
             marked: root.rail-focus == i;
             clicked => { root.rail-click(i); }
         }
-        NewListKey { row: 2; col: 1; accessible-id: "browser.tree.new-set"; label: @tr("SET"); tooltip: @tr("New set"); command: "browser.new.set"; tone: Theme.attention; clicked => { root.create-node("set"); } }
-        NewListKey { row: 2; col: 2; accessible-id: "browser.tree.new-smart"; label: @tr("SMART"); tooltip: @tr("New smart list"); command: "browser.new.smart"; tone: Theme.w436; clicked => { root.create-node("smart"); } }
-        NewListKey { row: 2; col: 3; accessible-id: "browser.tree.new-folder"; label: @tr("FOLDER"); tooltip: @tr("New folder"); command: "browser.new.folder"; clicked => { root.create-node("folder"); } }
+        NewListKey { row: 3; col: 0; accessible-id: "browser.tree.new-set"; label: @tr("SET"); tooltip: @tr("New set"); command: "browser.new.set"; tone: Theme.attention; clicked => { root.create-node("set"); } }
+        NewListKey { row: 3; col: 1; accessible-id: "browser.tree.new-smart"; label: @tr("SMART"); tooltip: @tr("New smart list"); command: "browser.new.smart"; tone: Theme.w436; clicked => { root.create-node("smart"); } }
+        NewListKey { row: 3; col: 2; accessible-id: "browser.tree.new-folder"; label: @tr("FOLDER"); tooltip: @tr("New folder"); command: "browser.new.folder"; clicked => { root.create-node("folder"); } }
     }
     if Theme.touch: HLine { tone: Theme.rule; }
     HorizontalLayout {

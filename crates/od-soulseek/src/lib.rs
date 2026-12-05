@@ -1,0 +1,181 @@
+//! Soulseek through the local `soulseek-rs` daemon.
+//!
+//! A Soulseek account can be connected once. The daemon (`soulseek-rs
+//! daemon`) holds that session and shares it with every local client over a
+//! Unix socket: newline-delimited JSON-RPC 2.0 with `auth` first (openrpc
+//! 1.3.2, schema version 2). OpenDJDecks never logs in itself, so it can
+//! search and download while the same account stays connected in the
+//! terminal.
+//!
+//! One short connection per call: the daemon keeps searches and transfers
+//! across clients, so a daemon restart costs nothing.
+
+mod model;
+#[cfg(unix)]
+mod rpc;
+
+/// Windows: the daemon listens on a Unix socket, so every call says it is
+/// not available here (the rest of the app still builds).
+#[cfg(not(unix))]
+mod rpc {
+    use serde_json::Value;
+    use std::path::Path;
+
+    #[derive(Debug, thiserror::Error)]
+    pub enum Error {
+        #[error("the soulseek-rs daemon is only available on Linux and macOS")]
+        Unsupported,
+    }
+
+    pub(crate) struct Connection;
+
+    impl Connection {
+        pub(crate) fn open(_path: &Path) -> Result<Self, Error> {
+            Err(Error::Unsupported)
+        }
+
+        pub(crate) fn call(&mut self, _method: &str, _params: Value) -> Result<Value, Error> {
+            Err(Error::Unsupported)
+        }
+    }
+}
+
+pub use model::{AuthResult, DaemonStatus};
+pub use rpc::Error;
+
+use serde_json::json;
+use std::path::{Path, PathBuf};
+
+/// A client for one daemon socket.
+#[derive(Clone, Debug)]
+pub struct Client {
+    socket: PathBuf,
+}
+
+impl Client {
+    pub fn new(socket: impl Into<PathBuf>) -> Self {
+        Self {
+            socket: socket.into(),
+        }
+    }
+
+    /// The client a stored setting asks for: empty or blank means
+    /// [`default_socket`].
+    pub fn from_setting(socket: &str) -> Self {
+        let s = socket.trim();
+        Self::new(if s.is_empty() {
+            default_socket()
+        } else {
+            PathBuf::from(s)
+        })
+    }
+
+    pub fn socket(&self) -> &Path {
+        &self.socket
+    }
+
+    /// Authenticates and reads the daemon's state. Fails when the daemon is
+    /// not running.
+    pub fn status(&self) -> Result<DaemonStatus, Error> {
+        let mut c = self.connect()?;
+        let answer = c.call("daemon.status", json!({}))?;
+        serde_json::from_value(answer).map_err(|e| Error::Parse(e.to_string()))
+    }
+
+    fn connect(&self) -> Result<rpc::Connection, Error> {
+        let mut c = rpc::Connection::open(&self.socket)?;
+        // The socket's permissions already prove the caller is this user.
+        let answer = c.call("auth", json!({}))?;
+        serde_json::from_value::<AuthResult>(answer).map_err(|e| Error::Parse(e.to_string()))?;
+        Ok(c)
+    }
+}
+
+/// The daemon socket found without configuration: the first candidate that
+/// exists, else the first one (so the error names a plausible path).
+pub fn default_socket() -> PathBuf {
+    let env = std::env::var_os("SOULSEEK_DAEMON").map(PathBuf::from);
+    let data = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")));
+    let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
+    pick_socket(env.as_deref(), data.as_deref(), runtime.as_deref())
+}
+
+/// The candidates in order (pure): an explicit path (the setting or
+/// `SOULSEEK_DAEMON`, when it names a socket rather than a `host:port` of a
+/// remote daemon), then the daemon's own locations.
+pub(crate) fn pick_socket(
+    env: Option<&Path>,
+    data: Option<&Path>,
+    runtime: Option<&Path>,
+) -> PathBuf {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Some(p) = env.filter(|p| is_socket_path(p)) {
+        candidates.push(p.to_path_buf());
+    }
+    if let Some(d) = data {
+        candidates.push(d.join("soulseek-rs").join("daemon.sock"));
+        candidates.push(d.join("soulseek-rs").join("state").join("daemon.sock"));
+    }
+    if let Some(r) = runtime {
+        candidates.push(r.join("soulseek-rs").join("daemon.sock"));
+    }
+    candidates
+        .iter()
+        .find(|p| p.exists())
+        .or(candidates.first())
+        .cloned()
+        .unwrap_or_else(|| PathBuf::from("soulseek-rs").join("daemon.sock"))
+}
+
+/// A path, not `host:port` (the token-authenticated TCP address of a remote
+/// daemon is not used here).
+fn is_socket_path(p: &Path) -> bool {
+    p.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("sock"))
+        || p.components().count() > 1
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_first_existing_candidate_wins() {
+        let home = tempfile::tempdir().unwrap();
+        let data = home.path().join("share");
+        // Nothing exists yet: the first default location.
+        let none = pick_socket(None, Some(&data), None);
+        assert_eq!(none, data.join("soulseek-rs/daemon.sock"));
+        // A daemon that keeps its socket under `state/`.
+        std::fs::create_dir_all(data.join("soulseek-rs/state")).unwrap();
+        std::fs::write(data.join("soulseek-rs/state/daemon.sock"), b"").unwrap();
+        assert_eq!(
+            pick_socket(None, Some(&data), None),
+            data.join("soulseek-rs/state/daemon.sock")
+        );
+    }
+
+    #[test]
+    fn an_explicit_socket_path_comes_first() {
+        let own = PathBuf::from("/run/user/1000/soulseek-rs/daemon.sock");
+        assert_eq!(pick_socket(Some(&own), None, None), own);
+        // `host:port` is a remote daemon, not a socket we use.
+        let tcp = PathBuf::from("192.0.2.10:50300");
+        assert_ne!(pick_socket(Some(&tcp), None, None), tcp);
+        // A bare name without a slash is not a path either.
+        assert_ne!(
+            pick_socket(Some(Path::new("daemon")), None, None),
+            PathBuf::from("daemon")
+        );
+    }
+
+    #[test]
+    fn a_blank_setting_uses_the_default_socket() {
+        let c = Client::from_setting("   ");
+        assert_eq!(c.socket(), default_socket().as_path());
+        let c = Client::from_setting(" /tmp/x.sock ");
+        assert_eq!(c.socket(), Path::new("/tmp/x.sock"));
+    }
+}
