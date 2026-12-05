@@ -510,7 +510,15 @@ fn launch_daemon() -> Result<(), String> {
     let bin = daemon_binary().ok_or_else(|| {
         od_i18n::tr("soulseek-rs is not installed (looked in PATH and ~/.cargo/bin).").to_string()
     })?;
+    // Its own log, next to the app's data: what the daemon says about a
+    // transfer is the only trace there is when one misbehaves.
+    let log = od_library::data_dir().join("soulseek-rs.log");
+    if let Some(dir) = log.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
     std::process::Command::new(&bin)
+        .arg("--log-file")
+        .arg(&log)
         .arg("daemon")
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
