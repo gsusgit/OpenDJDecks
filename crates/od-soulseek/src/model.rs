@@ -4,6 +4,58 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+/// Counts the daemon sometimes sends as decimals (or as strings): read them
+/// as whole numbers instead of rejecting the answer. Decimals are rounded to
+/// the nearest integer, negatives read as 0, and values past the field's
+/// width clamp at its maximum.
+mod num {
+    use serde::{Deserialize, Deserializer};
+    use serde_json::Value;
+    use std::collections::BTreeMap;
+
+    /// The number a JSON value stands for: integers, decimals and numeric
+    /// strings all count; anything else reads as none.
+    fn as_f64(value: Value) -> Option<f64> {
+        match value {
+            Value::Number(n) => n.as_f64(),
+            Value::String(s) => s.trim().parse().ok(),
+            _ => None,
+        }
+    }
+
+    /// The nearest whole number, never negative and never past `u64::MAX`.
+    fn whole(value: Value) -> u64 {
+        match as_f64(value) {
+            Some(n) if n.is_finite() => n.round().clamp(0.0, u64::MAX as f64) as u64,
+            _ => 0,
+        }
+    }
+
+    pub(crate) fn u64<'de, D: Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
+        Ok(whole(Value::deserialize(d)?))
+    }
+
+    pub(crate) fn u32<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+        Ok(whole(Value::deserialize(d)?).min(u64::from(u32::MAX)) as u32)
+    }
+
+    pub(crate) fn u32_opt<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u32>, D::Error> {
+        Ok(Option::<Value>::deserialize(d)?.map(|v| whole(v).min(u64::from(u32::MAX)) as u32))
+    }
+
+    pub(crate) fn u16_opt<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u16>, D::Error> {
+        Ok(Option::<Value>::deserialize(d)?.map(|v| whole(v).min(u64::from(u16::MAX)) as u16))
+    }
+
+    /// A map whose values may come with decimals, as `attribs` sometimes do.
+    pub(crate) fn u64_map<'de, D: Deserializer<'de>>(
+        d: D,
+    ) -> Result<BTreeMap<String, u64>, D::Error> {
+        let map = BTreeMap::<String, Value>::deserialize(d)?;
+        Ok(map.into_iter().map(|(k, v)| (k, whole(v))).collect())
+    }
+}
+
 /// What `auth` answers.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -21,20 +73,26 @@ pub struct DaemonStatus {
     /// The Soulseek account the daemon is logged in as.
     pub username: String,
     pub daemon_version: String,
+    #[serde(default, deserialize_with = "num::u32")]
     pub protocol: u32,
     /// Where finished transfers land, on the daemon's host.
     pub download_dir: String,
     /// The port peers reach this machine on, if the listener is on.
+    #[serde(default, deserialize_with = "num::u16_opt")]
     pub listen_port: Option<u16>,
     /// The Soulseek server in use.
     pub server: Option<String>,
+    #[serde(default, deserialize_with = "num::u64")]
     pub uptime_secs: u64,
     /// Control connections attached to the daemon (this one included).
+    #[serde(default, deserialize_with = "num::u32")]
     pub clients: u32,
     /// `"displaced"` (another login with the same account; terminal) or
     /// `"disconnected"` (the daemon reconnects by itself).
     pub session_loss: Option<String>,
+    #[serde(default, deserialize_with = "num::u32")]
     pub shared_folders: u32,
+    #[serde(default, deserialize_with = "num::u64")]
     pub shared_files: u64,
 }
 
@@ -65,6 +123,7 @@ pub struct PeerResults {
     /// Free upload slots (0 = the peer makes you queue).
     pub slots: u8,
     /// Advertised speed, bytes per second.
+    #[serde(default, deserialize_with = "num::u32")]
     pub speed: u32,
     pub files: Vec<RemoteFile>,
 }
@@ -76,9 +135,11 @@ pub struct RemoteFile {
     /// The path on the peer, with its own separators
     /// (`Artist\\Album\\Track.flac`).
     pub name: String,
+    #[serde(default, deserialize_with = "num::u64")]
     pub size: u64,
     /// Soulseek attribute codes: 0 = bitrate in kbps (0 = variable),
     /// 1 = length in seconds.
+    #[serde(default, deserialize_with = "num::u64_map")]
     pub attribs: BTreeMap<String, u64>,
 }
 
@@ -126,12 +187,15 @@ pub struct Download {
     pub username: String,
     /// The file's path on the peer.
     pub filename: String,
+    #[serde(default, deserialize_with = "num::u64")]
     pub size: u64,
     pub status: DownloadStatus,
     /// The position in the peer's queue, when it makes you queue.
+    #[serde(default, deserialize_with = "num::u32_opt")]
     pub queue_position: Option<u32>,
     /// Where the file lands, on the daemon's host.
     pub download_directory: String,
+    #[serde(default, deserialize_with = "num::u32_opt")]
     pub token: Option<u32>,
 }
 
@@ -142,21 +206,21 @@ pub enum DownloadStatus {
     #[default]
     Queued,
     InProgress {
-        #[serde(default)]
+        #[serde(default, deserialize_with = "num::u64")]
         bytes_downloaded: u64,
-        #[serde(default)]
+        #[serde(default, deserialize_with = "num::u64")]
         total_bytes: u64,
-        #[serde(default)]
+        #[serde(default, deserialize_with = "num::u64")]
         speed_bytes_per_sec: u64,
     },
     Paused {
-        #[serde(default)]
+        #[serde(default, deserialize_with = "num::u64")]
         bytes_downloaded: u64,
-        #[serde(default)]
+        #[serde(default, deserialize_with = "num::u64")]
         total_bytes: u64,
     },
     Completed {
-        #[serde(default)]
+        #[serde(default, deserialize_with = "num::u64")]
         bytes_downloaded: u64,
     },
     Cancelled,
@@ -249,6 +313,51 @@ mod tests {
         assert_eq!(peer.files[1].bitrate_kbps(), None, "variable bitrate");
         assert_eq!(peer.files[1].length_seconds(), None);
         assert_eq!(peer.files[1].basename(), "x.mp3");
+    }
+
+    #[test]
+    fn decimals_are_rounded_to_whole_numbers() {
+        // The daemon sometimes advertises speed and sizes as decimals.
+        let r: SearchResults = serde_json::from_str(
+            r#"{"results":[{"username":"peer","speed":4673970.9825252425,"files":[
+                {"name":"x.flac","size":42.0,"attribs":{"0":320.0,"1":245.5}}
+            ]}]}"#,
+        )
+        .unwrap();
+        let peer = &r.results[0];
+        assert_eq!(peer.speed, 4673971);
+        assert_eq!(peer.files[0].size, 42);
+        assert_eq!(peer.files[0].bitrate_kbps(), Some(320));
+        assert_eq!(peer.files[0].length_seconds(), Some(246));
+
+        let s: DownloadStatus = serde_json::from_str(
+            r#"{"state":"in_progress","bytes_downloaded":1.5,
+                "total_bytes":"4","speed_bytes_per_sec":2.6}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            s,
+            DownloadStatus::InProgress {
+                bytes_downloaded: 2,
+                total_bytes: 4,
+                speed_bytes_per_sec: 3
+            }
+        );
+
+        // Negatives and overflow clamp instead of failing the whole answer.
+        let s: DownloadStatus =
+            serde_json::from_str(r#"{"state":"completed","bytes_downloaded":-3.7}"#).unwrap();
+        assert_eq!(
+            s,
+            DownloadStatus::Completed {
+                bytes_downloaded: 0
+            }
+        );
+        let d: Download =
+            serde_json::from_str(r#"{"token":18446744073709551616.0,"queue_position":2.4}"#)
+                .unwrap();
+        assert_eq!(d.token, Some(u32::MAX));
+        assert_eq!(d.queue_position, Some(2));
     }
 
     #[test]
