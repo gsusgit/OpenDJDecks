@@ -12265,3 +12265,38 @@ msgstr "≥ 320"
 msgctxt "SoulseekPage"
 msgid "Only 320 kbps and up (lossless always shows)"
 msgstr "Nur 320 kbps und mehr (verlustfrei erscheint immer)"
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
+msgid "DOWNLOAD FOLDER"
+msgstr "DOWNLOAD-ORDNER"
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
+msgid "Choose the download folder"
+msgstr "Download-Ordner wählen"
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
+msgid "DOWNLOAD"
+msgstr "HERUNTERLADEN"
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
+msgid "Download the selected file"
+msgstr "Die gewählte Datei herunterladen"
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
+msgid "CANCEL"
+msgstr "ABBRECHEN"
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
+msgid "Stop this download (its partial file is deleted)"
+msgstr "Diesen Download stoppen (die Teil-Datei wird gelöscht)"
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
+msgid "DOWNLOADS"
+msgstr "DOWNLOADS"

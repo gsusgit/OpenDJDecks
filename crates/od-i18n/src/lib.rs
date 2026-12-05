@@ -1742,6 +1742,35 @@ const DE: &[(&str, &str)] = &[
     ("{} files from {} peers", "{} Dateien von {} Peers"),
     ("FREE", "FREI"),
     ("QUEUE", "WARTESCHLANGE"),
+    (
+        "Select a file to download first.",
+        "Wähle zuerst eine Datei zum Herunterladen.",
+    ),
+    (
+        "The app cannot import this format.",
+        "Dieses Format kann die App nicht importieren.",
+    ),
+    (
+        "The peer did not send it in time.",
+        "Der Peer hat sie nicht rechtzeitig geschickt.",
+    ),
+    (
+        "The daemon reported a state this app does not know.",
+        "Der Daemon meldet einen Zustand, den diese App nicht kennt.",
+    ),
+    ("QUEUED", "IN DER WARTESCHLANGE"),
+    ("QUEUED · POSITION {}", "WARTESCHLANGE · POSITION {}"),
+    ("{} % · {}/s", "{} % · {}/s"),
+    ("PAUSED · {} %", "PAUSIERT · {} %"),
+    ("DONE", "FERTIG"),
+    ("CANCELLED", "ABGEBROCHEN"),
+    ("FAILED · {}", "FEHLGESCHLAGEN · {}"),
+    ("Downloads go to {}", "Downloads landen in {}"),
+    (
+        "Could not set the download folder: {}",
+        "Download-Ordner konnte nicht gesetzt werden: {}",
+    ),
+    ("Choose the download folder", "Download-Ordner wählen"),
 ];
 
 /// Whether `english` has a German translation (independent of the

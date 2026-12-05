@@ -52,12 +52,14 @@ impl Default for QueueSettings {
 
 /// Soulseek: the local soulseek-rs daemon. The account belongs to the
 /// daemon (one Soulseek login per machine), so only its socket is configured
-/// here.
+/// here; downloads land where the app asks (or where the daemon does).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SoulseekSettings {
     /// The daemon's control socket; empty = the one soulseek-rs uses.
     pub socket: String,
+    /// Where downloads land; empty = the daemon's own folder.
+    pub download_dir: String,
 }
 
 /// "Sync all sticks" (Devices).
@@ -677,6 +679,7 @@ impl Settings {
             self.recording.format = "wav".into();
         }
         self.soulseek.socket = self.soulseek.socket.trim().to_string();
+        self.soulseek.download_dir = self.soulseek.download_dir.trim().to_string();
         if !CHANNEL_FX.contains(&self.perform.channel_fx.as_str()) {
             self.perform.channel_fx = "filter".into();
         }

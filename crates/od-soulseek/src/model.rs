@@ -57,7 +57,6 @@ impl DaemonStatus {
 pub struct SearchResults {
     pub results: Vec<PeerResults>,
 }
-
 /// One peer's answer to a search.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default)]
@@ -102,10 +101,97 @@ impl RemoteFile {
 
     /// The length the peer advertises.
     pub fn length_seconds(&self) -> Option<u32> {
-        self.attribs
-            .get("1")
-            .and_then(|v| u32::try_from(*v).ok())
+        self.attribs.get("1").and_then(|v| u32::try_from(*v).ok())
     }
+}
+
+/// What `download.start` answers: the transfer it queued.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct DownloadStarted {
+    pub download: Download,
+}
+
+/// What `download.list` answers.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Downloads {
+    pub downloads: Vec<Download>,
+}
+
+/// One transfer the daemon knows about.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Download {
+    pub username: String,
+    /// The file's path on the peer.
+    pub filename: String,
+    pub size: u64,
+    pub status: DownloadStatus,
+    /// The position in the peer's queue, when it makes you queue.
+    pub queue_position: Option<u32>,
+    /// Where the file lands, on the daemon's host.
+    pub download_directory: String,
+    pub token: Option<u32>,
+}
+
+/// Where a transfer stands (the daemon's internally tagged enum).
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum DownloadStatus {
+    #[default]
+    Queued,
+    InProgress {
+        #[serde(default)]
+        bytes_downloaded: u64,
+        #[serde(default)]
+        total_bytes: u64,
+        #[serde(default)]
+        speed_bytes_per_sec: u64,
+    },
+    Paused {
+        #[serde(default)]
+        bytes_downloaded: u64,
+        #[serde(default)]
+        total_bytes: u64,
+    },
+    Completed {
+        #[serde(default)]
+        bytes_downloaded: u64,
+    },
+    Cancelled,
+    Failed {
+        #[serde(default)]
+        reason: String,
+    },
+    TimedOut,
+    /// A state this client does not know yet: shown as it came.
+    #[serde(other)]
+    Unknown,
+}
+
+impl DownloadStatus {
+    /// Still moving (or waiting): worth asking again.
+    pub fn active(&self) -> bool {
+        matches!(
+            self,
+            Self::Queued | Self::InProgress { .. } | Self::Paused { .. }
+        )
+    }
+
+    pub fn finished(&self) -> bool {
+        matches!(self, Self::Completed { .. })
+    }
+}
+
+/// What the daemon is told about a file before a transfer starts, so its
+/// own client shows the same facts.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct DownloadMetadata {
+    pub bitrate: Option<u32>,
+    pub length_seconds: Option<u32>,
+    pub peer_free_slots: Option<u8>,
+    pub peer_upload_speed: Option<u32>,
 }
 
 #[cfg(test)]
@@ -163,5 +249,38 @@ mod tests {
         assert_eq!(peer.files[1].bitrate_kbps(), None, "variable bitrate");
         assert_eq!(peer.files[1].length_seconds(), None);
         assert_eq!(peer.files[1].basename(), "x.mp3");
+    }
+
+    #[test]
+    fn transfer_states_are_read() {
+        let s: DownloadStatus = serde_json::from_str(
+            r#"{"state":"in_progress","bytes_downloaded":10,"total_bytes":40,
+                "speed_bytes_per_sec":5}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            s,
+            DownloadStatus::InProgress {
+                bytes_downloaded: 10,
+                total_bytes: 40,
+                speed_bytes_per_sec: 5
+            }
+        );
+        assert!(s.active() && !s.finished());
+        let s: DownloadStatus =
+            serde_json::from_str(r#"{"state":"completed","bytes_downloaded":40}"#).unwrap();
+        assert!(s.finished() && !s.active());
+        let s: DownloadStatus =
+            serde_json::from_str(r#"{"state":"failed","reason":"gone"}"#).unwrap();
+        assert_eq!(
+            s,
+            DownloadStatus::Failed {
+                reason: "gone".into()
+            }
+        );
+        let s: DownloadStatus = serde_json::from_str(r#"{"state":"queued"}"#).unwrap();
+        assert!(s.active());
+        let s: DownloadStatus = serde_json::from_str(r#"{"state":"who_knows"}"#).unwrap();
+        assert_eq!(s, DownloadStatus::Unknown);
     }
 }

@@ -31,7 +31,7 @@ import { PreparePlayer } from "player.slint";
 import { TrackTable, TableStyle } from "table.slint";
 export { TableStyle }
 import { UserTagPanel, SuggestionPanel } from "user_tags.slint";
-import { ColumnView, ColumnChoice, FilterView, FilterChip, UserTagChip, SuggestionRow, SoulseekRow } from "structs.slint";
+import { ColumnView, ColumnChoice, FilterView, FilterChip, UserTagChip, SuggestionRow, SoulseekRow, SoulseekTransfer } from "structs.slint";
 export { ColumnView, ColumnChoice, FilterView, FilterChip, UserTagChip, SuggestionRow }
 import { FilterChips } from "filter.slint";
 import { DeviceLine, StickCheck, StickCheckRow, StickCheckPanel, Emergency, EmergencyKey, EmergencyBand, FormatBadges } from "devices.slint";
@@ -184,6 +184,16 @@ export component AppWindow inherits Window {
     callback soulseek-search();
     callback soulseek-set-filter(string, bool);
     callback soulseek-select-row(int);
+    // Soulseek downloads: the selected line, the folder asked for ("" = the
+    // daemon's) with its default, and our transfers.
+    in property <bool> soulseek-has-selection;
+    in property <string> soulseek-download-dir;
+    in property <string> soulseek-default-dir;
+    in property <[SoulseekTransfer]> soulseek-transfers;
+    callback soulseek-download();
+    callback soulseek-cancel(int);
+    callback soulseek-set-download-dir(string);
+    callback soulseek-pick-download-dir();
 
     // Selected track.
     in property <bool> has-track;
@@ -1505,11 +1515,19 @@ export component AppWindow inherits Window {
                             rows: root.soulseek-rows;
                             flac: root.soulseek-flac;
                             kbps: root.soulseek-kbps;
+                            has-selection: root.soulseek-has-selection;
+                            download-dir: root.soulseek-download-dir;
+                            default-dir: root.soulseek-default-dir;
+                            transfers: root.soulseek-transfers;
                             set-socket(s) => { root.soulseek-set-socket(s); }
                             check => { root.soulseek-check(); }
                             search => { root.soulseek-search(); }
                             set-filter(f, v) => { root.soulseek-set-filter(f, v); }
                             select-row(i) => { root.soulseek-select-row(i); }
+                            download => { root.soulseek-download(); }
+                            cancel(i) => { root.soulseek-cancel(i); }
+                            set-download-dir(t) => { root.soulseek-set-download-dir(t); }
+                            pick-dir => { root.soulseek-pick-download-dir(); }
                         }
                     }
                     // [29] Dead air or a do-not-play track: over the foot of the

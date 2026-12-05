@@ -40,7 +40,10 @@ mod rpc {
     }
 }
 
-pub use model::{AuthResult, DaemonStatus, PeerResults, RemoteFile, SearchResults};
+pub use model::{
+    AuthResult, DaemonStatus, Download, DownloadMetadata, DownloadStarted, DownloadStatus,
+    Downloads, PeerResults, RemoteFile, SearchResults,
+};
 pub use rpc::Error;
 
 use serde_json::json;
@@ -96,6 +99,56 @@ impl Client {
         let mut c = self.connect()?;
         let answer = c.call("search.results", json!({ "query": query }))?;
         serde_json::from_value(answer).map_err(|e| Error::Parse(e.to_string()))
+    }
+
+    /// Queues a download; its progress is read with [`Client::downloads`].
+    pub fn start_download(
+        &self,
+        username: &str,
+        filename: &str,
+        size: u64,
+        metadata: DownloadMetadata,
+    ) -> Result<Download, Error> {
+        let mut c = self.connect()?;
+        let answer = c.call(
+            "download.start",
+            json!({
+                "username": username,
+                "filename": filename,
+                "size": size,
+                "metadata": metadata,
+            }),
+        )?;
+        let started: DownloadStarted =
+            serde_json::from_value(answer).map_err(|e| Error::Parse(e.to_string()))?;
+        Ok(started.download)
+    }
+
+    /// Every transfer the daemon knows about (its other clients' too).
+    pub fn downloads(&self) -> Result<Vec<Download>, Error> {
+        let mut c = self.connect()?;
+        let answer = c.call("download.list", json!({}))?;
+        let list: Downloads =
+            serde_json::from_value(answer).map_err(|e| Error::Parse(e.to_string()))?;
+        Ok(list.downloads)
+    }
+
+    /// Stops a transfer; the daemon deletes its partial file.
+    pub fn cancel_download(&self, username: &str, filename: &str) -> Result<(), Error> {
+        let mut c = self.connect()?;
+        c.call(
+            "download.cancel",
+            json!({ "username": username, "filename": filename }),
+        )?;
+        Ok(())
+    }
+
+    /// Lands future transfers in `directory` on the daemon's host (its own
+    /// clients' downloads too, until it changes again).
+    pub fn set_download_dir(&self, directory: &str) -> Result<(), Error> {
+        let mut c = self.connect()?;
+        c.call("download.set_dir", json!({ "directory": directory }))?;
+        Ok(())
     }
 
     fn connect(&self) -> Result<rpc::Connection, Error> {

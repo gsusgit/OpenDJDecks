@@ -46,6 +46,17 @@ export struct SoulseekRow {
     selected: bool,
 }
 
+// One of our Soulseek downloads (a line of the downloads list).
+export struct SoulseekTransfer {
+    title: string,
+    // "42 % · 1.2 MB/s", "QUEUED · POSITION 4", "DONE"…
+    detail: string,
+    // 0..1.
+    progress: float,
+    // "queued" | "running" | "paused" | "done" | "cancelled" | "failed".
+    state: string,
+}
+
 export struct TrackRow {
     id: int,
     // Mini overview waveform for the PREVIEW column.

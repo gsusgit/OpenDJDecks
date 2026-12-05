@@ -3,7 +3,7 @@
 
 #![cfg(unix)]
 
-use od_soulseek::{Client, Error};
+use od_soulseek::{Client, DownloadMetadata, DownloadStatus, Error};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -142,7 +142,10 @@ fn a_search_starts_and_its_results_are_read() {
     let (_dir, path, seen) = fake("od-soulseek-search", 2, |method, params| match method {
         "auth" => Ok(json!({ "username": "gsus" })),
         "search.start" => {
-            assert_eq!(params.get("query").and_then(Value::as_str), Some("bicep glue"));
+            assert_eq!(
+                params.get("query").and_then(Value::as_str),
+                Some("bicep glue")
+            );
             Ok(json!({ "ok": true }))
         }
         "search.results" => Ok(json!({
@@ -165,6 +168,100 @@ fn a_search_starts_and_its_results_are_read() {
     assert_eq!(
         *seen.lock().unwrap(),
         vec!["auth", "search.start", "auth", "search.results"]
+    );
+}
+
+#[test]
+fn downloads_queue_and_read_back() {
+    let (_dir, path, seen) = fake("od-soulseek-download", 4, |method, params| match method {
+        "auth" => Ok(json!({ "username": "gsus" })),
+        "download.start" => {
+            assert_eq!(params.get("username").and_then(Value::as_str), Some("peer"));
+            assert_eq!(
+                params.get("filename").and_then(Value::as_str),
+                Some("a\\b.flac")
+            );
+            assert_eq!(params.get("size").and_then(Value::as_u64), Some(42));
+            assert_eq!(
+                params
+                    .get("metadata")
+                    .and_then(|m| m.get("bitrate"))
+                    .and_then(Value::as_u64),
+                Some(1411)
+            );
+            Ok(json!({
+                "download": {
+                    "username": "peer", "filename": "a\\b.flac", "size": 42,
+                    "status": { "state": "queued" }, "queue_position": 3,
+                    "download_directory": "/d", "token": 7
+                }
+            }))
+        }
+        "download.list" => Ok(json!({ "downloads": [
+            { "username": "peer", "filename": "a\\b.flac", "size": 42,
+              "status": { "state": "in_progress", "bytes_downloaded": 10,
+                          "total_bytes": 42, "speed_bytes_per_sec": 5 },
+              "download_directory": "/d" },
+            { "username": "other", "filename": "x.mp3", "size": 1,
+              "status": { "state": "completed", "bytes_downloaded": 1 },
+              "download_directory": "/d" }
+        ] })),
+        "download.cancel" => {
+            assert_eq!(params.get("username").and_then(Value::as_str), Some("peer"));
+            Ok(json!({ "ok": true }))
+        }
+        "download.set_dir" => {
+            assert_eq!(
+                params.get("directory").and_then(Value::as_str),
+                Some("/music/in")
+            );
+            Ok(json!({ "ok": true }))
+        }
+        other => Err((-32601, format!("no such method: {other}"))),
+    });
+    let client = Client::new(&path);
+    let started = client
+        .start_download(
+            "peer",
+            "a\\b.flac",
+            42,
+            DownloadMetadata {
+                bitrate: Some(1411),
+                length_seconds: Some(245),
+                peer_free_slots: Some(1),
+                peer_upload_speed: Some(1000),
+            },
+        )
+        .unwrap();
+    assert_eq!(started.queue_position, Some(3));
+    assert!(started.status.active());
+
+    let list = client.downloads().unwrap();
+    assert_eq!(list.len(), 2);
+    assert_eq!(
+        list[0].status,
+        DownloadStatus::InProgress {
+            bytes_downloaded: 10,
+            total_bytes: 42,
+            speed_bytes_per_sec: 5
+        }
+    );
+    assert!(list[1].status.finished());
+
+    client.cancel_download("peer", "a\\b.flac").unwrap();
+    client.set_download_dir("/music/in").unwrap();
+    assert_eq!(
+        *seen.lock().unwrap(),
+        vec![
+            "auth",
+            "download.start",
+            "auth",
+            "download.list",
+            "auth",
+            "download.cancel",
+            "auth",
+            "download.set_dir"
+        ]
     );
 }
 

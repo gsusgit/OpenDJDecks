@@ -4,21 +4,25 @@
 
 import { ListView } from "std-widgets.slint";
 import { Theme } from "tokens.slint";
-import { VLine, HLine } from "lines.slint";
+import { VLine, HLine, ProgressLine } from "lines.slint";
 import { Caps, Field, PlateButton, LineToggle } from "controls.slint";
-import { SoulseekRow } from "structs.slint";
+import { SoulseekRow, SoulseekTransfer } from "structs.slint";
 
 // One file found: title leads, the peer and its quality follow.
 component ResultLine inherits Rectangle {
     in property <SoulseekRow> item;
     callback clicked();
+    callback activate();
     height: Theme.row-height;
     background: root.item.selected ? (touch.has-hover ? Theme.plate-raised : Theme.plate)
         : touch.has-hover ? Theme.ground-band : transparent;
     // The app cannot decode it: it recedes (and cannot be imported).
     property <color> ink: root.item.unsupported ? Theme.bone-3
         : root.item.selected ? Theme.bone : Theme.bone-2;
-    touch := TouchArea { clicked => { root.clicked(); } }
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+        double-clicked => { root.activate(); }
+    }
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 12px;
@@ -83,6 +87,39 @@ component ResultHeader inherits Rectangle {
     }
 }
 
+// One of our downloads: the title, how far it is and the way out.
+component TransferLine inherits Rectangle {
+    in property <SoulseekTransfer> item;
+    callback cancel();
+    height: 38px;
+    property <color> tone: root.item.state == "failed" ? Theme.fault
+        : root.item.state == "done" ? Theme.live
+        : root.item.state == "cancelled" ? Theme.bone-3
+        : Theme.attention;
+    VLine { x: 0; y: 6px; height: parent.height - 12px; tone: root.tone; }
+    Text {
+        x: 14px; y: 2px; width: parent.width - 130px; height: 16px;
+        text: root.item.title; overflow: elide;
+        font-family: Theme.family; font-size: Theme.body; color: Theme.bone-2;
+        vertical-alignment: center;
+    }
+    Caps {
+        x: 14px; y: 18px; width: parent.width - 130px; height: 14px;
+        text: root.item.detail; overflow: elide;
+    }
+    ProgressLine {
+        x: 14px; y: parent.height - 3px; width: parent.width - 144px; height: 2px;
+        progress: root.item.progress; tone: root.tone;
+    }
+    if root.item.state != "done" && root.item.state != "failed" && root.item.state != "cancelled": PlateButton {
+        x: parent.width - 112px; y: 6px; width: 100px;
+        compact: true;
+        label: @tr("CANCEL"); tone: Theme.fault;
+        tooltip: @tr("Stop this download (its partial file is deleted)");
+        clicked => { root.cancel(); }
+    }
+}
+
 export component SoulseekPage inherits VerticalLayout {
     // Connection: "unknown" | "checking" | "ready" | "failed" and its text.
     in property <string> state: "unknown";
@@ -101,12 +138,24 @@ export component SoulseekPage inherits VerticalLayout {
     in property <[SoulseekRow]> rows;
     in property <bool> flac;
     in property <bool> kbps;
+    // The selected result (the DOWNLOAD key needs one).
+    in property <bool> has-selection;
+
+    // Downloads: the folder asked for ("" = the daemon's) and its default,
+    // and the transfers this app started.
+    in property <string> download-dir;
+    in property <string> default-dir;
+    in property <[SoulseekTransfer]> transfers;
 
     callback set-socket(string);
     callback check();
     callback search();
     callback set-filter(string, bool);
     callback select-row(int);
+    callback download();
+    callback cancel(int);
+    callback set-download-dir(string);
+    callback pick-dir();
 
     spacing: Theme.s3;
 
@@ -160,6 +209,31 @@ export component SoulseekPage inherits VerticalLayout {
         }
     }
 
+    // Where downloads land: empty leaves the daemon's own folder.
+    HorizontalLayout {
+        spacing: Theme.s2;
+        alignment: start;
+        Field {
+            accessible-id: "soulseek.download-dir"; accessible-role: AccessibleRole.text-input;
+            accessible-value: self.text;
+            accessible-placeholder-text: self.placeholder;
+            placeholder: root.default-dir == "" ? @tr("DOWNLOAD FOLDER") : root.default-dir;
+            text: root.download-dir;
+            min-width: 140px; preferred-width: 460px; max-width: 640px;
+            horizontal-stretch: 1;
+            height: Theme.touch ? 44px : 32px;
+            tone: Theme.w546;
+            accepted => { root.set-download-dir(self.text); }
+        }
+        PlateButton {
+            accessible-id: "soulseek.pick-dir"; accessible-role: AccessibleRole.button;
+            horizontal-stretch: 0;
+            label: "…";
+            tooltip: @tr("Choose the download folder");
+            clicked => { root.pick-dir(); }
+        }
+    }
+
     HLine { tone: Theme.rule; }
 
     // What to look for, and the quick quality filter.
@@ -184,6 +258,14 @@ export component SoulseekPage inherits VerticalLayout {
             label: @tr("SEARCH"); tone: Theme.live;
             tooltip: @tr("Search the network for what is in the field");
             clicked => { root.search(); }
+        }
+        PlateButton {
+            accessible-id: "soulseek.download"; accessible-role: AccessibleRole.button;
+            horizontal-stretch: 0;
+            enabled: root.has-selection;
+            label: @tr("DOWNLOAD"); tone: Theme.live;
+            tooltip: @tr("Download the selected file");
+            clicked => { root.download(); }
         }
         LineToggle {
             accessible-id: "soulseek.filter.flac"; accessible-role: AccessibleRole.checkbox;
@@ -219,7 +301,15 @@ export component SoulseekPage inherits VerticalLayout {
         for row[i] in root.rows: ResultLine {
             item: row;
             clicked => { root.select-row(i); }
+            activate => { root.download(); }
         }
+    }
+
+    // Downloads of this session: title, progress and the way out.
+    if root.transfers.length > 0: Caps { text: @tr("DOWNLOADS"); }
+    for t[i] in root.transfers: TransferLine {
+        item: t;
+        cancel => { root.cancel(i); }
     }
 
     Text {

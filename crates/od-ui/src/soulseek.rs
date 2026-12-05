@@ -3,16 +3,16 @@
 //! itself (no chart, list or shop ever asks it to).
 //!
 //! The daemon holds the one Soulseek session this computer may have, so the
-//! app never logs in itself; it asks the daemon over its Unix socket. This
-//! step covers the connection and the search: a search collects answers for
-//! a short window while peers reply, then its results stay on screen.
-//! Downloads come in their own step.
+//! app never logs in itself; it asks the daemon over its Unix socket. A
+//! search collects answers for a short window while peers reply, then its
+//! results stay on screen. A download is queued with the daemon, which does
+//! the transfer; this module polls its progress and can cancel it.
 
 use crate::app::{App, handler};
 use crate::models::model;
 use crossbeam_channel::{Receiver, Sender};
 use od_core::AudioFormat;
-use od_soulseek::{Client, DaemonStatus, RemoteFile};
+use od_soulseek::{Client, DaemonStatus, Download, DownloadMetadata, DownloadStatus, RemoteFile};
 use slint::SharedString;
 use std::collections::HashSet;
 use std::path::Path;
@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 
 /// How long a search keeps collecting answers.
 const WINDOW: Duration = Duration::from_secs(15);
-/// How often the daemon is asked for what has arrived.
+/// How often the daemon is asked for what has arrived (results, progress).
 const POLL: Duration = Duration::from_millis(1000);
 /// Results beyond this are dropped (a search can find thousands).
 const MAX_HITS: usize = 3000;
@@ -71,6 +71,8 @@ pub(crate) struct Filter {
 pub(crate) struct Hit {
     pub username: String,
     pub slots: u8,
+    /// The peer's advertised speed, bytes per second.
+    pub speed: u32,
     pub file: RemoteFile,
     /// From the file name ("Artist - Title"), empty when it does not read
     /// that way.
@@ -114,8 +116,21 @@ impl Hit {
     }
 }
 
+/// "Artist - Title" read from a file name (the artist is empty when the
+/// name does not read that way).
+fn split_name(name: &str) -> (String, String) {
+    let base = name.rsplit(['\\', '/']).next().unwrap_or(name);
+    let stem = base.rsplit_once('.').map(|(s, _)| s).unwrap_or(base).trim();
+    match stem.split_once(" - ") {
+        Some((a, t)) if !a.trim().is_empty() && !t.trim().is_empty() => {
+            (a.trim().to_string(), t.trim().to_string())
+        }
+        _ => (String::new(), stem.to_string()),
+    }
+}
+
 /// A file a peer offered, or none when it is not audio at all.
-fn hit(username: &str, slots: u8, file: &RemoteFile) -> Option<Hit> {
+fn hit(username: &str, slots: u8, speed: u32, file: &RemoteFile) -> Option<Hit> {
     let base = file.basename();
     let ext = Path::new(base)
         .extension()
@@ -125,22 +140,133 @@ fn hit(username: &str, slots: u8, file: &RemoteFile) -> Option<Hit> {
     if !AUDIO_EXTENSIONS.contains(&ext.as_str()) {
         return None;
     }
-    let stem = base.rsplit_once('.').map(|(s, _)| s).unwrap_or(base).trim();
-    let (artist, title) = match stem.split_once(" - ") {
-        Some((a, t)) if !a.trim().is_empty() && !t.trim().is_empty() => {
-            (a.trim().to_string(), t.trim().to_string())
-        }
-        _ => (String::new(), stem.to_string()),
-    };
+    let (artist, title) = split_name(base);
     Some(Hit {
         username: username.to_string(),
         slots,
+        speed,
         file: file.clone(),
         artist,
         title,
         format: ext.to_ascii_uppercase(),
         unsupported: AudioFormat::from_path(Path::new(base)).is_none(),
     })
+}
+
+/// Where one of our transfers stands.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum TransferState {
+    /// In the peer's queue (`Some` holds the position).
+    Queued(Option<u32>),
+    Running {
+        bytes: u64,
+        total: u64,
+        speed: u64,
+    },
+    Paused {
+        bytes: u64,
+        total: u64,
+    },
+    Done,
+    Cancelled,
+    Failed(String),
+}
+
+impl TransferState {
+    /// Still moving or waiting: worth asking again.
+    fn active(&self) -> bool {
+        matches!(
+            self,
+            Self::Queued(_) | Self::Running { .. } | Self::Paused { .. }
+        )
+    }
+}
+
+/// A transfer this app started.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Transfer {
+    pub username: String,
+    pub filename: String,
+    pub title: String,
+    pub size: u64,
+    /// Where it lands, on the daemon's host.
+    pub directory: String,
+    pub state: TransferState,
+}
+
+/// The daemon's transfer state read as ours.
+fn transfer_state(status: &DownloadStatus, queue_position: Option<u32>) -> TransferState {
+    match status {
+        DownloadStatus::Queued => TransferState::Queued(queue_position),
+        DownloadStatus::InProgress {
+            bytes_downloaded,
+            total_bytes,
+            speed_bytes_per_sec,
+        } => TransferState::Running {
+            bytes: *bytes_downloaded,
+            total: *total_bytes,
+            speed: *speed_bytes_per_sec,
+        },
+        DownloadStatus::Paused {
+            bytes_downloaded,
+            total_bytes,
+        } => TransferState::Paused {
+            bytes: *bytes_downloaded,
+            total: *total_bytes,
+        },
+        DownloadStatus::Completed { .. } => TransferState::Done,
+        DownloadStatus::Cancelled => TransferState::Cancelled,
+        DownloadStatus::Failed { reason } => TransferState::Failed(reason.clone()),
+        DownloadStatus::TimedOut => {
+            TransferState::Failed(od_i18n::tr("The peer did not send it in time.").to_string())
+        }
+        DownloadStatus::Unknown => TransferState::Failed(
+            od_i18n::tr("The daemon reported a state this app does not know.").to_string(),
+        ),
+    }
+}
+
+/// One line of the downloads list.
+fn transfer_row(t: &Transfer) -> crate::SoulseekTransfer {
+    let percent = |bytes: u64, total: u64| -> (f32, u32) {
+        let p = if total > 0 {
+            (bytes as f64 / total as f64).clamp(0.0, 1.0) as f32
+        } else {
+            0.0
+        };
+        (p, (p * 100.0).round() as u32)
+    };
+    let (detail, progress, state) = match &t.state {
+        TransferState::Queued(Some(p)) => {
+            (od_i18n::trf("QUEUED · POSITION {}", &[p]), 0.0, "queued")
+        }
+        TransferState::Queued(None) => (od_i18n::tr("QUEUED").to_string(), 0.0, "queued"),
+        TransferState::Running {
+            bytes,
+            total,
+            speed,
+        } => {
+            let (p, pc) = percent(*bytes, *total);
+            (
+                od_i18n::trf("{} % · {}/s", &[&pc, &crate::format::bytes(*speed)]),
+                p,
+                "running",
+            )
+        }
+        TransferState::Paused { bytes, total } => {
+            let (p, pc) = percent(*bytes, *total);
+            (od_i18n::trf("PAUSED · {} %", &[&pc]), p, "paused")
+        }
+        TransferState::Done => (od_i18n::tr("DONE").to_string(), 1.0, "done"),
+        TransferState::Cancelled => (od_i18n::tr("CANCELLED").to_string(), 0.0, "cancelled"),
+        TransferState::Failed(why) => (od_i18n::trf("FAILED · {}", &[why]), 0.0, "failed"),
+    };
+    crate::SoulseekTransfer {
+        title: t.title.clone().into(),
+        detail: detail.into(),
+        progress,
+        state: state.into(),
+    }
 }
 
 /// What the daemon answered on its thread.
@@ -154,6 +280,16 @@ enum Msg {
         query: String,
         result: Result<Vec<od_soulseek::PeerResults>, String>,
     },
+    Downloaded {
+        key: (String, String),
+        result: Result<(), String>,
+    },
+    Cancelled {
+        key: (String, String),
+        result: Result<(), String>,
+    },
+    Transfers(Result<Vec<Download>, String>),
+    Dir(Result<String, String>),
 }
 
 pub(crate) struct Runtime {
@@ -168,12 +304,22 @@ pub(crate) struct Runtime {
     pub selected: Option<(String, String)>,
     /// The lines on screen, as indices into `hits` (a click maps through it).
     pub visible: Vec<usize>,
-    /// Why the last search failed.
+    /// The transfers this app started, in the order they were queued.
+    pub transfers: Vec<Transfer>,
+    /// Where the daemon lands downloads (last seen).
+    pub directory: String,
+    /// The folder the daemon was told to use (so it is told once).
+    dir_synced: Option<String>,
+    /// Why the last action failed.
     pub error: String,
     /// Files already taken, so a poll adds only what is new.
     seen: HashSet<(String, String)>,
+    /// (peer, remote name) of the transfers that are ours.
+    mine: HashSet<(String, String)>,
     /// When the daemon was last asked for results.
     polled: Option<Instant>,
+    /// When it was last asked for transfer progress.
+    transfers_polled: Option<Instant>,
     tx: Sender<Msg>,
     rx: Receiver<Msg>,
 }
@@ -189,9 +335,14 @@ impl Default for Runtime {
             filter: Filter::default(),
             selected: None,
             visible: Vec::new(),
+            transfers: Vec::new(),
+            directory: String::new(),
+            dir_synced: None,
             error: String::new(),
             seen: HashSet::new(),
+            mine: HashSet::new(),
             polled: None,
+            transfers_polled: None,
             tx,
             rx,
         }
@@ -205,6 +356,17 @@ fn socket(app: &App) -> String {
         .settings
         .soulseek
         .socket
+        .trim()
+        .to_string()
+}
+
+/// The download folder the settings ask for ("" = the daemon's own).
+fn folder_setting(app: &App) -> String {
+    app.state
+        .borrow()
+        .settings
+        .soulseek
+        .download_dir
         .trim()
         .to_string()
 }
@@ -376,7 +538,138 @@ fn poll_results(app: &App) {
     }
 }
 
-/// Frame tick: the daemon's answers and the search window.
+/// The selected result line, if any.
+fn selected_hit(app: &App) -> Option<Hit> {
+    let rt = app.soulseek.borrow();
+    let (user, name) = rt.selected.as_ref()?;
+    rt.hits
+        .iter()
+        .find(|h| &h.username == user && &h.file.name == name)
+        .cloned()
+}
+
+/// Queues the selected file with the daemon.
+pub(crate) fn download(app: &App) {
+    let Some(hit) = selected_hit(app) else {
+        fail(app, od_i18n::tr("Select a file to download first.").into());
+        return;
+    };
+    if !matches!(app.soulseek.borrow().phase, Phase::Ready { .. }) {
+        fail(
+            app,
+            od_i18n::tr("Connect to the soulseek-rs daemon first.").into(),
+        );
+        return;
+    }
+    if hit.unsupported {
+        fail(
+            app,
+            od_i18n::tr("The app cannot import this format.").into(),
+        );
+        return;
+    }
+    let key = (hit.username.clone(), hit.file.name.clone());
+    {
+        let mut rt = app.soulseek.borrow_mut();
+        // A new download makes room: finished lines of the last batch go.
+        rt.transfers.retain(|t| t.state.active());
+        if rt
+            .transfers
+            .iter()
+            .any(|t| t.username == key.0 && t.filename == key.1)
+        {
+            return;
+        }
+        let directory = rt.directory.clone();
+        rt.transfers.push(Transfer {
+            username: key.0.clone(),
+            filename: key.1.clone(),
+            title: hit.title.clone(),
+            size: hit.file.size,
+            directory,
+            state: TransferState::Queued(None),
+        });
+        rt.mine.insert(key.clone());
+        rt.transfers_polled = None;
+        rt.error.clear();
+    }
+    let socket = socket(app);
+    let tx = app.soulseek.borrow().tx.clone();
+    let (username, filename) = (hit.username.clone(), hit.file.name.clone());
+    let size = hit.file.size;
+    let metadata = DownloadMetadata {
+        bitrate: hit.file.bitrate_kbps(),
+        length_seconds: hit.file.length_seconds(),
+        peer_free_slots: Some(hit.slots),
+        peer_upload_speed: Some(hit.speed),
+    };
+    if let Err(e) = spawn("od-soulseek-download", move || {
+        let result = Client::from_setting(&socket)
+            .start_download(&username, &filename, size, metadata)
+            .map(|_| ())
+            .map_err(|e| e.to_string());
+        let _ = tx.send(Msg::Downloaded { key, result });
+    }) {
+        fail(app, e.to_string());
+        return;
+    }
+    refresh(app);
+}
+
+/// Stops one of our transfers (the daemon deletes its partial file).
+pub(crate) fn cancel(app: &App, row: i32) {
+    let key = {
+        let rt = app.soulseek.borrow();
+        usize::try_from(row)
+            .ok()
+            .and_then(|i| rt.transfers.get(i))
+            .map(|t| (t.username.clone(), t.filename.clone()))
+    };
+    let Some(key) = key else { return };
+    let socket = socket(app);
+    let tx = app.soulseek.borrow().tx.clone();
+    let (username, filename) = key.clone();
+    if let Err(e) = spawn("od-soulseek-cancel", move || {
+        let result = Client::from_setting(&socket)
+            .cancel_download(&username, &filename)
+            .map_err(|e| e.to_string());
+        let _ = tx.send(Msg::Cancelled { key, result });
+    }) {
+        fail(app, e.to_string());
+    }
+}
+
+/// Sets a transfer's state by its key.
+fn set_transfer_state(app: &App, key: &(String, String), state: TransferState) {
+    if let Some(t) = app
+        .soulseek
+        .borrow_mut()
+        .transfers
+        .iter_mut()
+        .find(|t| t.username == key.0 && t.filename == key.1)
+    {
+        t.state = state;
+    }
+}
+
+/// Asks the daemon how our transfers are doing.
+fn poll_transfers(app: &App) {
+    let (socket, tx) = {
+        let rt = app.soulseek.borrow();
+        (socket(app), rt.tx.clone())
+    };
+    app.soulseek.borrow_mut().transfers_polled = Some(Instant::now());
+    if let Err(e) = spawn("od-soulseek-transfers", move || {
+        let result = Client::from_setting(&socket)
+            .downloads()
+            .map_err(|e| e.to_string());
+        let _ = tx.send(Msg::Transfers(result));
+    }) {
+        fail(app, e.to_string());
+    }
+}
+
+/// Frame tick: the daemon's answers, the search window and the progress.
 pub(crate) fn poll(app: &App) {
     let msgs: Vec<Msg> = app.soulseek.borrow().rx.try_iter().collect();
     let mut changed = false;
@@ -384,6 +677,7 @@ pub(crate) fn poll(app: &App) {
         changed |= apply(app, msg);
     }
     let mut fetch = false;
+    let mut fetch_transfers = false;
     {
         let mut rt = app.soulseek.borrow_mut();
         if let Search::Collecting { until, .. } = rt.search {
@@ -398,9 +692,17 @@ pub(crate) fn poll(app: &App) {
                 fetch = true;
             }
         }
+        if rt.transfers.iter().any(|t| t.state.active())
+            && rt.transfers_polled.is_none_or(|t| t.elapsed() >= POLL)
+        {
+            fetch_transfers = true;
+        }
     }
     if fetch {
         poll_results(app);
+    }
+    if fetch_transfers {
+        poll_transfers(app);
     }
     if changed {
         refresh(app);
@@ -411,17 +713,27 @@ pub(crate) fn poll(app: &App) {
 fn apply(app: &App, msg: Msg) -> bool {
     match msg {
         Msg::Status(answer) => {
-            let phase = match answer {
-                Err(why) => Phase::Failed(why),
-                Ok(status) => match unusable(&status) {
-                    Some(why) => Phase::Failed(why),
-                    None => Phase::Ready {
-                        username: status.username,
-                        version: status.daemon_version,
+            let (phase, dir) = match &answer {
+                Err(why) => (Phase::Failed(why.clone()), None),
+                Ok(status) => (
+                    match unusable(status) {
+                        Some(why) => Phase::Failed(why),
+                        None => Phase::Ready {
+                            username: status.username.clone(),
+                            version: status.daemon_version.clone(),
+                        },
                     },
-                },
+                    Some(status.download_dir.clone()),
+                ),
             };
-            app.soulseek.borrow_mut().phase = phase;
+            {
+                let mut rt = app.soulseek.borrow_mut();
+                rt.phase = phase;
+                if let Some(d) = dir {
+                    rt.directory = d;
+                }
+            }
+            sync_folder(app);
             true
         }
         Msg::Started { query, result } => {
@@ -460,7 +772,7 @@ fn apply(app: &App, msg: Msg) -> bool {
                     if !rt.seen.insert(key) {
                         continue;
                     }
-                    if let Some(h) = hit(&peer.username, peer.slots, file) {
+                    if let Some(h) = hit(&peer.username, peer.slots, peer.speed, file) {
                         rt.hits.push(h);
                         added = true;
                     }
@@ -476,10 +788,83 @@ fn apply(app: &App, msg: Msg) -> bool {
             }
             added
         }
+        Msg::Downloaded { key, result } => match result {
+            Ok(()) => false,
+            Err(why) => {
+                set_transfer_state(app, &key, TransferState::Failed(why));
+                true
+            }
+        },
+        Msg::Cancelled { key, result } => match result {
+            Ok(()) => false,
+            Err(why) => {
+                set_transfer_state(app, &key, TransferState::Failed(why));
+                true
+            }
+        },
+        Msg::Transfers(result) => {
+            let mut rt = app.soulseek.borrow_mut();
+            let list = match result {
+                Err(why) => {
+                    rt.error = why;
+                    return true;
+                }
+                Ok(list) => list,
+            };
+            let mut changed = false;
+            for d in list {
+                let key = (d.username.clone(), d.filename.clone());
+                if !rt.mine.contains(&key) {
+                    continue;
+                }
+                let state = transfer_state(&d.status, d.queue_position);
+                match rt
+                    .transfers
+                    .iter_mut()
+                    .find(|t| t.username == d.username && t.filename == d.filename)
+                {
+                    Some(t) => {
+                        changed |= t.state != state;
+                        t.state = state;
+                        if !d.download_directory.is_empty() && t.directory != d.download_directory {
+                            t.directory = d.download_directory.clone();
+                            changed = true;
+                        }
+                    }
+                    None => {
+                        rt.transfers.push(Transfer {
+                            username: d.username.clone(),
+                            filename: d.filename.clone(),
+                            title: split_name(&d.filename).1,
+                            size: d.size,
+                            directory: d.download_directory.clone(),
+                            state,
+                        });
+                        changed = true;
+                    }
+                }
+            }
+            changed
+        }
+        Msg::Dir(result) => {
+            match result {
+                Ok(dir) => {
+                    app.soulseek.borrow_mut().dir_synced = Some(dir.clone());
+                    app.status(od_i18n::trf("Downloads go to {}", &[&dir]));
+                }
+                Err(why) => {
+                    app.status(od_i18n::trf(
+                        "Could not set the download folder: {}",
+                        &[&why],
+                    ));
+                }
+            }
+            false
+        }
     }
 }
 
-/// Pushes the connection and the results into the tab.
+/// Pushes the connection, the results and the transfers into the tab.
 pub(crate) fn refresh(app: &App) {
     let phase = app.soulseek.borrow().phase.clone();
     let (state, text) = view(&phase);
@@ -490,7 +875,8 @@ pub(crate) fn refresh(app: &App) {
     app.ui
         .set_soulseek_default(od_soulseek::default_socket().display().to_string().into());
 
-    let (rows, line, searching, flac, kbps) = {
+    let folder = folder_setting(app);
+    let (rows, transfers, line, searching, has_selection, flac, kbps, daemon_dir) = {
         let mut rt = app.soulseek.borrow_mut();
         let selected = rt.selected.as_ref();
         let mut visible = Vec::new();
@@ -521,17 +907,24 @@ pub(crate) fn refresh(app: &App) {
         rt.visible = visible;
         (
             rows,
+            rt.transfers.iter().map(transfer_row).collect::<Vec<_>>(),
             search_text(&rt),
             matches!(rt.search, Search::Collecting { .. }),
+            rt.selected.is_some(),
             rt.filter.flac,
             rt.filter.kbps320,
+            rt.directory.clone(),
         )
     };
     app.ui.set_soulseek_rows(model(rows));
+    app.ui.set_soulseek_transfers(model(transfers));
     app.ui.set_soulseek_search_text(line.into());
     app.ui.set_soulseek_searching(searching);
+    app.ui.set_soulseek_has_selection(has_selection);
     app.ui.set_soulseek_flac(flac);
     app.ui.set_soulseek_kbps(kbps);
+    app.ui.set_soulseek_download_dir(folder.into());
+    app.ui.set_soulseek_default_dir(daemon_dir.into());
 }
 
 /// The tab was opened: show the state and ask the daemon again unless a
@@ -555,6 +948,63 @@ fn set_socket(app: &App, text: &str) {
     refresh(app);
     if !app.state.borrow().config.headless {
         check(app);
+    }
+}
+
+/// The download folder: stored, then given to the daemon so new transfers
+/// land there (the daemon's own clients' too, until it changes again).
+fn set_download_dir(app: &App, text: &str) {
+    let clean = text.trim().to_string();
+    app.state
+        .borrow_mut()
+        .change_settings(|s| s.soulseek.download_dir = clean.clone());
+    refresh(app);
+    if clean.is_empty() {
+        app.soulseek.borrow_mut().dir_synced = None;
+        return;
+    }
+    push_dir(app);
+}
+
+/// The folder chooser of the download folder.
+fn pick_download_dir(app: &App) {
+    let Some(dir) = rfd::FileDialog::new()
+        .set_title(od_i18n::tr("Choose the download folder"))
+        .pick_folder()
+    else {
+        return;
+    };
+    set_download_dir(app, &dir.display().to_string());
+}
+
+/// Tells the daemon the folder the settings ask for when it differs.
+fn sync_folder(app: &App) {
+    let want = folder_setting(app);
+    if want.is_empty() {
+        return;
+    }
+    let rt = app.soulseek.borrow();
+    if rt.directory == want || rt.dir_synced.as_deref() == Some(want.as_str()) {
+        return;
+    }
+    drop(rt);
+    push_dir(app);
+}
+
+/// Sends the folder to the daemon.
+fn push_dir(app: &App) {
+    let socket = socket(app);
+    let dir = folder_setting(app);
+    let tx = app.soulseek.borrow().tx.clone();
+    if let Err(e) = spawn("od-soulseek-dir", move || {
+        let answer = dir.clone();
+        let result = Client::from_setting(&socket)
+            .set_download_dir(&dir)
+            .map(|_| answer)
+            .map_err(|e| e.to_string());
+        let _ = tx.send(Msg::Dir(result));
+    }) {
+        fail(app, e.to_string());
     }
 }
 
@@ -597,6 +1047,12 @@ pub(crate) fn wire(app: &Rc<App>) {
         |a, which: SharedString, on: bool| set_filter(&a, which.as_str(), on)
     ));
     ui.on_soulseek_select_row(handler!(app, |a, row: i32| select_row(&a, row)));
+    ui.on_soulseek_download(handler!(app, |a| download(&a)));
+    ui.on_soulseek_cancel(handler!(app, |a, row: i32| cancel(&a, row)));
+    ui.on_soulseek_set_download_dir(handler!(app, |a, t: SharedString| {
+        set_download_dir(&a, t.as_str())
+    }));
+    ui.on_soulseek_pick_download_dir(handler!(app, |a| pick_download_dir(&a)));
 }
 
 #[cfg(test)]
@@ -640,6 +1096,20 @@ mod tests {
             "{} files from {} peers",
             "FREE",
             "QUEUE",
+            "Select a file to download first.",
+            "The app cannot import this format.",
+            "The peer did not send it in time.",
+            "The daemon reported a state this app does not know.",
+            "QUEUED",
+            "QUEUED · POSITION {}",
+            "{} % · {}/s",
+            "PAUSED · {} %",
+            "DONE",
+            "CANCELLED",
+            "FAILED · {}",
+            "Downloads go to {}",
+            "Could not set the download folder: {}",
+            "Choose the download folder",
         ] {
             assert!(od_i18n::has_german(s), "no German for {s:?}");
         }
@@ -676,6 +1146,7 @@ mod tests {
         let h = hit(
             "peer",
             1,
+            1000,
             &remote("House\\A\\Frink - Summa (Original Mix).flac", Some(1411)),
         )
         .unwrap();
@@ -685,27 +1156,28 @@ mod tests {
         assert!(!h.unsupported);
         assert_eq!(h.quality(), "1411k");
         assert_eq!(h.slots, 1);
+        assert_eq!(h.speed, 1000);
 
         // No "Artist - Title": the whole name is the title.
-        let h = hit("peer", 0, &remote("02 Flutes Of Luv.mp3", None)).unwrap();
+        let h = hit("peer", 0, 0, &remote("02 Flutes Of Luv.mp3", None)).unwrap();
         assert_eq!(h.artist, "");
         assert_eq!(h.title, "02 Flutes Of Luv");
         assert_eq!(h.quality(), "VBR");
 
         // Audio the app cannot decode still shows, marked.
-        let h = hit("peer", 0, &remote("x/old.wma", Some(192))).unwrap();
+        let h = hit("peer", 0, 0, &remote("x/old.wma", Some(192))).unwrap();
         assert!(h.unsupported);
         // Not audio at all: no line.
-        assert!(hit("peer", 0, &remote("x/info.txt", None)).is_none());
-        assert!(hit("peer", 0, &remote("x/cover.jpg", None)).is_none());
+        assert!(hit("peer", 0, 0, &remote("x/info.txt", None)).is_none());
+        assert!(hit("peer", 0, 0, &remote("x/cover.jpg", None)).is_none());
     }
 
     #[test]
     fn the_filter_keeps_flac_and_320() {
-        let flac = hit("p", 1, &remote("a/b.flac", None)).unwrap();
-        let mp3 = hit("p", 1, &remote("a/b.mp3", Some(320))).unwrap();
-        let low = hit("p", 1, &remote("a/b.mp3", Some(192))).unwrap();
-        let unk = hit("p", 1, &remote("a/b.mp3", None)).unwrap();
+        let flac = hit("p", 1, 0, &remote("a/b.flac", None)).unwrap();
+        let mp3 = hit("p", 1, 0, &remote("a/b.mp3", Some(320))).unwrap();
+        let low = hit("p", 1, 0, &remote("a/b.mp3", Some(192))).unwrap();
+        let unk = hit("p", 1, 0, &remote("a/b.mp3", None)).unwrap();
         assert!(flac.passes(Filter::default()) && mp3.passes(Filter::default()));
         let flac_only = Filter {
             flac: true,
@@ -731,16 +1203,73 @@ mod tests {
             until: Instant::now(),
         };
         rt.hits
-            .push(hit("p", 1, &remote("a/flac.flac", None)).unwrap());
+            .push(hit("p", 1, 0, &remote("a/flac.flac", None)).unwrap());
         rt.hits
-            .push(hit("p", 1, &remote("a/low.mp3", Some(192))).unwrap());
+            .push(hit("p", 1, 0, &remote("a/low.mp3", Some(192))).unwrap());
         rt.peers.insert("p".into());
-        assert!(search_text(&rt).contains("2"));
+        assert!(search_text(&rt).contains('2'));
         rt.search = Search::Done { query: "q".into() };
-        assert!(search_text(&rt).contains("2"));
+        assert!(search_text(&rt).contains('2'));
         rt.filter.kbps320 = true;
-        assert!(search_text(&rt).contains("1"));
+        assert!(search_text(&rt).contains('1'));
         rt.error = "boom".into();
         assert_eq!(search_text(&rt), "boom");
+    }
+
+    #[test]
+    fn transfers_read_their_state() {
+        assert_eq!(
+            transfer_state(&DownloadStatus::Queued, Some(4)),
+            TransferState::Queued(Some(4))
+        );
+        assert_eq!(
+            transfer_state(
+                &DownloadStatus::InProgress {
+                    bytes_downloaded: 5,
+                    total_bytes: 10,
+                    speed_bytes_per_sec: 100,
+                },
+                None
+            ),
+            TransferState::Running {
+                bytes: 5,
+                total: 10,
+                speed: 100
+            }
+        );
+        assert_eq!(
+            transfer_state(
+                &DownloadStatus::Completed {
+                    bytes_downloaded: 10
+                },
+                None
+            ),
+            TransferState::Done
+        );
+        assert!(matches!(
+            transfer_state(
+                &DownloadStatus::Failed {
+                    reason: "gone".into()
+                },
+                None
+            ),
+            TransferState::Failed(_)
+        ));
+        let t = Transfer {
+            username: "p".into(),
+            filename: "a/b.flac".into(),
+            title: "b".into(),
+            size: 10,
+            directory: "/d".into(),
+            state: TransferState::Running {
+                bytes: 5,
+                total: 10,
+                speed: 1024,
+            },
+        };
+        let row = transfer_row(&t);
+        assert_eq!(row.state, "running");
+        assert!((row.progress - 0.5).abs() < 0.001);
+        assert!(row.detail.contains("50 %"));
     }
 }
