@@ -191,6 +191,7 @@ export component SoulseekPage inherits VerticalLayout {
                 color: band.tone; font-weight: Theme.weight-semi;
             }
             Text {
+                visible: root.state != "ready";
                 horizontal-stretch: 1; min-width: 0px; overflow: elide;
                 text: root.text;
                 font-family: Theme.family; font-size: Theme.body; color: Theme.bone-2;
