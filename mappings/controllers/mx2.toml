@@ -35,10 +35,14 @@
 # keys under each TRIM (Tempo FX unit on this channel, again: back to
 # master) and each deck's FX section (deck 1: Tempo FX unit 1, deck 2: unit
 # 2): knob 1 dry/wet, knob 2 PARAM, button 1 ON, buttons 2 / 3 beat down /
-# up (with shift: previous / next effect), button 4 Echo Out while held.
+# up (with shift: previous / next effect), button 4 Echo Out while held,
+# and the keys around each browser encoder: VIEW enlarges the browser and
+# PREVIEW plays the selected track in the preview deck (FAV and the star
+# stay unmapped).
 # Lights (output report 0x80): PLAY, CUE, SYNC, MASTER, KEYLOCK, SHIFT,
 # the headphone cue keys, REV, FLX, the four pad mode buttons, TT / JOG,
-# the FX 1 / FX 2 keys, FX ON and FX button 4 (Echo Out), dim when off and
+# the FX 1 / FX 2 keys, FX ON and FX button 4 (Echo Out), VIEW and PREVIEW
+# around the browser encoders, dim when off and
 # full when on; the pads in the deck's pad mode (HOT CUE: set cues blue,
 # empty dim white; ROLL: dim green, full while that roll plays; STEMS:
 # pads 1-4 the part's colour while heard, dim red muted, pads 5-8 dim
@@ -160,6 +164,23 @@ byte = 0x0A
 mask = 0x04
 deck = 1
 action = "deck.load"
+
+# The keys around its browser encoder: VIEW enlarges the browser (the unit's
+# maximizeLibrary) and PREVIEW plays the selected track in the preview deck
+# without loading it to a deck. FAV and the star are not mapped.
+[[hid_input]]
+name = "View"
+report = 0x01
+byte = 0x01
+mask = 0x80
+action = "browse.view_toggle"
+
+[[hid_input]]
+name = "Preview"
+report = 0x01
+byte = 0x01
+mask = 0x40
+action = "browse.preview"
 
 [[hid_input]]
 name = "Browse rotate"
@@ -549,6 +570,20 @@ byte = 0x0A
 mask = 0x20
 deck = 2
 action = "deck.load"
+
+[[hid_input]]
+name = "View"
+report = 0x01
+byte = 0x05
+mask = 0x20
+action = "browse.view_toggle"
+
+[[hid_input]]
+name = "Preview"
+report = 0x01
+byte = 0x05
+mask = 0x10
+action = "browse.preview"
 
 [[hid_input]]
 name = "Browse rotate"
@@ -2265,4 +2300,44 @@ args = { mode = "stems", index = 7 }
 on = 0x06
 dim = 0x04
 off = 0x00
+verify = true
+
+# The browser keys, on both channels: VIEW lights while the browser is
+# maximized (FULL BROWSER, the browse layout in Perform, the browse screen in
+# kiosk) and PREVIEW while the preview deck plays. Blue as on the unit's own
+# mapping; the offsets come from a Mixxx mapping used as data.
+[[hid_output]]
+name = "View light (channel 1)"
+report = 0x80
+offset = 0x08
+target = "view.browser"
+on = 0x2E
+off = 0x2C
+verify = true
+
+[[hid_output]]
+name = "View light (channel 2)"
+report = 0x80
+offset = 0x26
+target = "view.browser"
+on = 0x2E
+off = 0x2C
+verify = true
+
+[[hid_output]]
+name = "Preview light (channel 1)"
+report = 0x80
+offset = 0x07
+target = "player.preview"
+on = 0x2E
+off = 0x2C
+verify = true
+
+[[hid_output]]
+name = "Preview light (channel 2)"
+report = 0x80
+offset = 0x25
+target = "player.preview"
+on = 0x2E
+off = 0x2C
 verify = true

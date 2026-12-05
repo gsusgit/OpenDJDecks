@@ -482,6 +482,8 @@ pub enum BrowseAction {
     Press { shifted: bool },
     Back,
     ViewToggle,
+    /// Preview play / pause of the selected track (the preview deck).
+    Preview,
     Similar,
 }
 

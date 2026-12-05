@@ -2,8 +2,7 @@
 
 use crate::app::App;
 use crate::{browser, decks, engine, fx, recorder, sampler};
-use od_controller::io::{ControllerEvent, ControllerManager};
-use od_controller::{
+use od_controller::io::{ControllerEvent, ControllerManager};use od_controller::{
     TempoFxAction, ChannelFxAction, ControlAction, ControlFeedback, CrossfaderSide, DeckAction,
     DeckElement, FeedbackTarget, LedState, MixerAction, MixerElement, PadMode, SamplerAction,
     StemPart,
@@ -13,6 +12,7 @@ use od_engine::{
     MixerCommand, ExitFxKind, SamplerCommand, Stem, TempoRange, XfAssign,
 };
 use od_core::KeyNotation;
+use slint::ComponentHandle;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -930,6 +930,20 @@ pub(crate) fn feedback(app: &App) {
     ctrl.send_feedback(
         None,
         ControlFeedback::led(FeedbackTarget::KeyCamelot, notation != KeyNotation::Musical),
+    );
+    // The browser's own keys: maximized (VIEW) and the preview playing.
+    let expanded = app.ui.get_prepare_layout() == "browser"
+        || (app.ui.get_mode() == "perform"
+            && app.ui.global::<crate::PerformLayout>().get_layout() == "browse")
+        || (app.state.borrow().config.kiosk && app.ui.get_browser_open());
+    ctrl.send_feedback(
+        None,
+        ControlFeedback::led(FeedbackTarget::BrowserExpanded, expanded),
+    );
+    let previewing = app.state.borrow().player.previewing;
+    ctrl.send_feedback(
+        None,
+        ControlFeedback::led(FeedbackTarget::PreviewPlaying, previewing),
     );
 }
 

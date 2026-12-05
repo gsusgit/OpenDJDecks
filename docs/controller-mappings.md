@@ -426,6 +426,8 @@ deck = 1
 | `sampler.cue`, `recording` | |
 | `deck.time_remaining` | on while the jog display shows the remaining time, off for the elapsed time |
 | `key_camelot` | on for Camelot key names, off for classic names (the Key notation preference; Open Key shows as Camelot) |
+| `view.browser` | on while the browser is maximized: FULL BROWSER in Prepare, the browse layout in Perform, the browse screen in kiosk |
+| `player.preview` | on while the preview deck plays |
 | `deck.bpm` (number) | effective BPM × 10 (128.0 BPM = 1280), 0 without a track |
 | `deck.speed` (number) | tempo change from the fader or sync, linear from -100 % (0) to +100 % (9999), 0 % = 5000 |
 | `deck.time_minutes`, `deck.time_seconds` (number) | the remaining time as on the screen's decks (Preferences › View › Remaining time), the elapsed time while the length is unknown; minutes up to 99 |

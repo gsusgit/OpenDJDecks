@@ -129,6 +129,11 @@ pub enum FeedbackTarget {
     Recording,
     /// Keys are shown in Camelot notation (on) or classic (off).
     KeyCamelot,
+    /// The browser is maximized (full browser in Prepare, the browse layout
+    /// in Perform, the browse screen in kiosk).
+    BrowserExpanded,
+    /// The preview deck is playing.
+    PreviewPlaying,
 }
 
 /// LED rendering state.

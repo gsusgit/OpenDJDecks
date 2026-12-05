@@ -29,7 +29,7 @@ fn ms(t: Instant, n: u64) -> Instant {
 }
 
 /// (deck 1 offset, deck 2 offset, dim, full) of the transport lights.
-const LIGHTS: [(usize, usize, u8, u8); 18] = [
+const LIGHTS: [(usize, usize, u8, u8); 20] = [
     (0x0D, 0x2B, 0x48, 0x4A), // SHIFT, white
     (0x0E, 0x2C, 0x2C, 0x2E), // SYNC, blue
     (0x0F, 0x2D, 0x2C, 0x2E), // MASTER, blue
@@ -48,6 +48,8 @@ const LIGHTS: [(usize, usize, u8, u8); 18] = [
     (0x3E, 0x42, 0x0C, 0x0E), // FX 2 assign (channel 1 / 2), orange
     (0x01, 0x1F, 0x0C, 0x0E), // FX ON (unit 1 / 2), orange
     (0x04, 0x22, 0x0C, 0x0E), // FX Echo Out (unit 1 / 2), orange
+    (0x07, 0x25, 0x2C, 0x2E), // PREVIEW (browser), blue
+    (0x08, 0x26, 0x2C, 0x2E), // VIEW (maximize library), blue
 ];
 
 #[test]
@@ -356,4 +358,25 @@ fn pads_follow_the_pad_mode() {
     mode(&mut s, 1, PadMode::HotCue);
     let r = poll(&mut s);
     assert_eq!(r[0x15], 0x2E);
+}
+
+/// The browser keys light on both channels: VIEW while the browser is
+/// maximized, PREVIEW while the preview deck plays.
+#[test]
+fn browser_lights_follow_the_browser_and_the_preview() {
+    let mut s = mx2();
+    let t = Instant::now();
+    s.poll_hid_output(t);
+    s.feedback(&ControlFeedback::led(FeedbackTarget::BrowserExpanded, true));
+    s.feedback(&ControlFeedback::led(FeedbackTarget::PreviewPlaying, true));
+    let out = s.poll_hid_output(ms(t, 25));
+    let r = out.last().expect("a report");
+    assert_eq!((r[0x08], r[0x26]), (0x2E, 0x2E), "VIEW full, both channels");
+    assert_eq!((r[0x07], r[0x25]), (0x2E, 0x2E), "PREVIEW full, both channels");
+    s.feedback(&ControlFeedback::led(FeedbackTarget::BrowserExpanded, false));
+    s.feedback(&ControlFeedback::led(FeedbackTarget::PreviewPlaying, false));
+    let out = s.poll_hid_output(ms(t, 50));
+    let r = out.last().expect("a report");
+    assert_eq!((r[0x08], r[0x26]), (0x2C, 0x2C), "VIEW dim again");
+    assert_eq!((r[0x07], r[0x25]), (0x2C, 0x2C), "PREVIEW dim again");
 }

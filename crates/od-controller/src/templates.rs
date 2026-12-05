@@ -251,6 +251,7 @@ pub const ACTION_NAMES: &[&str] = &[
     "browse.press",
     "browse.back",
     "browse.view_toggle",
+    "browse.preview",
     "browse.similar",
     "sampler.pad",
     "sampler.stop",
@@ -775,6 +776,10 @@ pub fn parse_action(name: &str, args: &Table) -> Result<ActionTemplate, MappingE
         "browse.view_toggle" => (
             Button,
             on_press(|_| ControlAction::Browse(BrowseAction::ViewToggle)),
+        ),
+        "browse.preview" => (
+            Button,
+            on_press(|_| ControlAction::Browse(BrowseAction::Preview)),
         ),
         "browse.similar" => (
             Button,

@@ -507,6 +507,7 @@ pub(crate) fn controller(app: &App, action: &BrowseAction) {
             }
         }
         BrowseAction::Back => back(app),
+        BrowseAction::Preview => crate::player::toggle_preview(app),
         BrowseAction::ViewToggle => {
             if kiosk {
                 app.ui.set_browser_open(!app.ui.get_browser_open());

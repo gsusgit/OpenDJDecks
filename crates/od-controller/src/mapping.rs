@@ -1253,6 +1253,8 @@ pub fn parse_target(
         "sampler.cue" => FeedbackTarget::SamplerCue,
         "recording" => FeedbackTarget::Recording,
         "key_camelot" => FeedbackTarget::KeyCamelot,
+        "view.browser" => FeedbackTarget::BrowserExpanded,
+        "player.preview" => FeedbackTarget::PreviewPlaying,
         _ => return Err(MappingError::UnknownTarget(name.into())),
     })
 }

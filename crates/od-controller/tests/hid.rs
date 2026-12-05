@@ -422,8 +422,11 @@ fn reports_of_other_ids_or_too_short_send_nothing() {
     assert!(s.handle_hid_report(&[]).actions.is_empty());
     assert!(s.handle_hid_report(&[0x7F, 1, 2, 3]).actions.is_empty());
     s.handle_hid_report(&buttons(&[]));
-    // Byte 1 holds the FX buttons of deck 1; its library keys are unmapped.
-    assert!(s.handle_hid_report(&[0x01, 0xF0]).actions.is_empty());
+    // Byte 0x0A holds the browse presses and the loop encoder pushes; its
+    // spare bits are unmapped.
+    let mut r = buttons(&[]);
+    r[0x0A] = 0x40;
+    assert!(s.handle_hid_report(&r).actions.is_empty());
 }
 
 #[test]
@@ -537,5 +540,29 @@ fn fx_sections_drive_their_tempo_fx_unit() {
         let a = s.handle_hid_report(&knobs(&[(level, 0x0FFF), (param, 0x0FFF)])).actions;
         assert!(a.contains(&fx(unit, TempoFxAction::Level(1.0))), "{a:?}");
         assert!(a.contains(&fx(unit, TempoFxAction::Param(1.0))), "{a:?}");
+    }
+}
+
+/// The keys around the browser encoder: VIEW enlarges the browser and
+/// PREVIEW plays the selection in the preview deck, on both channels.
+#[test]
+fn browser_view_and_preview_keys() {
+    for (byte, mask) in [(0x01, 0x80), (0x05, 0x20)] {
+        let mut s = mx2();
+        s.handle_hid_report(&buttons(&[]));
+        let a = s.handle_hid_report(&buttons(&[(byte, mask)])).actions;
+        assert!(
+            matches!(a[..], [ControlAction::Browse(BrowseAction::ViewToggle)]),
+            "byte 0x{byte:02X} mask 0x{mask:02X}: {a:?}"
+        );
+    }
+    for (byte, mask) in [(0x01, 0x40), (0x05, 0x10)] {
+        let mut s = mx2();
+        s.handle_hid_report(&buttons(&[]));
+        let a = s.handle_hid_report(&buttons(&[(byte, mask)])).actions;
+        assert!(
+            matches!(a[..], [ControlAction::Browse(BrowseAction::Preview)]),
+            "byte 0x{byte:02X} mask 0x{mask:02X}: {a:?}"
+        );
     }
 }
