@@ -28,41 +28,47 @@ component ResultLine inherits Rectangle {
         padding-right: 12px;
         spacing: 12px;
         Text {
-            horizontal-stretch: 3; min-width: 0px;
+            horizontal-stretch: 3; min-width: 0px; max-width: 100000px;
             text: root.item.title; overflow: elide;
             font-family: Theme.family; font-size: Theme.body; color: root.ink;
             vertical-alignment: center;
         }
         Text {
-            horizontal-stretch: 2; min-width: 0px;
+            horizontal-stretch: 2; min-width: 0px; max-width: 100000px;
             text: root.item.artist; overflow: elide;
             font-family: Theme.family; font-size: Theme.body;
             color: root.item.selected ? Theme.bone-2 : Theme.bone-3;
             vertical-alignment: center;
         }
         Caps {
-            horizontal-stretch: 0.7; min-width: 0px;
+            horizontal-stretch: 0;
+            min-width: 56px; max-width: 56px; preferred-width: 56px;
             text: root.item.format; overflow: elide; color: root.ink;
         }
         Caps {
-            horizontal-stretch: 0.7; min-width: 0px;
+            horizontal-stretch: 0;
+            min-width: 64px; max-width: 64px; preferred-width: 64px;
+            horizontal-alignment: right;
             text: root.item.quality; overflow: elide;
             color: root.ink;
         }
         Caps {
-            horizontal-stretch: 0.8; min-width: 0px;
+            horizontal-stretch: 0;
+            min-width: 72px; max-width: 72px; preferred-width: 72px;
+            horizontal-alignment: right;
             text: root.item.size; overflow: elide;
             color: root.ink;
         }
         Text {
-            horizontal-stretch: 1.2; min-width: 0px;
+            horizontal-stretch: 1.2; min-width: 0px; max-width: 100000px;
             text: root.item.user; overflow: elide;
             font-family: Theme.family; font-size: Theme.control;
             color: root.item.selected ? Theme.bone-2 : Theme.bone-3;
             vertical-alignment: center;
         }
         Caps {
-            horizontal-stretch: 0.7; min-width: 0px;
+            horizontal-stretch: 0;
+            min-width: 58px; max-width: 58px; preferred-width: 58px;
             text: root.item.access; overflow: elide;
             color: root.item.slots > 0 ? Theme.live : Theme.attention;
         }
@@ -76,13 +82,13 @@ component ResultHeader inherits Rectangle {
         padding-left: 12px;
         padding-right: 12px;
         spacing: 12px;
-        Caps { horizontal-stretch: 3; min-width: 0px; text: @tr("TITLE"); overflow: elide; }
-        Caps { horizontal-stretch: 2; min-width: 0px; text: @tr("ARTIST"); overflow: elide; }
-        Caps { horizontal-stretch: 0.7; min-width: 0px; text: @tr("FORMAT"); overflow: elide; }
-        Caps { horizontal-stretch: 0.7; min-width: 0px; text: @tr("BITRATE"); overflow: elide; }
-        Caps { horizontal-stretch: 0.8; min-width: 0px; text: @tr("SIZE"); overflow: elide; }
-        Caps { horizontal-stretch: 1.2; min-width: 0px; text: @tr("USER"); overflow: elide; }
-        Caps { horizontal-stretch: 0.7; min-width: 0px; text: @tr("SLOT"); overflow: elide; }
+        Caps { horizontal-stretch: 3; min-width: 0px; max-width: 100000px; text: @tr("TITLE"); overflow: elide; }
+        Caps { horizontal-stretch: 2; min-width: 0px; max-width: 100000px; text: @tr("ARTIST"); overflow: elide; }
+        Caps { horizontal-stretch: 0; min-width: 56px; max-width: 56px; preferred-width: 56px; text: @tr("FORMAT"); overflow: elide; }
+        Caps { horizontal-stretch: 0; min-width: 64px; max-width: 64px; preferred-width: 64px; horizontal-alignment: right; text: @tr("BITRATE"); overflow: elide; }
+        Caps { horizontal-stretch: 0; min-width: 72px; max-width: 72px; preferred-width: 72px; horizontal-alignment: right; text: @tr("SIZE"); overflow: elide; }
+        Caps { horizontal-stretch: 1.2; min-width: 0px; max-width: 100000px; text: @tr("USER"); overflow: elide; }
+        Caps { horizontal-stretch: 0; min-width: 58px; max-width: 58px; preferred-width: 58px; text: @tr("SLOT"); overflow: elide; }
     }
 }
 
