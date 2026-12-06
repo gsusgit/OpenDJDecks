@@ -1030,6 +1030,14 @@ pub(crate) fn receive_prepared(app: &App) {
             let mut d = app.decks.borrow_mut();
             d.loaded[deck] = Some(meta);
             d.engine_data[deck] = Some(data.clone());
+            // The detail lane is built from `loaded` (UI-07): with the deck
+            // stopped nothing else asks for it, so the waveform stayed black
+            // until something moved. Ask for it now that the data is here.
+            d.scroll[deck].redraw();
+            d.overlay_scroll[deck].redraw();
+        }
+        if let Some(state) = engine::snapshot(app) {
+            project(app, &state);
         }
         crate::browser::refresh_tracks(app);
         engine::deck_cmd(app, deck, DeckCommand::Load(data));
