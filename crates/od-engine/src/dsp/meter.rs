@@ -9,7 +9,10 @@ pub struct MeterReading {
     pub rms: f32,
     /// Peak hold (falls after ~1.5 s).
     pub peak_hold: f32,
-    /// Set once any sample exceeded 1.0; cleared by [`crate::Command::ResetClipIndicators`].
+    /// Set once any sample exceeded 1.0; cleared by
+    /// [`crate::Command::ResetClipIndicators`], or by itself once
+    /// [`CLIP_HOLD`] has passed with no over (a latch that never clears
+    /// tells the DJ nothing, see TECH-03b).
     pub clipped: bool,
 }
 
@@ -19,7 +22,12 @@ pub struct Meter {
     reading: MeterReading,
     mean_sq: f32,
     hold_frames: u32,
+    /// Frames left before the clip lamp clears itself.
+    clip_frames: u32,
 }
+
+/// How long the clip lamp stays lit after the last sample over full scale.
+pub const CLIP_HOLD: f32 = 1.5;
 
 impl Meter {
     pub fn new(sample_rate: u32) -> Self {
@@ -28,6 +36,7 @@ impl Meter {
             reading: MeterReading::default(),
             mean_sq: 0.0,
             hold_frames: 0,
+            clip_frames: 0,
         }
     }
 
@@ -67,6 +76,12 @@ impl Meter {
         }
         if peak > 1.0 {
             self.reading.clipped = true;
+            self.clip_frames = (self.sr * CLIP_HOLD) as u32;
+        } else if self.clip_frames > 0 {
+            self.clip_frames = self.clip_frames.saturating_sub(frames as u32);
+            if self.clip_frames == 0 {
+                self.reading.clipped = false;
+            }
         }
     }
 
@@ -76,5 +91,57 @@ impl Meter {
 
     pub fn reset_clip(&mut self) {
         self.reading.clipped = false;
+        self.clip_frames = 0;
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SR: f32 = 48_000.0;
+
+    fn frames(secs: f32) -> usize {
+        (SR * secs) as usize
+    }
+
+    #[test]
+    fn the_clip_lamp_clears_itself_after_the_hold() {
+        let mut m = Meter::new(SR as u32);
+        // One block over full scale lights it...
+        m.apply(1.5, 0.5, frames(0.01));
+        assert!(m.reading().clipped);
+        // ...it stays lit while the hold has not run out...
+        m.apply(0.2, 0.04, frames(0.5));
+        assert!(m.reading().clipped);
+        // ...and clears itself once it has (1.5 s with no over).
+        m.apply(0.2, 0.04, frames(1.1));
+        assert!(!m.reading().clipped);
+    }
+
+    #[test]
+    fn a_new_over_restarts_the_hold() {
+        let mut m = Meter::new(SR as u32);
+        m.apply(2.0, 1.0, frames(0.01));
+        m.apply(0.2, 0.04, frames(1.0));
+        assert!(m.reading().clipped);
+        m.apply(1.2, 0.8, frames(0.01));
+        m.apply(0.2, 0.04, frames(1.0));
+        assert!(m.reading().clipped);
+        m.apply(0.2, 0.04, frames(0.6));
+        assert!(!m.reading().clipped);
+    }
+
+    #[test]
+    fn reset_clears_it_at_once() {
+        let mut m = Meter::new(SR as u32);
+        m.apply(1.9, 1.0, frames(0.01));
+        assert!(m.reading().clipped);
+        m.reset_clip();
+        assert!(!m.reading().clipped);
+        // The next block without an over must not bring it back.
+        m.apply(0.2, 0.04, frames(0.1));
+        assert!(!m.reading().clipped);
     }
 }
