@@ -2423,6 +2423,10 @@ component ChannelStrip inherits Rectangle {
     property <color> tone: Theme.deck-color(root.ch.channel);
     // Larger knobs where there is room; the compact (mid) tier keeps 16 px.
     property <length> band: root.compact ? 16px : 24px;
+    // The meter is read over −48…0 dBFS (TECH-03a): amber from −6 dB and red
+    // from −1 dB, the master limiter's ceiling — the loudest a track gets.
+    property <float> meter-amber: 0.875;
+    property <float> meter-red: 0.979;
     width: Theme.touch-mode ? 96px : root.roomy ? 56px : 50px;
     VerticalLayout {
         spacing: Theme.key-gap;
@@ -2514,7 +2518,8 @@ component ChannelStrip inherits Rectangle {
                 Rectangle {
                     y: parent.height * (1 - clamp(root.ch.level, 0, 1));
                     height: parent.height * clamp(root.ch.level, 0, 1);
-                    background: root.ch.peak > 0.99 || root.ch.clip ? Theme.fault : root.ch.level > 0.8 ? Theme.attention : Theme.live;
+                    background: root.ch.clip || root.ch.peak >= root.meter-red ? Theme.fault
+                        : root.ch.level >= root.meter-amber ? Theme.attention : Theme.live;
                 }
                 if root.ch.hold > 0.01: Rectangle {
                     accessible-role: image;
@@ -2522,7 +2527,8 @@ component ChannelStrip inherits Rectangle {
                     accessible-value: Math.round(clamp(root.ch.hold, 0, 1) * 100);
                     y: (parent.height - 2px) * (1 - clamp(root.ch.hold, 0, 1));
                     height: 2px;
-                    background: root.ch.hold > 0.99 || root.ch.clip ? Theme.fault : root.ch.hold > 0.8 ? Theme.attention : Theme.bone;
+                    background: root.ch.hold >= root.meter-red || root.ch.clip ? Theme.fault
+                        : root.ch.hold >= root.meter-amber ? Theme.attention : Theme.bone;
                 }
             }
             Fader { accessible-role: slider; accessible-id: "mixer.ch\{root.ch.channel}.fader"; accessible-value: root.ch.fader; accessible-label: TooltipState.name-for(self.accessible-id, @tr("VOLUME"), ""); x: (parent.width - parent.fw) / 2; height: parent.height; value: root.ch.fader; tone: root.tone; handle: 20px; width: parent.fw; guide: "mixer.ch\{root.ch.channel}.fader"; changed(v) => { root.fader(v); } }

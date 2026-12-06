@@ -598,10 +598,11 @@ fn top_bar(app: &App, state: Option<&od_engine::EngineState>) {
     }
     let (meter, hold, clip) = state
         .map(|s| {
-            let meter = s.master_meter.rms.max(s.master_meter.peak * 0.8).min(1.0);
+            // Same dB scale as the channel strips (TECH-03a).
+            let meter = crate::mixer::meter_pos(s.master_meter.rms.max(s.master_meter.peak * 0.8));
             (
                 meter,
-                (s.master_meter.peak_hold * 0.8).min(1.0).max(meter),
+                crate::mixer::meter_pos(s.master_meter.peak_hold * 0.8).max(meter),
                 s.master_meter.clipped,
             )
         })

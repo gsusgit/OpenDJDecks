@@ -193,11 +193,21 @@ pub(crate) fn channel_view(channel: usize, c: &ChannelState, classic: bool) -> C
         channel_fx: c.channel_fx_amount,
         fader: c.fader,
         cue: c.cue,
-        level: c.meter.rms.min(1.0),
-        peak: c.meter.peak,
+        level: meter_pos(c.meter.rms),
+        peak: meter_pos(c.meter.peak),
         // Peak hold: the highest recent peak, falling back after ~1.5 s.
-        hold: c.meter.peak_hold.min(1.0),
+        hold: meter_pos(c.meter.peak_hold),
     }
+}
+
+/// Where a level sits on the meter, 0..=1, over −48 dBFS … 0 dBFS — the same
+/// scale the recording meter uses. A loud master sits around −12 dBFS: three
+/// quarters of the bar, not a quarter (TECH-03a).
+pub(crate) fn meter_pos(linear: f32) -> f32 {
+    if !(linear > 0.0) {
+        return 0.0;
+    }
+    ((20.0 * linear.log10() + 48.0) / 48.0).clamp(0.0, 1.0)
 }
 
 /// Frame tick: engine state → channel rows and master section.
