@@ -76,34 +76,66 @@ pub(crate) fn midi_inputs(app: &App) -> Vec<String> {
 }
 
 
-/// Directory with controller mapping files.
-fn mappings_dir() -> PathBuf {
+/// Directories with controller mapping files, the ones that win first: the
+/// folder next to the app (an install keeps its guided mappings beside the
+/// library, under `share/opendjdecks/mappings`), then the mappings compiled
+/// with it. A released install must see both: its own files and the
+/// built-in set.
+fn mappings_dirs() -> Vec<PathBuf> {
     if let Some(d) = od_core::env::var_os("MAPPINGS") {
-        return PathBuf::from(d);
+        return vec![PathBuf::from(d)];
     }
+    let mut dirs: Vec<PathBuf> = Vec::new();
     if let Ok(exe) = std::env::current_exe() {
         for anc in exe.ancestors().skip(1).take(4) {
-            let p = anc.join("mappings");
-            if p.is_dir() {
-                return p;
-            }
+            let mut found = false;
             for sub in [
+                "mappings",
                 "Resources/mappings",
                 "share/opendjdecks/mappings",
             ] {
                 let p = anc.join(sub);
-                if p.is_dir() {
-                    return p;
+                if p.is_dir() && !dirs.contains(&p) {
+                    dirs.push(p);
+                    found = true;
                 }
+            }
+            if found {
+                break;
             }
         }
     }
-    PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../mappings"))
+    let bundled = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../mappings"));
+    if bundled.is_dir() && !dirs.contains(&bundled) {
+        dirs.push(bundled);
+    }
+    dirs
+}
+
+/// Every mapping file the app can see. A file of the same name in an
+/// earlier directory wins, so a guided mapping saved beside the library
+/// replaces the built-in one it was made from.
+fn load_mappings() -> Vec<(PathBuf, Result<od_controller::Mapping, od_controller::MappingError>)>
+{
+    let mut out = Vec::new();
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+    for dir in mappings_dirs() {
+        for (path, m) in od_controller::Mapping::load_dir(&dir) {
+            let name = path
+                .file_name()
+                .map(|f| f.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            if seen.insert(name) {
+                out.push((path, m));
+            }
+        }
+    }
+    out
 }
 
 /// Names of the built-in mapping files (Preferences > Controller).
 pub(crate) fn mapping_names() -> Vec<String> {
-    let mut v: Vec<String> = od_controller::Mapping::load_dir(&mappings_dir())
+    let mut v: Vec<String> = load_mappings()
         .into_iter()
         .map(|(path, m)| {
             let file = path
@@ -124,7 +156,7 @@ pub(crate) fn mapping_names() -> Vec<String> {
 /// the built-in ones (those that load).
 pub(crate) fn test_mappings(app: &App) -> Vec<Arc<od_controller::Mapping>> {
     let own = app.state.borrow().settings.controller.mapping_file.clone();
-    let mut files = od_controller::Mapping::load_dir(&mappings_dir());
+    let mut files = load_mappings();
     files.sort_by(|a, b| a.0.cmp(&b.0));
     if !own.is_empty() {
         let p = PathBuf::from(&own);
@@ -175,7 +207,7 @@ pub(crate) fn start(app: &Rc<App>) {
         return;
     }
     let own = app.state.borrow().settings.controller.mapping_file.clone();
-    let mut files = od_controller::Mapping::load_dir(&mappings_dir());
+    let mut files = load_mappings();
     if !own.is_empty() {
         // The user's file first, so it wins for its device.
         let p = PathBuf::from(&own);
