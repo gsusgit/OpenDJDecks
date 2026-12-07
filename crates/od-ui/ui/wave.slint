@@ -3,6 +3,7 @@
 // Slint extrapolates the position between frames with the animation clock.
 
 import { Theme } from "tokens.slint";
+import { TipArea } from "tooltip.slint";
 import { VLine, HLine } from "lines.slint";
 import { DeckView, LaneMotion, CueMark, GridEdit, DeckMix } from "structs.slint";
 import { DeckEditMenu } from "edit_menu.slint";
@@ -378,6 +379,34 @@ export component WaveLane inherits Rectangle {
         counter-touch := TouchArea {
             mouse-cursor: pointer;
             clicked => { root.cycle-counter(); }
+        }
+    }
+    // This deck's own zoom, on its waveform: the keys and the wheel move this
+    // lane alone, and a double-click puts it back.
+    if root.deck.loaded: Rectangle {
+        x: parent.width - 47px; y: 4px; width: 43px; height: 18px;
+        border-radius: 3px; clip: true;
+        background: Theme.ground.with-alpha(0.72);
+        border-width: 1px; border-color: Theme.rule;
+        HorizontalLayout {
+            spacing: 0px;
+            Rectangle {
+                accessible-role: button;
+                accessible-id: "wave.zoom-out\{root.deck.deck}";
+                width: 21px;
+                background: zo.has-hover ? Theme.plate-raised : transparent;
+                Text { text: "−"; font-family: Theme.family; font-size: Theme.control; font-weight: Theme.weight-semi; color: Theme.bone-2; horizontal-alignment: center; vertical-alignment: center; }
+                zo := TipArea { tooltip: @tr("Zoom out this deck"); mouse-cursor: pointer; clicked => { root.zoom(-120); } }
+            }
+            Rectangle { width: 1px; background: Theme.rule; }
+            Rectangle {
+                accessible-role: button;
+                accessible-id: "wave.zoom-in\{root.deck.deck}";
+                width: 21px;
+                background: zi.has-hover ? Theme.plate-raised : transparent;
+                Text { text: "+"; font-family: Theme.family; font-size: Theme.control; font-weight: Theme.weight-semi; color: Theme.bone-2; horizontal-alignment: center; vertical-alignment: center; }
+                zi := TipArea { tooltip: @tr("Zoom in this deck (double-click resets it)"); mouse-cursor: pointer; clicked => { root.zoom(120); } }
+            }
         }
     }
     HLine { y: parent.height - 1px; width: parent.width; tone: Theme.rule; }

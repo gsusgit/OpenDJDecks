@@ -3293,13 +3293,13 @@ pub(crate) fn wire(app: &Rc<App>) {
     let ui = &app.ui;
     ui.on_set_perform_view(handler!(app, |a, v: SharedString| set_perform_view(&a, &v)));
     ui.set_lane_motion(ModelRc::from(app.decks.borrow().motion.clone()));
-    // One zoom for every lane: beats keep the same spacing on all decks, so
-    // lanes can be compared at a glance.
+    // Each lane keeps its own zoom: the keys sit on the deck's waveform, so one
+    // deck can be brought closer without moving the others.
     ui.on_deck_zoom(handler!(app, |a, d: i32, delta: f32| {
         let i = (d as usize).saturating_sub(1).min(DECKS - 1);
         let mut decks = a.decks.borrow_mut();
         let zoom = zoom_by(decks.zoom[i], delta as f64);
-        decks.zoom = [zoom; DECKS];
+        decks.zoom[i] = zoom;
     }));
     // The lanes' bar counter: to the phrase end → to the next memory cue →
     // bars counted up (also in Preferences › View).
@@ -3310,9 +3310,10 @@ pub(crate) fn wire(app: &Rc<App>) {
         a.state.borrow_mut().change_settings(|s| s.view.bar_counter = next.to_string());
         crate::preferences::refresh(&a);
     }));
-    ui.on_deck_zoom_reset(handler!(app, |a, _d: i32| {
+    ui.on_deck_zoom_reset(handler!(app, |a, d: i32| {
+        let i = (d as usize).saturating_sub(1).min(DECKS - 1);
         let zoom = crate::preferences::default_deck_zoom(&a.state.borrow().settings);
-        a.decks.borrow_mut().zoom = [zoom; DECKS];
+        a.decks.borrow_mut().zoom[i] = zoom;
     }));
     // Deck callbacks carry 1-based deck numbers.
     let idx = |d: i32| (d as usize).saturating_sub(1).min(DECKS - 1);

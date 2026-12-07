@@ -164,24 +164,63 @@ fn waveform_zone_lanes_per_deck() {
     assert_eq!(lanes(&ui), 4);
 }
 
-/// Wheel over a lane zooms the waveforms, all lanes alike; double-click
-/// resets.
+/// Wheel over a lane zooms that lane alone; double-click resets that one.
 #[test]
 fn waveform_zoom_by_wheel() {
     let ui = Ui::open((1440, 900));
     perform(&ui);
     let z0 = ui.app.decks.borrow().zoom[0];
+    let other = ui.app.decks.borrow().zoom[1];
     ui.scroll("wave.lane1", 120.0);
     let z1 = ui.app.decks.borrow().zoom[0];
     assert!((z1 - z0).abs() > 1e-6, "zoom changed: {z0} → {z1}");
-    assert_eq!(ui.app.decks.borrow().zoom[1], z1, "deck 2 follows: one scale for all lanes");
+    assert_eq!(
+        ui.app.decks.borrow().zoom[1],
+        other,
+        "deck 2 keeps its own zoom"
+    );
     ui.scroll("wave.lane1", -240.0);
     assert!(
         (ui.app.decks.borrow().zoom[0] - z1).abs() > 1e-6,
         "zoom changes back the other way"
     );
     ui.double_click("wave.lane1");
-    assert_eq!(ui.app.decks.borrow().zoom, [1.0; crate::decks::DECKS], "double-click resets all lanes");
+    assert_eq!(
+        ui.app.decks.borrow().zoom[0],
+        1.0,
+        "double-click resets this lane"
+    );
+    assert_eq!(
+        ui.app.decks.borrow().zoom[1],
+        other,
+        "and leaves the other lanes alone"
+    );
+}
+
+/// The ± keys sit on the deck's own waveform and move only that deck.
+#[test]
+fn waveform_zoom_keys_are_per_deck() {
+    let ui = Ui::open((1440, 900));
+    perform(&ui);
+    let title = ui.fx.tracks[0].1.clone();
+    let target = Rect::of(&ui.get("deck1.overview")).centre();
+    ui.drag_el(&row(&ui, &title), target);
+    assert!(
+        ui.wait_until(30.0, |u| deck_title(u, 1) == title),
+        "deck 1 loaded"
+    );
+    let before = ui.app.decks.borrow().zoom[0];
+    let other = ui.app.decks.borrow().zoom[1];
+    ui.click("wave.zoom-in1");
+    assert!(
+        ui.app.decks.borrow().zoom[0] < before,
+        "the + key brings deck 1 closer"
+    );
+    assert_eq!(
+        ui.app.decks.borrow().zoom[1],
+        other,
+        "deck 2 does not move"
+    );
 }
 
 /// Splitters: dragging changes the pane size, it persists across a
