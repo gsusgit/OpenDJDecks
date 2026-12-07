@@ -312,11 +312,22 @@ export component SoulseekPage inherits VerticalLayout {
         }
     }
 
-    // Downloads of this session: title, progress and the way out.
-    if root.transfers.length > 0: Caps { text: @tr("DOWNLOADS"); }
-    for t[i] in root.transfers: TransferLine {
-        item: t;
-        cancel => { root.cancel(i); }
-        clear => { root.clear(i); }
+    // Downloads of this session: pinned to the foot of the page behind a
+    // divider, so a shrinking result list never drags them around. The block
+    // grows with each transfer up to three rows; beyond that it scrolls.
+    if root.transfers.length > 0 && root.rows.length == 0: Rectangle { vertical-stretch: 1; }
+    if root.transfers.length > 0: Rectangle { height: Theme.hair; background: Theme.rule-strong; }
+    if root.transfers.length > 0: VerticalLayout {
+        Caps { text: @tr("DOWNLOADS"); }
+        ListView {
+            accessible-id: "soulseek.transfers"; accessible-role: AccessibleRole.list;
+            accessible-item-count: root.transfers.length;
+            height: Math.min(3, root.transfers.length) * 38px;
+            for t[i] in root.transfers: TransferLine {
+                item: t;
+                cancel => { root.cancel(i); }
+                clear => { root.clear(i); }
+            }
+        }
     }
 }
