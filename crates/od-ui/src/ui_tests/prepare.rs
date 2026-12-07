@@ -326,10 +326,11 @@ fn source_rail_switches_sources() {
         home.y >= tree.y - 0.5 && home.bottom() <= tree.bottom() + 0.5,
         "Explorer roots scrolled into view: {home:?} in {tree:?}"
     );
-    // SAMPLER shows the sampler panel.
+    // The sampler is a panel of Perform (the navbar toggles it): its command
+    // still switches there and opens it from any view.
     ui.app.ui.invoke_set_mode("prepare".into());
     ui.pump(200);
-    ui.click("browser.rail.sampler");
+    ui.app.ui.invoke_menu_action("browser.source.sampler".into());
     assert_eq!(ui.app.ui.get_mode(), "perform");
     assert!(ui.app.ui.get_sampler_panel(), "sampler panel open");
 }

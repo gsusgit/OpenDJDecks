@@ -1044,7 +1044,6 @@ export component AppWindow inherits Window {
                         node-kind: root.node-kind;
                         browse-focus: root.browse-focus == "tree";
                         rail-focus: root.browse-focus == "rail" ? root.browse-rail : -1;
-                        open-sampler => { root.menu-action("browser.source.sampler"); }
                     }
                     if !root.lists-yield && !root.lists-collapsed && !Theme.touch-mode: Splitter {
                         accessible-id: "browser.splitter"; accessible-role: slider;

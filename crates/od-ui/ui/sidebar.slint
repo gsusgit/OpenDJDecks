@@ -300,7 +300,6 @@ export component Sidebar inherits Rectangle {
     callback node-dropped(int, int);
     // Source rail: the kind of the open list and the sampler source.
     in property <string> node-kind;
-    callback open-sampler();
     // A controller's browse encoder moves through the tree.
     in property <bool> browse-focus;
     // The source of the rail the encoder stands on (-1: none).
@@ -327,7 +326,6 @@ export component Sidebar inherits Rectangle {
         { a11y: "browser.rail.collection", label: @tr("ALL"), icon: "record", tone: Theme.w486, tip: @tr("Collection: every track") },
         { a11y: "browser.rail.playlists", label: @tr("LISTS"), icon: "list", tone: Theme.attention, tip: @tr("Playlists, sets and smart lists") },
         { a11y: "browser.rail.similar", label: @tr("SIMILAR"), icon: "similar", tone: Theme.w546, tip: @tr("Similar tracks: what fits after the master deck") },
-        { a11y: "browser.rail.sampler", label: @tr("SAMPLER"), icon: "pads", tone: Theme.w656, tip: @tr("Sampler: open the sampler panel in Perform") },
         { a11y: "browser.rail.explorer", label: @tr("FILES"), icon: "folder", tone: Theme.bone-2, tip: @tr("Explorer: folders on disk") },
         { a11y: "browser.rail.devices", label: "USB", icon: "usb", tone: Theme.live, tip: @tr("Devices: USB sticks") },
         { a11y: "browser.rail.histories", label: @tr("HISTORY"), icon: "clock", tone: Theme.bone-2, tip: @tr("Histories: every session you played") },
@@ -340,29 +338,27 @@ export component Sidebar inherits Rectangle {
         if (i == 0) { return root.section == "library" && root.selected-node == -1 && root.node-kind == "all"; }
         if (i == 1) { return root.section == "library" && root.selected-node >= 0; }
         if (i == 2) { return root.section == "library" && root.selected-node == -4; }
-        if (i == 4) { return root.section == "library" && root.node-kind == "explorer"; }
-        if (i == 5) { return root.section == "devices" || root.node-kind == "stick"; }
-        if (i == 6) { return root.section == "library" && root.node-kind == "history"; }
-        if (i == 7) { return root.section == "recordings"; }
-        if (i == 8) { return root.section == "library" && root.selected-node == -3; }
-        if (i == 9) { return root.section == "soulseek"; }
+        if (i == 3) { return root.section == "library" && root.node-kind == "explorer"; }
+        if (i == 4) { return root.section == "devices" || root.node-kind == "stick"; }
+        if (i == 5) { return root.section == "library" && root.node-kind == "history"; }
+        if (i == 6) { return root.section == "recordings"; }
+        if (i == 7) { return root.section == "library" && root.selected-node == -3; }
+        if (i == 8) { return root.section == "soulseek"; }
         return false;
     }
     // A source of the rail: opens it or scrolls the tree to it.
     function rail-click(i: int) {
-        // A source opens its lists (a folded column unfolds), but the
-        // sampler, which is a panel of Perform.
-        if (root.collapsed && i != 3) { root.toggle-collapsed(); }
+        // Every source opens its lists (a folded column unfolds).
+        if (root.collapsed) { root.toggle-collapsed(); }
         if (i == 0) { root.reveal(coll-h.y); root.select-node(-1); }
         if (i == 1) { root.reveal(pl-h.y); }
         if (i == 2) { root.reveal(rel-h.y); root.select-node(-4); }
-        if (i == 3) { root.open-sampler(); }
-        if (i == 4) { root.explorer-open-roots(); root.reveal(ex-h.y); }
-        if (i == 5) { root.reveal(dev-h.y); }
-        if (i == 6) { root.reveal(hist-h.y); }
-        if (i == 7) { root.reveal(rec-h.y); root.select-section("recordings"); }
-        if (i == 8) { root.reveal(tag-h.y); root.select-node(-3); }
-        if (i == 9) { root.select-section("soulseek"); }
+        if (i == 3) { root.explorer-open-roots(); root.reveal(ex-h.y); }
+        if (i == 4) { root.reveal(dev-h.y); }
+        if (i == 5) { root.reveal(hist-h.y); }
+        if (i == 6) { root.reveal(rec-h.y); root.select-section("recordings"); }
+        if (i == 7) { root.reveal(tag-h.y); root.select-node(-3); }
+        if (i == 8) { root.select-section("soulseek"); }
     }
 
     // Scrolls the tree so that `y` (a heading's position) is at the top.
@@ -396,11 +392,11 @@ export component Sidebar inherits Rectangle {
         if (self.rail-focus == 0) { root.show(coll-h.y, coll-h.y + 2 * root.tree-row); }
         if (self.rail-focus == 1) { root.show(pl-h.y, pl-h.y + 2 * root.tree-row); }
         if (self.rail-focus == 2) { root.show(rel-h.y, rel-h.y + 2 * root.tree-row); }
-        if (self.rail-focus == 4) { root.show(ex-h.y, ex-h.y + 2 * root.tree-row); }
-        if (self.rail-focus == 5) { root.show(dev-h.y, dev-h.y + 2 * root.tree-row); }
-        if (self.rail-focus == 6) { root.show(hist-h.y, hist-h.y + 2 * root.tree-row); }
-        if (self.rail-focus == 7) { root.show(rec-h.y, rec-h.y + 2 * root.tree-row); }
-        if (self.rail-focus == 8) { root.show(tag-h.y, tag-h.y + 2 * root.tree-row); }
+        if (self.rail-focus == 3) { root.show(ex-h.y, ex-h.y + 2 * root.tree-row); }
+        if (self.rail-focus == 4) { root.show(dev-h.y, dev-h.y + 2 * root.tree-row); }
+        if (self.rail-focus == 5) { root.show(hist-h.y, hist-h.y + 2 * root.tree-row); }
+        if (self.rail-focus == 6) { root.show(rec-h.y, rec-h.y + 2 * root.tree-row); }
+        if (self.rail-focus == 7) { root.show(tag-h.y, tag-h.y + 2 * root.tree-row); }
     }
     changed selected-node => {
         if (self.selected-node == -1) { root.show(coll-h.y, coll-h.y + 2 * root.tree-row); }
@@ -422,9 +418,9 @@ export component Sidebar inherits Rectangle {
             marked: root.rail-focus == i;
             clicked => { root.rail-click(i); }
         }
-        NewListKey { row: 3; col: 0; accessible-id: "browser.tree.new-set"; label: @tr("SET"); tooltip: @tr("New set"); command: "browser.new.set"; tone: Theme.attention; clicked => { root.create-node("set"); } }
-        NewListKey { row: 3; col: 1; accessible-id: "browser.tree.new-smart"; label: @tr("SMART"); tooltip: @tr("New smart list"); command: "browser.new.smart"; tone: Theme.w436; clicked => { root.create-node("smart"); } }
-        NewListKey { row: 3; col: 2; accessible-id: "browser.tree.new-folder"; label: @tr("FOLDER"); tooltip: @tr("New folder"); command: "browser.new.folder"; clicked => { root.create-node("folder"); } }
+        NewListKey { row: 2; col: 1; accessible-id: "browser.tree.new-set"; label: @tr("SET"); tooltip: @tr("New set"); command: "browser.new.set"; tone: Theme.attention; clicked => { root.create-node("set"); } }
+        NewListKey { row: 2; col: 2; accessible-id: "browser.tree.new-smart"; label: @tr("SMART"); tooltip: @tr("New smart list"); command: "browser.new.smart"; tone: Theme.w436; clicked => { root.create-node("smart"); } }
+        NewListKey { row: 2; col: 3; accessible-id: "browser.tree.new-folder"; label: @tr("FOLDER"); tooltip: @tr("New folder"); command: "browser.new.folder"; clicked => { root.create-node("folder"); } }
     }
     if Theme.touch: HLine { tone: Theme.rule; }
     HorizontalLayout {
@@ -435,7 +431,7 @@ export component Sidebar inherits Rectangle {
         spacing: 0px;
         for it[i] in root.rail-items: RailItem {
             accessible-id: it.a11y; label: it.label; icon: it.icon; iconic: root.tight; tone: it.tone; tooltip: it.tip;
-            command: i == 7 ? "section.recordings" : "";
+            command: i == 6 ? "section.recordings" : "";
             current: root.rail-current(i);
             marked: root.rail-focus == i;
             clicked => { root.rail-click(i); }

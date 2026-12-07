@@ -111,13 +111,13 @@ fn special(id: i32, name: &str) -> Entry {
 
 /// The sources of the rail at the left edge of the lists column, in the
 /// order they are drawn (`ui/sidebar.slint`, `rail-items`): all tracks,
-/// playlists, similar tracks, the sampler, the Explorer, sticks, histories,
-/// recordings, the tag list and Soulseek.
-pub(crate) const RAIL: [&str; 10] = [
+/// playlists, similar tracks, the Explorer, sticks, histories, recordings,
+/// the tag list and Soulseek. The sampler is not one of them — it is a panel
+/// of Perform and the navbar toggles it.
+pub(crate) const RAIL: [&str; 9] = [
     "All tracks",
     "Playlists",
     "Similar tracks",
-    "Sampler",
     "Explorer",
     "Devices",
     "Histories",
@@ -125,8 +125,7 @@ pub(crate) const RAIL: [&str; 10] = [
     "Tag list",
     "Soulseek",
 ];
-const RAIL_SAMPLER: usize = 3;
-const RAIL_SOULSEEK: usize = 9;
+const RAIL_SOULSEEK: usize = 8;
 
 /// Everything in the lists column, in the order it is drawn
 /// (`ui/sidebar.slint`), in groups with the source of the rail each belongs
@@ -159,7 +158,7 @@ fn groups(app: &App) -> Vec<(usize, Vec<Entry>)> {
                 .collect(),
         ),
         (
-            4,
+            3,
             app.ui
                 .get_explorer()
                 .iter()
@@ -173,10 +172,10 @@ fn groups(app: &App) -> Vec<(usize, Vec<Entry>)> {
                 .collect(),
         ),
         (2, vec![special(super::sources::SIMILAR, "Similar tracks")]),
-        (5, devices),
-        (6, app.ui.get_histories().iter().map(|r| node(&r)).collect()),
-        (7, vec![Entry::Recordings]),
-        (8, more),
+        (4, devices),
+        (5, app.ui.get_histories().iter().map(|r| node(&r)).collect()),
+        (6, vec![Entry::Recordings]),
+        (7, more),
     ]
 }
 
@@ -397,13 +396,9 @@ pub(crate) fn enter(app: &App) {
     }
 }
 
-/// One level in from the rail: the source's first entry is opened (the
-/// sampler shows its panel); a source without entries keeps the focus.
+/// One level in from the rail: the source's first entry is opened; a source
+/// without entries keeps the focus.
 fn enter_source(app: &App, r: usize) {
-    if r == RAIL_SAMPLER {
-        app.ui.invoke_menu_action("browser.source.sampler".into());
-        return;
-    }
     if r == RAIL_SOULSEEK {
         app.ui.invoke_select_section("soulseek".into());
         return;
@@ -623,18 +618,17 @@ mod tests {
     fn every_entry_has_its_source_in_the_rail() {
         // All tracks, two playlists, no Explorer roots, similar, one stick,
         // no histories, recordings, the tag list with created tracks.
-        let groups = [(0, 1), (1, 2), (4, 0), (2, 1), (5, 1), (6, 0), (7, 1), (8, 2)];
+        let groups = [(0, 1), (1, 2), (3, 0), (2, 1), (4, 1), (5, 0), (6, 1), (7, 2)];
         assert_eq!(rail_of(&groups, 0), 0);
         assert_eq!(rail_of(&groups, 2), 1);
         assert_eq!(rail_of(&groups, 3), 2, "similar after the empty Explorer");
-        assert_eq!(rail_of(&groups, 4), 5);
-        assert_eq!(rail_of(&groups, 6), 8);
-        assert_eq!(rail_of(&groups, 7), 8, "created goes with the tag list");
+        assert_eq!(rail_of(&groups, 4), 4);
+        assert_eq!(rail_of(&groups, 6), 7);
+        assert_eq!(rail_of(&groups, 7), 7, "created goes with the tag list");
         assert_eq!(first_of(&groups, 0), Some(0));
         assert_eq!(first_of(&groups, 2), Some(3));
-        assert_eq!(first_of(&groups, 8), Some(6));
-        assert_eq!(first_of(&groups, 4), None, "no Explorer roots");
-        assert_eq!(first_of(&groups, 3), None, "the sampler has no entries");
-        assert_eq!(RAIL.len(), 10, "one per source of the rail");
+        assert_eq!(first_of(&groups, 7), Some(6));
+        assert_eq!(first_of(&groups, 3), None, "no Explorer roots");
+        assert_eq!(RAIL.len(), 9, "one per source of the rail");
     }
 }

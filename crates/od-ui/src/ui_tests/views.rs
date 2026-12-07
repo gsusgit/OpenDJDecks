@@ -481,7 +481,10 @@ pub(crate) fn open_view(ui: &Ui, view: &View, kiosk: bool) -> Result<(), String>
         "browser.sampler" => {
             prepare_library();
             ui.pump(200);
-            click_if("browser.rail.sampler");
+            // The sampler lives in Perform; its key is in the navbar.
+            ui.app.ui.invoke_set_mode("perform".into());
+            ui.pump(200);
+            click_if("topbar.toggle.sampler");
         }
         "menu.view" => {
             // The View menu lives in the platform menu bar (shown in the
