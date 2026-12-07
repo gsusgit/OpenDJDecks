@@ -18,11 +18,27 @@ component Heading inherits Rectangle {
     in property <bool> action-enabled: true;
     // Accessible label of the heading text (test hook).
     in property <string> heading-label;
+    // A second action, drawn to the left of the first (EXPLORER: add + remove).
+    in property <string> action2;
+    in property <string> action2-label;
+    in property <string> action2-tooltip;
+    in property <bool> action2-enabled: true;
     callback act();
+    callback act2();
     height: Theme.touch ? 44px : 30px;
     Caps {
         accessible-id: root.heading-label;
         x: 12px; y: 3px; height: Theme.target; vertical-alignment: center; text: root.label; color: Theme.bone-2; font-weight: Theme.weight-semi;
+    }
+    if root.action2 != "": Rectangle {
+        accessible-id: root.action2-label; accessible-role: button;
+        accessible-label: TooltipState.name-for(self.accessible-id, "", root.action2-tooltip);
+        accessible-enabled: root.action2-enabled;
+        KeyFocus { enabled: root.action2-enabled; activate => { root.act2(); } }
+        x: parent.width - Theme.target * 2 - 12px; y: 3px; width: Theme.target; height: Theme.target;
+        background: t2.has-hover && root.action2-enabled ? Theme.plate : transparent;
+        Glyph { x: (parent.width - 10px) / 2; y: (parent.height - 10px) / 2; width: 10px; height: 10px; kind: root.action2; tone: root.action2-enabled ? Theme.bone-2 : Theme.bone-3.with-alpha(0.5); }
+        t2 := TipArea { tooltip: root.action2-tooltip; enabled: root.action2-enabled; mouse-cursor: root.action2-enabled ? pointer : default; clicked => { root.act2(); } }
     }
     if root.action != "": Rectangle {
         accessible-id: root.action-label; accessible-role: button;
@@ -160,11 +176,18 @@ component ExplorerItem inherits Rectangle {
         color: root.selected ? Theme.bone : Theme.bone-2;
         vertical-alignment: center;
     }
-    if root.item.root && touch.has-hover: Rectangle {
+    if root.item.root: Rectangle {
         accessible-id: root.a11y + ".remove"; accessible-role: button;
+        accessible-label: TooltipState.name-for(self.accessible-id, @tr("Remove {} from the Explorer", root.item.name), @tr("Remove this folder from the Explorer"));
         x: parent.width - 30px; y: 3px; width: 22px; height: parent.height - 6px;
-        background: rm.has-hover ? Theme.plate-raised : transparent;
-        Glyph { x: 6px; y: (parent.height - 10px) / 2; width: 10px; height: 10px; kind: "close"; tone: Theme.bone-3; }
+        // Always visible (a hover-only target vanishes as the pointer
+        // reaches it); it lights up under the pointer.
+        background: rm.has-hover ? Theme.fault : touch.has-hover ? Theme.plate : transparent;
+        border-radius: Theme.r-control;
+        Glyph {
+            x: 6px; y: (parent.height - 10px) / 2; width: 10px; height: 10px; kind: "close";
+            tone: rm.has-hover ? Theme.bone : root.selected ? Theme.bone-2 : Theme.bone-3.with-alpha(0.6);
+        }
         rm := TipArea { tooltip: @tr("Remove from Explorer"); mouse-cursor: pointer; clicked => { root.remove(); } }
     }
 }
@@ -515,7 +538,18 @@ export component Sidebar inherits Rectangle {
                     remove => { root.remove-node(r.id); }
                     dropped(t) => { root.node-dropped(r.id, t); }
                 }
-                ex-h := Heading { action-label: "browser.tree.add-explorer"; label: @tr("EXPLORER"); action: "plus"; tooltip: @tr("Add a folder to browse"); act => { root.explorer-add-root(); } }
+                ex-h := Heading {
+                    action-label: "browser.tree.add-explorer"; label: @tr("EXPLORER");
+                    action: "plus"; tooltip: @tr("Add a folder to browse");
+                    act => { root.explorer-add-root(); }
+                    // A plain button for taking a folder out again: the x on
+                    // the row is small, and this one is always in the same
+                    // place.
+                    action2: "close"; action2-label: "browser.tree.remove-explorer";
+                    action2-enabled: root.explorer-selected >= 0;
+                    action2-tooltip: @tr("Remove the selected folder from the Explorer");
+                    act2 => { root.explorer-remove-root(root.explorer-selected); }
+                }
                 if root.explorer.length == 0: Text {
                     x: 12px; width: root.width - 24px;
                     text: @tr("Add a folder with + to browse its files here.");

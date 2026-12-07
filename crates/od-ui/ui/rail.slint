@@ -165,14 +165,19 @@ export component TreeItem inherits Rectangle {
     // The x that takes a list out of the tree — the same gesture the
     // Explorer's folders already have. Above the drop zone and the row's
     // touch area, or the click never reaches it.
-    if root.removable && (touch.has-hover || root.selected): Rectangle {
+    if root.removable: Rectangle {
         accessible-id: root.labelled ? root.a11y + ".remove" : ""; accessible-role: button;
         accessible-label: TooltipState.name-for(self.accessible-id, @tr("Remove {} from the lists", root.item.name), @tr("Remove this list — ⌘Z brings it back"));
         x: parent.width - (root.can-add && (root.item.kind == "playlist" || root.item.kind == "set") ? 56px : 26px);
         y: 3px; width: 22px; height: parent.height - 6px;
-        background: rm.has-hover ? Theme.fault : transparent;
+        // Always there (a hover-only target disappears as the pointer
+        // reaches it); it lights up under the pointer.
+        background: rm.has-hover ? Theme.fault : touch.has-hover ? Theme.plate : transparent;
         border-radius: Theme.r-control;
-        Glyph { kind: "close"; tone: rm.has-hover ? Theme.bone : Theme.bone-3; }
+        Glyph {
+            kind: "close";
+            tone: rm.has-hover ? Theme.bone : root.selected ? Theme.bone-2 : Theme.bone-3.with-alpha(0.6);
+        }
         rm := TipArea {
             tooltip: @tr("Remove this list — ⌘Z brings it back");
             mouse-cursor: pointer;

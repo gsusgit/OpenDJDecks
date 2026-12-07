@@ -1078,6 +1078,10 @@ pub(crate) fn poll(app: &App) {
                     }
                     record.map(|t| t.tags.title).unwrap_or_default()
                 };
+                // Asked for by hand, so it goes ahead of the automatic batch:
+                // the queue jumps decks and stem separation instead of
+                // waiting for them.
+                crate::browser::request_analysis(app, id);
                 let _ = app.analysis.wake.send(());
                 app.status(format!("Added {title} to the collection — analysing"));
                 changed = true;
@@ -1167,9 +1171,11 @@ fn remove_root(app: &App, row: i32) {
         let mut st = app.state.borrow_mut();
         let st = &mut *st;
         let Some(path) = st.explorer.path_of(row) else {
+            app.status("Select a folder of the Explorer first");
             return;
         };
         if !st.explorer.roots.contains(&path) {
+            app.status("Only the folders you added can be removed here");
             return;
         }
         st.explorer.roots.retain(|r| *r != path);
