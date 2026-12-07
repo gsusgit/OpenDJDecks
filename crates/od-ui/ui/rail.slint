@@ -59,6 +59,8 @@ export component TreeItem inherits Rectangle {
     callback clicked();
     callback toggled();
     callback add();
+    // Remove this list (folder, playlist, set or smart list) from the tree.
+    callback remove();
     // Something was dropped after dragging this node: DragState.target.
     callback dropped(int);
     height: Theme.touch ? 44px : 26px;
@@ -115,9 +117,14 @@ export component TreeItem inherits Rectangle {
     if root.item.on-device: Rectangle {
         x: parent.width - 46px; y: 9px; width: 1px; height: 8px; background: Theme.live;
     }
+    // Anything the tree can delete: a folder, playlist, set or smart list
+    // (the fixed rows — ALL, a stick — carry no id of their own).
+    property <bool> removable: root.labelled && root.item.id >= 0
+        && root.item.kind != "all" && root.item.kind != "stick";
     Text {
         x: parent.width - 40px; width: 32px; height: parent.height;
         text: root.item.kind == "folder" ? "" : root.item.count;
+        visible: !(root.removable && touch.has-hover);
         horizontal-alignment: right;
         font-family: Theme.family; font-size: Theme.control; color: Theme.bone-3;
         vertical-alignment: center;
@@ -142,6 +149,22 @@ export component TreeItem inherits Rectangle {
                 DragState.target = 0;
                 DragState.kind = "tracks";
             }
+        }
+    }
+    // The x that takes a list out of the tree — the same gesture the
+    // Explorer's folders already have.
+    if root.removable && touch.has-hover: Rectangle {
+        accessible-id: root.labelled ? root.a11y + ".remove" : ""; accessible-role: button;
+        accessible-label: TooltipState.name-for(self.accessible-id, @tr("Remove {} from the lists", root.item.name), @tr("Remove this list — ⌘Z brings it back"));
+        x: parent.width - (root.can-add && (root.item.kind == "playlist" || root.item.kind == "set") ? 56px : 26px);
+        y: 3px; width: 22px; height: parent.height - 6px;
+        background: rm.has-hover ? Theme.fault : transparent;
+        border-radius: Theme.r-control;
+        Glyph { kind: "close"; tone: rm.has-hover ? Theme.bone : Theme.bone-3; }
+        rm := TipArea {
+            tooltip: @tr("Remove this list — ⌘Z brings it back");
+            mouse-cursor: pointer;
+            clicked => { root.remove(); }
         }
     }
     if root.can-add && touch.has-hover && (root.item.kind == "playlist" || root.item.kind == "set"): Rectangle {

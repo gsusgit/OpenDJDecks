@@ -272,6 +272,8 @@ export component Sidebar inherits Rectangle {
     callback select-node(int);
     callback toggle-node(int);
     callback add-to-node(int);
+    // Takes a list (folder included) out of the tree.
+    callback remove-node(int);
     callback create-node(string);
     callback select-section(string);
     callback open-device(int);
@@ -514,6 +516,7 @@ export component Sidebar inherits Rectangle {
                     clicked => { root.select-node(r.id); }
                     toggled => { root.toggle-node(r.id); }
                     add => { root.add-to-node(r.id); }
+                    remove => { root.remove-node(r.id); }
                     dropped(t) => { root.node-dropped(r.id, t); }
                 }
                 ex-h := Heading { action-label: "browser.tree.add-explorer"; label: @tr("EXPLORER"); action: "plus"; tooltip: @tr("Add a folder to browse"); act => { root.explorer-add-root(); } }

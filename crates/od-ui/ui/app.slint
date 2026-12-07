@@ -441,6 +441,8 @@ export component AppWindow inherits Window {
     callback set-mode(string);
     callback select-node(int);
     callback toggle-node(int);
+    // Takes a list (folder included) out of the tree.
+    callback remove-node(int);
     callback add-to-node(int);
     callback create-node(string);
     callback rename-node(string);
@@ -1018,6 +1020,7 @@ export component AppWindow inherits Window {
                         explorer-remove-root(i) => { root.explorer-remove-root(i); }
                         select-node(id) => { root.select-node(id); }
                         toggle-node(id) => { root.toggle-node(id); }
+                        remove-node(id) => { root.remove-node(id); }
                         add-to-node(id) => { root.add-to-node(id); }
                         create-node(k) => { root.create-node(k); }
                         select-section(s) => { root.select-section(s); }

@@ -568,6 +568,23 @@ fn select_node(app: &App, id: i32) {
     select_node_with(app, id, true);
 }
 
+/// Takes a list out of the tree (a folder takes what it holds with it); the
+/// journal keeps the whole subtree, so ⌘Z brings it back.
+fn remove_node(app: &App, id: i32) {
+    if id < 0 || app.guard_read_only() || app.guard_locked(crate::perform_lock::Blocked::Delete) {
+        return;
+    }
+    let node = NodeId(id as i64);
+    let open = app.state.borrow().browser.node;
+    let r = app.state.borrow_mut().lib.delete_node(node);
+    if app.report(r).is_some() {
+        if open == Some(node) {
+            app.state.borrow_mut().browser.node = None;
+        }
+        app.after_edit("Deleted — ⌘Z brings it back");
+    }
+}
+
 /// Opens a tree entry; with `expand`, a folder (or an AUTO SORT group) also
 /// opens, as a click does. The controller's encoder passes over folders
 /// without opening them.
@@ -751,6 +768,7 @@ pub(crate) fn wire(app: &Rc<App>) {
             }
         }
     }));
+    ui.on_remove_node(handler!(app, |a, id: i32| remove_node(&a, id)));
     ui.on_remove_selected(handler!(app, |a| remove_selected(&a)));
     ui.on_search(handler!(app, |a, q: SharedString| {
         {
