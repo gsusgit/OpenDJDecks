@@ -1297,8 +1297,12 @@ pub(crate) fn refresh_analysis(app: &App) {
             .map(|l| (TARGET_LUFS - l).clamp(-12.0, 12.0))
             .unwrap_or(0.0);
         swaps.push((i, m.id, m.source.clone(), m.grid.clone(), m.musical_key));
-        // Rebuild the per-track view parts on the next frame.
+        // Rebuild the per-track view parts on the next frame — the waveform
+        // lane included: on a first-ever load its tiles were drawn from the
+        // still empty waveform and nothing would ask for them again (UI-07).
         d.views.lanes[i].track = None;
+        d.scroll[i].redraw();
+        d.overlay_scroll[i].redraw();
     }
     let (cache, tx) = (d.stem_cache.clone(), d.prepared_tx.clone());
     drop(d);
@@ -1316,6 +1320,11 @@ pub(crate) fn refresh_analysis(app: &App) {
             None,
             Some(Swap::Analysis),
         );
+    }
+    // The lane is rebuilt now rather than on the next engine update: a deck
+    // that is stopped sends none (UI-07).
+    if let Some(state) = engine::snapshot(app) {
+        project(app, &state);
     }
 }
 
@@ -2086,9 +2095,12 @@ pub(crate) fn project(app: &App, state: &EngineState) {
         // A track being loaded shows at once; a just-loaded one also while
         // the engine state has not caught up yet.
         let playable = d.loaded[i].as_ref().filter(|m| Some(m.id) == s.track);
-        let meta = d.pending[i]
-            .as_ref()
-            .or(playable)
+        // A track that has arrived but that the engine has not picked up yet
+        // (it happens on every load, for a few frames): with the deck stopped
+        // nothing else refreshes the lane, so it drew nothing and stayed black
+        // (UI-07). Draw what is already loaded while the engine catches up.
+        let arrived = d.loaded[i].as_ref().filter(|_| !s.playing);
+        let meta = d.pending[i].as_ref().or(playable).or(arrived)
             .or_else(|| d.loaded[i].as_ref().filter(|_| s.track.is_none()));
         // Shown but not in the engine yet.
         let loading = meta.is_some() && (d.pending[i].is_some() || playable.is_none());
