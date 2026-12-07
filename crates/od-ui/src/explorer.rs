@@ -65,6 +65,9 @@ pub(crate) struct ExplorerFile {
     pub plays: u32,
     pub bitrate: u32,
     pub missing: bool,
+    /// Content hash, once the file is in the collection: the STEMS column
+    /// asks the cache by it.
+    pub hash: Option<od_core::ContentHash>,
 }
 
 impl ExplorerFile {
@@ -111,6 +114,7 @@ impl ExplorerFile {
             plays: t.play_count,
             bitrate: t.bit_rate.unwrap_or(0),
             missing: t.missing,
+            hash: Some(t.content_hash.clone()),
         }
     }
 }
@@ -723,6 +727,26 @@ pub(crate) fn refresh_files(app: &App) {
             r.played = rec.played.contains(&TrackId(r.id as _));
         }
     }
+    // STEMS in a folder: the same cache and the same batch the lists show.
+    // Only a file that is already in the collection can have them.
+    if !ro && browser::stems_shown(&st) {
+        let decks = app.decks.borrow();
+        let cache = decks.stem_cache();
+        for (row, f) in rows.iter_mut().zip(ex.files.iter()) {
+            let (Some(id), Some(hash)) = (f.track, f.hash.as_ref()) else {
+                continue;
+            };
+            let cached = crate::stems_batch::cached(&cache, hash);
+            let state = match (decks.stem_running(id), decks.stem_waiting(id)) {
+                (Some(p), _) if !cached => crate::stems_batch::TrackStems::Running(p),
+                (_, true) if !cached => crate::stems_batch::TrackStems::Queued,
+                _ => crate::stems_batch::track_state(id, cached),
+            };
+            let (key, text) = state.view();
+            row.stems = key.into();
+            row.stems_text = text.into();
+        }
+    }
     app.browser.tracks.sync(rows, browser::same_row);
     let total: f64 = ex.files.iter().map(|f| f.duration).sum();
     let ui = &app.ui;
@@ -964,6 +988,44 @@ pub(crate) fn import_selection(app: &App) {
     }
     if queued == 0 {
         app.status("Already in the collection");
+    }
+}
+
+/// Row menu **Analyse** in an open folder: a file that is not in the
+/// collection is added first (the analysis worker picks it up when the
+/// import lands); one that is already there is queued again.
+pub(crate) fn analyse_selection(app: &App) {
+    let files: Vec<ExplorerFile> = {
+        let st = app.state.borrow();
+        if st.explorer.open.is_none() {
+            return;
+        }
+        st.browser
+            .selection
+            .iter()
+            .filter_map(|i| st.explorer.files.get(*i).cloned())
+            .collect()
+    };
+    let (mut known, mut added) = (0, 0);
+    for f in files {
+        match f.track {
+            Some(id) => {
+                crate::browser::request_analysis(app, id);
+                known += 1;
+            }
+            None => {
+                start_import(app, f, LoadTarget::Collection);
+                added += 1;
+            }
+        }
+    }
+    let _ = app.analysis.wake.send(());
+    if added > 0 {
+        app.status(format!(
+            "Adding {added} to the collection — {known} already queued for analysis"
+        ));
+    } else if known > 0 {
+        app.status("Queued for analysis");
     }
 }
 

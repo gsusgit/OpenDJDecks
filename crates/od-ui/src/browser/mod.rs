@@ -1265,9 +1265,10 @@ pub(crate) fn match_shown(st: &crate::state::AppState) -> bool {
 }
 
 /// The STEMS column is on screen.
+/// Whether the STEMS column is shown. A folder gets it too: a file that is
+/// already in the collection shows its stems there, the rest stay blank.
 pub(crate) fn stems_shown(st: &crate::state::AppState) -> bool {
     !st.config.kiosk
-        && st.explorer.open.is_none()
         && columns::sanitize(&st.settings.browser.columns).iter().any(|c| c == "stems")
 }
 
@@ -1314,6 +1315,21 @@ fn edit_tags(app: &App, f: impl Fn(&mut od_core::TrackTags), done: &str) {
 }
 
 /// Track row context menu.
+/// Queues `id` for analysis again: zeroing the version is what the worker
+/// looks for when it wakes.
+pub(crate) fn request_analysis(app: &App, id: od_core::TrackId) {
+    let _ = app.state.borrow().lib.conn().execute(
+        "UPDATE track SET analysis_version = 0 WHERE id = ?1",
+        [id.0],
+    );
+    app.analysis
+        .control
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .requested
+        .push(id);
+}
+
 fn row_menu(app: &App, i: usize, action: &str) {
     // Right-click acts on the clicked row, keeping a selection it belongs to.
     if !app.state.borrow().browser.selection.contains(&i) {
@@ -1361,18 +1377,15 @@ fn row_menu(app: &App, i: usize, action: &str) {
             if app.guard_read_only() {
                 return;
             }
+            // A folder of the Explorer: a file that is not in the collection
+            // has nothing to analyse yet, so it is added first.
+            if app.state.borrow().explorer.open.is_some() {
+                crate::explorer::analyse_selection(app);
+                return;
+            }
             let ids = app.state.borrow().selected_ids();
             for id in &ids {
-                let _ = app.state.borrow().lib.conn().execute(
-                    "UPDATE track SET analysis_version = 0 WHERE id = ?1",
-                    [id.0],
-                );
-                app.analysis
-                    .control
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .requested
-                    .push(*id);
+                request_analysis(app, *id);
             }
             let _ = app.analysis.wake.send(());
             app.status("Queued for analysis");
