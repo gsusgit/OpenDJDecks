@@ -151,9 +151,21 @@ export component TreeItem inherits Rectangle {
             }
         }
     }
+    // Tracks dropped on a list; nodes dropped on a folder (into it) or a
+    // list (before it).
+    if root.can-add && touch.has-hover && (root.item.kind == "playlist" || root.item.kind == "set"): Rectangle {
+        accessible-id: root.labelled ? root.a11y + ".add" : ""; accessible-role: button;
+        accessible-label: TooltipState.name-for(self.accessible-id, "", @tr("Add the selected tracks to this list"));
+        x: parent.width - 30px; y: 3px; width: 26px; height: parent.height - 6px;
+        background: Theme.plate-raised;
+        border-width: 1px; border-color: Theme.live;
+        Glyph { kind: "plus"; tone: Theme.bone; }
+        TipArea { tooltip: @tr("Add the selected tracks to this list"); mouse-cursor: pointer; clicked => { root.add(); } }
+    }
     // The x that takes a list out of the tree — the same gesture the
-    // Explorer's folders already have.
-    if root.removable && touch.has-hover: Rectangle {
+    // Explorer's folders already have. Above the drop zone and the row's
+    // touch area, or the click never reaches it.
+    if root.removable && (touch.has-hover || root.selected): Rectangle {
         accessible-id: root.labelled ? root.a11y + ".remove" : ""; accessible-role: button;
         accessible-label: TooltipState.name-for(self.accessible-id, @tr("Remove {} from the lists", root.item.name), @tr("Remove this list — ⌘Z brings it back"));
         x: parent.width - (root.can-add && (root.item.kind == "playlist" || root.item.kind == "set") ? 56px : 26px);
@@ -166,23 +178,6 @@ export component TreeItem inherits Rectangle {
             mouse-cursor: pointer;
             clicked => { root.remove(); }
         }
-    }
-    if root.can-add && touch.has-hover && (root.item.kind == "playlist" || root.item.kind == "set"): Rectangle {
-        accessible-id: root.labelled ? root.a11y + ".add" : ""; accessible-role: button;
-        accessible-label: TooltipState.name-for(self.accessible-id, "", @tr("Add the selected tracks to this list"));
-        x: parent.width - 30px; y: 3px; width: 26px; height: parent.height - 6px;
-        background: Theme.plate-raised;
-        border-width: 1px; border-color: Theme.live;
-        Glyph { kind: "plus"; tone: Theme.bone; }
-        TipArea { tooltip: @tr("Add the selected tracks to this list"); mouse-cursor: pointer; clicked => { root.add(); } }
-    }
-    // Tracks dropped on a list; nodes dropped on a folder (into it) or a
-    // list (before it).
-    DropZone {
-        width: parent.width; height: parent.height;
-        id: DragTargets.tree + root.item.id;
-        accepts: "any";
-        enabled: root.labelled && (DragState.kind == "tracks" ? root.takes-tracks : root.item.id >= 0 && DragState.source != root.item.id);
     }
 }
 
