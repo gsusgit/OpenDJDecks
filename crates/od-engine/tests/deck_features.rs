@@ -450,6 +450,34 @@ fn saved_loops_are_recalled() {
     assert_eq!(rig.state().decks[0].loop_state.beats, Some(64.0));
 }
 
+/// A roll catches the beat it is pressed on: with QUANTIZE on it starts on
+/// the grid line *closest* to the press, exactly as LOOP does, instead of on
+/// the line before it (which made the roll replay the hit later).
+#[test]
+fn a_roll_starts_on_the_nearest_grid_line() {
+    // 120 BPM: one beat every 0.5 s.
+    let mut rig = Rig::new(2);
+    rig.deck(0, DeckCommand::Load(ramp_track(1, 20.0, 120.0)));
+    rig.send(Command::SetQuantize(true));
+    rig.deck(0, DeckCommand::Seek { seconds: 0.8 }); // beat 1.6
+    rig.render(1);
+    rig.deck(
+        0,
+        DeckCommand::LoopRoll {
+            beats: 1.0,
+            on: true,
+        },
+    );
+    rig.render(1);
+    let st = rig.state().decks[0];
+    assert_eq!(
+        (st.loop_state.start, st.loop_state.end),
+        (Some(1.0), Some(1.5)),
+        "roll starts on beat 2, the nearest line, not on beat 1"
+    );
+    assert!(st.loop_state.roll && st.loop_state.active);
+}
+
 #[test]
 fn slicer_retriggers_slices_on_the_grid() {
     let mut rig = Rig::new(2);

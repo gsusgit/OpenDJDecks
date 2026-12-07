@@ -1292,7 +1292,9 @@ impl Deck {
                 self.slip_diverged = true;
             }
             self.roll = true;
-            let (s, e) = self.auto_loop_range(beats, ctx.quantize, false);
+            // The nearest grid line, exactly as LOOP does: a roll pressed on
+            // the beat starts on it instead of on the line before.
+            let (s, e) = self.auto_loop_range(beats, ctx.quantize, true);
             self.loop_in = Some(s);
             self.loop_out = Some(e);
             self.loop_beats = Some(beats);
