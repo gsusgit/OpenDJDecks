@@ -311,6 +311,9 @@ pub(crate) fn frame(app: &App, state: &EngineState) {
 
 /// A clean quit: nothing to offer next time.
 pub(crate) fn clean_exit(app: &App) {
+    // What the console has to remember (UI-08/UI-09): crossfader sides, the
+    // Channel FX and the FX units. Stored before the session file is closed.
+    crate::preferences::remember_console(app);
     let path = session_path(&app.state.borrow().config.library_path);
     let snap = Snapshot {
         saved: now_unix(),

@@ -144,6 +144,41 @@ pub struct MixerSettings {
     pub crossfader_curve: String,
     /// Level every track by its analysed loudness.
     pub auto_gain: bool,
+    /// Per-channel state that must survive a restart (UI-09): the crossfader
+    /// side, the Channel FX (the filter is one of them) and its amount.
+    pub channels: Vec<ChannelMemory>,
+    /// The setup of the tempo FX units (UI-08), including their multi slots.
+    /// Whether a unit is switched **on** is deliberately not kept: nothing
+    /// should come up already effecting the sound.
+    pub units: Vec<UnitMemory>,
+}
+
+/// One mixer channel remembered between runs (UI-09).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ChannelMemory {
+    /// Crossfader side: `"a"`, `"b"` or `"thru"`.
+    pub xf: String,
+    /// Channel FX name (`fx::channel_fx_kind` reads it back).
+    pub channel_fx: String,
+    pub channel_fx_amount: f32,
+}
+
+/// One tempo FX unit remembered between runs (UI-08).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UnitMemory {
+    /// FX name (`fx::kind_from_name` reads it back).
+    pub kind: String,
+    pub level: f32,
+    pub beats: f32,
+    pub param: f32,
+    /// `fx::target_number`: master, a channel, the sampler or a stem part.
+    pub target: i32,
+    /// Multi mode: three effects in a chain.
+    pub multi: bool,
+    /// Slots 1 and 2 of a unit in multi mode (slot 0 is the unit itself).
+    pub slots: Vec<UnitMemory>,
 }
 
 impl Default for MixerSettings {
@@ -153,6 +188,8 @@ impl Default for MixerSettings {
             fader_curve: "smooth".into(),
             crossfader_curve: "constant_power".into(),
             auto_gain: true,
+            channels: Vec::new(),
+            units: Vec::new(),
         }
     }
 }
@@ -1210,6 +1247,46 @@ mod tests {
     }
 
     #[test]
+    fn the_console_state_survives_the_settings_store() {
+        let mut s = Settings::default();
+        s.mixer.channels = vec![
+            ChannelMemory {
+                xf: "b".into(),
+                channel_fx: "echo".into(),
+                channel_fx_amount: -0.4,
+            },
+            ChannelMemory {
+                xf: "thru".into(),
+                channel_fx: "filter".into(),
+                channel_fx_amount: 0.25,
+            },
+        ];
+        s.mixer.units = vec![UnitMemory {
+            kind: "ping_pong".into(),
+            level: 0.3,
+            beats: 0.75,
+            param: -0.2,
+            target: 2,
+            multi: true,
+            slots: vec![UnitMemory {
+                kind: "reverb".into(),
+                level: 0.6,
+                beats: 1.5,
+                param: 0.0,
+                target: 2,
+                multi: false,
+                slots: Vec::new(),
+            }],
+        }];
+        let back = Settings::from_json(&s.to_json()).unwrap();
+        assert_eq!(back.mixer.channels, s.mixer.channels);
+        assert_eq!(back.mixer.units, s.mixer.units);
+        // An older store without the new fields still loads.
+        let old = Settings::default();
+        let back = Settings::from_json(&old.to_json()).unwrap();
+        assert!(back.mixer.channels.is_empty() && back.mixer.units.is_empty());
+    }
+
     fn values_from_other_software_are_applied() {
         let mut s = Settings::default();
         let v = |k: &str, x: &str| (k.to_string(), x.to_string());

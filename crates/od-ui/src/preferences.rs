@@ -133,6 +133,24 @@ pub(crate) fn mixer_settings(s: &Settings, channels: usize) -> Vec<Command> {
             c,
             ChannelCommand::SetAutoGain(s.mixer.auto_gain),
         ));
+        // What the DJ set by hand last time (UI-09): the crossfader side and
+        // the Channel FX, the filter among them.
+        if let Some(m) = s.mixer.channels.get(c) {
+            let side = match m.xf.as_str() {
+                "a" => od_engine::XfAssign::A,
+                "b" => od_engine::XfAssign::B,
+                _ => od_engine::XfAssign::Thru,
+            };
+            out.push(Command::Channel(c, ChannelCommand::SetCrossfaderAssign(side)));
+            out.push(Command::Channel(
+                c,
+                ChannelCommand::SetChannelFx(crate::fx::channel_fx_kind(&m.channel_fx)),
+            ));
+            out.push(Command::Channel(
+                c,
+                ChannelCommand::SetChannelFxAmount(m.channel_fx_amount),
+            ));
+        }
     }
     out.push(Command::Mixer(MixerCommand::SetCrossfaderCurve(xf)));
     out
@@ -148,7 +166,90 @@ pub(crate) fn engine_settings(s: &Settings, decks: usize) -> Vec<Command> {
     out.push(Command::SetQuantize(s.deck.quantize));
     out.extend(mixer_settings(s, decks));
     out.extend(crate::routing::engine_commands(s));
+    out.extend(fx_unit_commands(&s.mixer.units));
     out
+}
+
+/// The tempo FX units as they were left (UI-08). Nothing is switched on:
+/// a unit comes back set up, not effecting the sound.
+fn fx_unit_commands(units: &[crate::settings::UnitMemory]) -> Vec<Command> {
+    let kind_of = |name: &str| crate::fx::kind_from_name(name).unwrap_or(od_engine::TempoFxKind::Echo);
+    let mut out = Vec::new();
+    for (u, m) in units.iter().enumerate() {
+        let unit = |cmd| Command::TempoFx(u, cmd);
+        out.push(unit(od_engine::TempoFxCommand::SetKind(kind_of(&m.kind))));
+        out.push(unit(od_engine::TempoFxCommand::SetTarget(
+            crate::fx::target_from_number(m.target),
+        )));
+        out.push(unit(od_engine::TempoFxCommand::SetLevel(m.level)));
+        out.push(unit(od_engine::TempoFxCommand::SetBeats(m.beats)));
+        out.push(unit(od_engine::TempoFxCommand::SetParam(m.param)));
+        out.push(Command::SetTempoFxMulti(u, m.multi));
+        for (i, slot) in m.slots.iter().enumerate() {
+            let at_slot = i + 1;
+            let at = |cmd| Command::TempoFxSlot {
+                unit: u,
+                slot: at_slot,
+                cmd,
+            };
+            out.push(at(od_engine::TempoFxCommand::SetKind(kind_of(&slot.kind))));
+            out.push(at(od_engine::TempoFxCommand::SetLevel(slot.level)));
+            out.push(at(od_engine::TempoFxCommand::SetBeats(slot.beats)));
+            out.push(at(od_engine::TempoFxCommand::SetParam(slot.param)));
+        }
+    }
+    out
+}
+
+/// Copies the console state that has to survive a restart into the settings
+/// and stores them (UI-08/UI-09): the crossfader side and the Channel FX of
+/// every channel, and the FX unit setup. Called on a clean exit.
+pub(crate) fn remember_console(app: &App) {
+    let Some(state) = crate::engine::snapshot(app) else {
+        return;
+    };
+    let unit_memory = |u: &od_engine::TempoFxState| crate::settings::UnitMemory {
+        kind: crate::fx::kind_name(u.kind).into(),
+        level: u.level,
+        beats: u.beats,
+        param: u.param,
+        target: crate::fx::target_number(u.target),
+        multi: false,
+        slots: Vec::new(),
+    };
+    let channels: Vec<crate::settings::ChannelMemory> = (0..state.decks_count)
+        .map(|c| {
+            let ch = &state.channels[c];
+            crate::settings::ChannelMemory {
+                xf: match ch.xf_assign {
+                    od_engine::XfAssign::A => "a",
+                    od_engine::XfAssign::B => "b",
+                    od_engine::XfAssign::Thru => "thru",
+                }
+                .into(),
+                channel_fx: crate::fx::channel_fx_name(ch.channel_fx).into(),
+                channel_fx_amount: ch.channel_fx_amount,
+            }
+        })
+        .collect();
+    let units: Vec<crate::settings::UnitMemory> = state
+        .tempo_fx
+        .iter()
+        .enumerate()
+        .map(|(u, unit)| {
+            let mut m = unit_memory(unit);
+            m.multi = state.tempo_fx_multi[u.min(state.tempo_fx_multi.len() - 1)];
+            m.slots = state.tempo_fx_slots[u]
+                .iter()
+                .map(unit_memory)
+                .collect();
+            m
+        })
+        .collect();
+    app.state.borrow_mut().change_settings(|s| {
+        s.mixer.channels = channels.clone();
+        s.mixer.units = units.clone();
+    });
 }
 
 /// Starting zoom of the deck waveforms (`decks.zoom`, 1 = 8 s across) for

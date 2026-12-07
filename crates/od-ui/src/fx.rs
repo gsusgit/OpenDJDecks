@@ -146,6 +146,52 @@ pub(crate) fn channel_fx_kind(name: &str) -> ChannelFxKind {
     }
 }
 
+/// Engine Channel FX → the name the settings keep (inverse of
+/// [`channel_fx_kind`]), for UI-08/UI-09.
+pub(crate) fn channel_fx_name(kind: ChannelFxKind) -> &'static str {
+    match kind {
+        ChannelFxKind::Filter => "filter",
+        ChannelFxKind::Noise => "noise",
+        ChannelFxKind::Space => "space",
+        ChannelFxKind::Crush => "crush",
+        ChannelFxKind::Echo => "echo",
+        ChannelFxKind::Pitch => "pitch",
+        ChannelFxKind::DubEcho => "dub_echo",
+        ChannelFxKind::Sweep => "sweep",
+        ChannelFxKind::Auto => "auto",
+    }
+}
+
+/// Engine Tempo FX kind → the name the settings keep (inverse of
+/// [`kind_from_name`]), for UI-08.
+pub(crate) fn kind_name(kind: TempoFxKind) -> &'static str {
+    match kind {
+        TempoFxKind::Echo => "echo",
+        TempoFxKind::LowCutEcho => "low_cut_echo",
+        TempoFxKind::Delay => "delay",
+        TempoFxKind::MultiTap => "multi_tap",
+        TempoFxKind::PingPong => "ping_pong",
+        TempoFxKind::Reverb => "reverb",
+        TempoFxKind::Flanger => "flanger",
+        TempoFxKind::Jet => "jet",
+        TempoFxKind::Phaser => "phaser",
+        TempoFxKind::Roll => "roll",
+        TempoFxKind::Stretch => "stretch",
+        TempoFxKind::SlipRoll => "slip_roll",
+        TempoFxKind::Filter => "filter",
+        TempoFxKind::ShepardSaw => "shepard_saw",
+        TempoFxKind::ShepardTri => "shepard_tri",
+        TempoFxKind::Trans => "trans",
+        TempoFxKind::Pitch => "pitch",
+        TempoFxKind::VinylBrake => "vinyl_brake",
+        TempoFxKind::Helix => "helix",
+        TempoFxKind::Spiral => "spiral",
+        TempoFxKind::BuildUp => "build_up",
+        TempoFxKind::Breakdown => "breakdown",
+        TempoFxKind::ReverseRoll => "reverse_roll",
+    }
+}
+
 /// Index of a Channel FX name in [`CHANNEL_FX`] (the panel order).
 pub(crate) fn channel_fx_index(name: &str) -> usize {
     CHANNEL_FX.iter().position(|n| *n == name).unwrap_or(0)
