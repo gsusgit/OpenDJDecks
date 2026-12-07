@@ -87,6 +87,10 @@ export component WaveLane inherits Rectangle {
     in property <bool> playhead-label;
     // Draws the incoming track over this lane when it plays (Perform).
     in property <bool> overlay-on;
+    // The deck's own waveform (Club player, a deck column) carries its own ±
+    // keys and zooms alone. The shared zone leaves this off: its one set of
+    // keys and its wheel move every lane at once.
+    in property <bool> zoom-keys;
     property <color> tone: Theme.deck-color(root.deck.deck);
     property <length> gutter: 44px;
     property <length> area: root.width - root.gutter;
@@ -382,8 +386,9 @@ export component WaveLane inherits Rectangle {
         }
     }
     // This deck's own zoom, on its waveform: the keys and the wheel move this
-    // lane alone, and a double-click puts it back.
-    if root.deck.loaded: Rectangle {
+    // lane alone, and a double-click puts it back. Only the deck's integrated
+    // lane asks for them; the shared zone keeps its single set.
+    if root.zoom-keys && root.deck.loaded: Rectangle {
         x: parent.width - 47px; y: 4px; width: 43px; height: 18px;
         border-radius: 3px; clip: true;
         background: Theme.ground.with-alpha(0.72);

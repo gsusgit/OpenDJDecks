@@ -316,6 +316,7 @@ export component ClubPlayer inherits Rectangle {
             max-height: 160px;
             vertical-stretch: 1;
             deck: root.deck; motion: root.motion;
+            zoom-keys: true;
             zoom(d) => { root.zoom(d); }
             zoom-reset => { root.zoom-reset(); }
         }

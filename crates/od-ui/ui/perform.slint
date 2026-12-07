@@ -1655,6 +1655,7 @@ component KioskDeck inherits Rectangle {
             accessible-id: "wave.lane\{root.deck.deck}";
             draggable: true;
             overlay-on: true;
+            zoom-keys: true;
             deck: root.deck;
             motion: root.motion;
             zoom(delta) => { root.zoom(delta); }
@@ -2988,8 +2989,8 @@ export component PerformView inherits Rectangle {
             overlay-on: true;
             deck: d;
             motion: root.lane-motion[d.deck - 1];
-            zoom(delta) => { root.zoom(d.deck, delta); }
-            zoom-reset => { root.zoom-reset(d.deck); }
+            zoom(delta) => { root.zoom(1, delta); root.zoom(2, delta); root.zoom(3, delta); root.zoom(4, delta); }
+            zoom-reset => { root.zoom-reset(1); root.zoom-reset(2); root.zoom-reset(3); root.zoom-reset(4); }
             cycle-counter => { root.cycle-counter(); }
             min-height: root.lane-min;
             preferred-height: PerformLayout.wave-size == 0 ? root.lane-min
@@ -3033,8 +3034,8 @@ export component PerformView inherits Rectangle {
                 horizontal-stretch: 1;
                 deck: d;
                 motion: root.lane-motion[d.deck - 1];
-                zoom(delta) => { root.zoom(d.deck, delta); }
-                zoom-reset => { root.zoom-reset(d.deck); }
+                zoom(delta) => { root.zoom(1, delta); root.zoom(2, delta); root.zoom(3, delta); root.zoom(4, delta); }
+                zoom-reset => { root.zoom-reset(1); root.zoom-reset(2); root.zoom-reset(3); root.zoom-reset(4); }
             }
         }
         // Decks (odd left, even right) with the mixer between them; the gaps

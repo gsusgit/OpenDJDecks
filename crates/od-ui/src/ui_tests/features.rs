@@ -164,20 +164,20 @@ fn waveform_zone_lanes_per_deck() {
     assert_eq!(lanes(&ui), 4);
 }
 
-/// Wheel over a lane zooms that lane alone; double-click resets that one.
+/// Wheel over a shared lane zooms every waveform at once; double-click
+/// resets them all.
 #[test]
 fn waveform_zoom_by_wheel() {
     let ui = Ui::open((1440, 900));
     perform(&ui);
     let z0 = ui.app.decks.borrow().zoom[0];
-    let other = ui.app.decks.borrow().zoom[1];
     ui.scroll("wave.lane1", 120.0);
     let z1 = ui.app.decks.borrow().zoom[0];
     assert!((z1 - z0).abs() > 1e-6, "zoom changed: {z0} → {z1}");
     assert_eq!(
         ui.app.decks.borrow().zoom[1],
-        other,
-        "deck 2 keeps its own zoom"
+        z1,
+        "the shared zone moves every lane"
     );
     ui.scroll("wave.lane1", -240.0);
     assert!(
@@ -185,19 +185,10 @@ fn waveform_zoom_by_wheel() {
         "zoom changes back the other way"
     );
     ui.double_click("wave.lane1");
-    assert_eq!(
-        ui.app.decks.borrow().zoom[0],
-        1.0,
-        "double-click resets this lane"
-    );
-    assert_eq!(
-        ui.app.decks.borrow().zoom[1],
-        other,
-        "and leaves the other lanes alone"
-    );
+    assert_eq!(ui.app.decks.borrow().zoom, [1.0; crate::decks::DECKS]);
 }
 
-/// The ± keys sit on the deck's own waveform and move only that deck.
+/// The ± keys live on the deck's own waveform (Club) and move only that deck.
 #[test]
 fn waveform_zoom_keys_are_per_deck() {
     let ui = Ui::open((1440, 900));
@@ -208,6 +199,14 @@ fn waveform_zoom_keys_are_per_deck() {
     assert!(
         ui.wait_until(30.0, |u| deck_title(u, 1) == title),
         "deck 1 loaded"
+    );
+    // The shared zone keeps one set of keys, at its left; no per-lane keys.
+    assert!(!ui.has("wave.zoom-in1"), "no keys in the shared zone");
+    ui.app.ui.global::<crate::Club>().invoke_set_enabled(true);
+    ui.pump(300);
+    assert!(
+        ui.has("wave.zoom-in1"),
+        "the deck's own waveform carries its keys"
     );
     let before = ui.app.decks.borrow().zoom[0];
     let other = ui.app.decks.borrow().zoom[1];
