@@ -479,6 +479,9 @@ export component TopBar inherits Rectangle {
     in property <float> master-meter;
     in property <float> master-hold;
     in property <bool> master-clip;
+    // From this point of the master meter the bar turns amber (−6 dB over the
+    // −60…0 dBFS scale, TECH-03a).
+    property <float> amber-at: 0.9;
     in property <string> clock;
     callback set-master-level(float);
     // macOS: room for the window buttons at the left; the bar's empty space
@@ -774,16 +777,22 @@ export component TopBar inherits Rectangle {
                 accessible-value: Math.round(clamp(root.master-meter, 0, 1) * 100) + "%";
                 width: 46px;
                 Rectangle { x: 0; y: (parent.height - 4px) / 2; width: parent.width; height: 4px; background: Theme.plate; }
+                // Green up to −6 dB, amber above it, red only while clipping.
                 Rectangle {
                     x: 0; y: (parent.height - 4px) / 2; height: 4px;
-                    width: parent.width * clamp(root.master-meter, 0, 1);
-                    background: root.master-clip ? Theme.fault : root.master-meter > 0.8 ? Theme.attention : Theme.live;
+                    width: parent.width * min(clamp(root.master-meter, 0, 1), root.amber-at);
+                    background: root.master-clip ? Theme.fault : Theme.live;
+                }
+                if root.master-meter > root.amber-at: Rectangle {
+                    x: parent.width * root.amber-at; y: (parent.height - 4px) / 2; height: 4px;
+                    width: parent.width * (clamp(root.master-meter, 0, 1) - root.amber-at);
+                    background: root.master-clip ? Theme.fault : Theme.attention;
                 }
                 // Peak hold: a 2px tick at the highest recent peak.
                 if root.master-hold > 0.01: Rectangle {
                     accessible-role: image; accessible-id: "topbar.master-hold"; accessible-value: Math.round(clamp(root.master-hold, 0, 1) * 100);
                     x: (parent.width - 2px) * clamp(root.master-hold, 0, 1); y: (parent.height - 8px) / 2; width: 2px; height: 8px;
-                    background: root.master-clip || root.master-hold > 0.99 ? Theme.fault : root.master-hold > 0.8 ? Theme.attention : Theme.bone;
+                    background: root.master-clip ? Theme.fault : root.master-hold >= root.amber-at ? Theme.attention : Theme.bone;
                 }
                 Caps { y: parent.height / 2 + 4px; text: @tr("MASTER"); font-size: Theme.label; }
             }

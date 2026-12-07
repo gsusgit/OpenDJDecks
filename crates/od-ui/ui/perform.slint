@@ -2423,10 +2423,12 @@ component ChannelStrip inherits Rectangle {
     property <color> tone: Theme.deck-color(root.ch.channel);
     // Larger knobs where there is room; the compact (mid) tier keeps 16 px.
     property <length> band: root.compact ? 16px : 24px;
-    // The meter is read over −48…0 dBFS (TECH-03a): amber from −6 dB and red
-    // from −1 dB, the master limiter's ceiling — the loudest a track gets.
-    property <float> meter-amber: 0.875;
-    property <float> meter-red: 0.979;
+    // The meter is read over −60…0 dBFS (TECH-03a). From −6 dB up (the last
+    // tenth of the bar) it turns amber, and only real clipping paints it red.
+    // Colour follows the level, not the peak: with the master limiter at
+    // −1 dB the peak sits at the ceiling almost always and the bar read red
+    // all the time.
+    property <float> meter-amber: 0.9;
     width: Theme.touch-mode ? 96px : root.roomy ? 56px : 50px;
     VerticalLayout {
         spacing: Theme.key-gap;
@@ -2515,11 +2517,17 @@ component ChannelStrip inherits Rectangle {
                 x: (parent.width - parent.fw) / 2 - Theme.key-gap - 4px; height: parent.height;
                 width: 4px;
                 background: Theme.ground;
+                // Body of the level in green up to −6 dB…
                 Rectangle {
+                    y: parent.height * (1 - min(clamp(root.ch.level, 0, 1), root.meter-amber));
+                    height: parent.height * min(clamp(root.ch.level, 0, 1), root.meter-amber);
+                    background: root.ch.clip ? Theme.fault : Theme.live;
+                }
+                // …and its top, in amber.
+                if root.ch.level > root.meter-amber: Rectangle {
                     y: parent.height * (1 - clamp(root.ch.level, 0, 1));
-                    height: parent.height * clamp(root.ch.level, 0, 1);
-                    background: root.ch.clip || root.ch.peak >= root.meter-red ? Theme.fault
-                        : root.ch.level >= root.meter-amber ? Theme.attention : Theme.live;
+                    height: parent.height * (clamp(root.ch.level, 0, 1) - root.meter-amber);
+                    background: root.ch.clip ? Theme.fault : Theme.attention;
                 }
                 if root.ch.hold > 0.01: Rectangle {
                     accessible-role: image;
@@ -2527,7 +2535,7 @@ component ChannelStrip inherits Rectangle {
                     accessible-value: Math.round(clamp(root.ch.hold, 0, 1) * 100);
                     y: (parent.height - 2px) * (1 - clamp(root.ch.hold, 0, 1));
                     height: 2px;
-                    background: root.ch.hold >= root.meter-red || root.ch.clip ? Theme.fault
+                    background: root.ch.clip ? Theme.fault
                         : root.ch.hold >= root.meter-amber ? Theme.attention : Theme.bone;
                 }
             }
