@@ -17,8 +17,8 @@ pub(crate) use columns::{refresh as apply_columns, toggle as toggle_column};
 #[cfg(test)]
 pub(crate) use sources::load_tag_list;
 pub(crate) use tracks::{
-    SortFields, art_px, art_sender, default_descending, key_distance, list_images, poll_artworks, refresh_tracks,
-    same_row, sort_key_known, sort_rows, KeyOrder,
+    SortFields, art_px, art_sender, colour_index, default_descending, key_distance, list_images,
+    poll_artworks, refresh_tracks, same_row, sort_key_known, sort_rows, KeyOrder,
 };
 pub(crate) use tree::{refresh_tree, stick_root_id};
 pub(crate) use sources::CREATED;

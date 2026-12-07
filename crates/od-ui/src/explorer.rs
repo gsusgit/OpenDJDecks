@@ -49,6 +49,22 @@ pub(crate) struct ExplorerFile {
     pub analysed: bool,
     /// Tags were read (or came from the library).
     pub tagged: bool,
+    // What the library knows about the file once it is in the collection
+    // (empty until then): the table paints these and the sort reads them,
+    // so a folder behaves like ALL tracks instead of a list of names.
+    pub album: String,
+    pub genre: String,
+    pub label: String,
+    pub comment: String,
+    pub rating: u8,
+    pub color: Option<od_core::CueColor>,
+    pub year: u16,
+    /// Full timestamp: the sort keeps the time of day, the column shows the
+    /// day only.
+    pub date_added: String,
+    pub plays: u32,
+    pub bitrate: u32,
+    pub missing: bool,
 }
 
 impl ExplorerFile {
@@ -84,6 +100,17 @@ impl ExplorerFile {
             track: Some(t.id),
             analysed: t.analysis_version >= od_analysis::ANALYSIS_VERSION,
             tagged: true,
+            album: t.tags.album.clone(),
+            genre: t.tags.genre.clone(),
+            label: t.tags.label.clone(),
+            comment: t.tags.comment.clone(),
+            rating: t.tags.rating,
+            color: t.tags.color,
+            year: t.tags.year.unwrap_or(0),
+            date_added: t.date_added.clone(),
+            plays: t.play_count,
+            bitrate: t.bit_rate.unwrap_or(0),
+            missing: t.missing,
         }
     }
 }
@@ -95,8 +122,17 @@ impl SortFields for ExplorerFile {
     fn artist(&self) -> &str {
         &self.artist
     }
+    fn album(&self) -> &str {
+        &self.album
+    }
     fn genre(&self) -> &str {
-        ""
+        &self.genre
+    }
+    fn label(&self) -> &str {
+        &self.label
+    }
+    fn comment(&self) -> &str {
+        &self.comment
     }
     fn bpm(&self) -> Option<f64> {
         self.bpm
@@ -105,13 +141,25 @@ impl SortFields for ExplorerFile {
         self.key
     }
     fn rating(&self) -> u8 {
-        0
+        self.rating
     }
     fn duration(&self) -> f64 {
         self.duration
     }
+    fn colour(&self) -> u8 {
+        browser::colour_index(self.color)
+    }
+    fn year(&self) -> u16 {
+        self.year
+    }
+    fn play_count(&self) -> u32 {
+        self.plays
+    }
+    fn bitrate(&self) -> u32 {
+        self.bitrate
+    }
     fn date_added(&self) -> &str {
-        ""
+        &self.date_added
     }
 }
 
@@ -548,7 +596,6 @@ pub(crate) fn file_rows(
     notation: od_core::KeyNotation,
     loaded: &[(TrackId, usize)],
     images: impl Fn(TrackId) -> (slint::Image, slint::Image),
-    record: impl Fn(TrackId) -> Option<od_library::TrackRecord>,
 ) -> Vec<TrackRow> {
     files
         .iter()
@@ -581,33 +628,40 @@ pub(crate) fn file_rows(
                     .unwrap_or(0),
                 ..Default::default()
             };
-            // A file already in the collection shows what the library
-            // knows about it (rating, genre, colour, …) in any column.
-            match f.track.and_then(&record) {
-                Some(t) => TrackRow {
-                    album: t.tags.album.into(),
-                    genre: t.tags.genre.into(),
-                    rating: t.tags.rating as i32,
-                    tag_color: t
-                        .tags
-                        .color
-                        .map(|c| slint::Color::from_rgb_u8(c.r, c.g, c.b))
-                        .unwrap_or(slint::Color::from_argb_u8(0, 0, 0, 0)),
-                    label: t.tags.label.into(),
-                    comment: t.tags.comment.into(),
-                    year: t.tags.year.map(|y| y.to_string()).unwrap_or_default().into(),
-                    date_added: t.date_added.get(..10).unwrap_or(&t.date_added).into(),
-                    plays: if t.play_count > 0 { t.play_count.to_string() } else { String::new() }.into(),
-                    bitrate: t
-                        .bit_rate
-                        .filter(|b| *b > 0)
-                        .map(|b| format!("{}k", (b + 500) / 1000))
-                        .unwrap_or_default()
-                        .into(),
-                    missing: t.missing,
-                    ..row
-                },
-                None => row,
+            // What the library knows about the file (empty until it is in
+            // the collection). The row already carries it — no query per
+            // file and per refresh.
+            TrackRow {
+                album: f.album.clone().into(),
+                genre: f.genre.clone().into(),
+                rating: f.rating as i32,
+                tag_color: f
+                    .color
+                    .map(|c| slint::Color::from_rgb_u8(c.r, c.g, c.b))
+                    .unwrap_or(slint::Color::from_argb_u8(0, 0, 0, 0)),
+                label: f.label.clone().into(),
+                comment: f.comment.clone().into(),
+                year: if f.year > 0 {
+                    f.year.to_string()
+                } else {
+                    String::new()
+                }
+                .into(),
+                date_added: f.date_added.get(..10).unwrap_or(&f.date_added).into(),
+                plays: if f.plays > 0 {
+                    f.plays.to_string()
+                } else {
+                    String::new()
+                }
+                .into(),
+                bitrate: if f.bitrate > 0 {
+                    format!("{}k", (f.bitrate + 500) / 1000)
+                } else {
+                    String::new()
+                }
+                .into(),
+                missing: f.missing,
+                ..row
             }
         })
         .collect()
@@ -662,7 +716,6 @@ pub(crate) fn refresh_files(app: &App) {
         st.settings.key_notation(),
         &loaded,
         images,
-        |id| st.lib.track(id).ok(),
     );
     if !ro {
         let rec = app.recorder.borrow();
@@ -977,18 +1030,34 @@ pub(crate) fn poll(app: &App) {
     }
 }
 
-/// Re-reads library data (analysis results) of files in the open folder.
+/// Re-reads the library side of the open folder: analysis results, tags,
+/// rating, ADDED, plays.
+///
+/// A file that was not in the collection when the folder was listed is also
+/// matched **by path**, so a download played or sent to analysis from here
+/// starts showing what the library knows the moment it enters — instead of
+/// staying a bare file name until the folder is opened again.
 pub(crate) fn refresh_library_data(app: &App) {
     let mut st = app.state.borrow_mut();
     if st.explorer.open.is_none() {
         return;
     }
-    let updates: Vec<(usize, od_library::TrackRecord)> = st
+    let pending: Vec<(usize, PathBuf)> = st
         .explorer
         .files
         .iter()
         .enumerate()
-        .filter_map(|(i, f)| f.track.and_then(|t| st.lib.track(t).ok()).map(|t| (i, t)))
+        .map(|(i, f)| (i, f.path.clone()))
+        .collect();
+    let updates: Vec<(usize, od_library::TrackRecord)> = pending
+        .into_iter()
+        .filter_map(|(i, path)| {
+            let looked = match st.explorer.files[i].track {
+                Some(id) => st.lib.track(id).ok(),
+                None => st.lib.track_by_path(&path).ok().flatten(),
+            };
+            looked.map(|t| (i, t))
+        })
         .collect();
     for (i, t) in updates {
         let path = st.explorer.files[i].path.clone();
@@ -1387,6 +1456,40 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_sorts_by_the_library_columns() {
+        // ADDED, rating and the rest used to compare empty rows here: the
+        // folder never reordered. It reads the fields the row carries now.
+        let mut st = ExplorerState::default();
+        st.files = vec![
+            ExplorerFile {
+                path: "/b".into(),
+                title: "Beta".into(),
+                date_added: "2026-12-07T10:00:00Z".into(),
+                rating: 2,
+                plays: 9,
+                ..Default::default()
+            },
+            ExplorerFile {
+                path: "/a".into(),
+                title: "Alpha".into(),
+                date_added: "2026-12-01T10:00:00Z".into(),
+                rating: 5,
+                plays: 1,
+                ..Default::default()
+            },
+        ];
+        let mut sel = BTreeSet::new();
+        st.sort("date_added", false, &mut sel, browser::KeyOrder::Circle);
+        assert_eq!(st.files[0].title, "Alpha", "oldest first");
+        st.sort("date_added", true, &mut sel, browser::KeyOrder::Circle);
+        assert_eq!(st.files[0].title, "Beta", "newest first");
+        st.sort("rating", true, &mut sel, browser::KeyOrder::Circle);
+        assert_eq!(st.files[0].title, "Alpha");
+        st.sort("play_count", true, &mut sel, browser::KeyOrder::Circle);
+        assert_eq!(st.files[0].title, "Beta");
+    }
+
+    #[test]
     fn sorting_keeps_selection_on_files() {
         let mut st = ExplorerState::default();
         st.files = vec![
@@ -1416,7 +1519,6 @@ mod tests {
             od_core::KeyNotation::default(),
             &[],
             |_| Default::default(),
-            |_| None,
         );
         assert_eq!(rows[0].bpm, "130.0");
         assert!(rows[1].selected);
