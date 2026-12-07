@@ -37,6 +37,9 @@ export global DeckLayout {
     // [64] The platter with its key block; hidden, the pads take its room
     // (larger pads with the cue names in full).
     in property <bool> platter: true;
+    // The shared waveform zone of the standard layout (never in Club, where
+    // each player screen carries its own). Hidden, the decks keep the room.
+    in property <bool> waveform: true;
     // Saved layouts by name, and the one in use ("" none or changed since).
     in property <[string]> saved;
     // Opens the view menu (documentation screenshots).
@@ -2966,14 +2969,16 @@ export component PerformView inherits Rectangle {
         if Club.enabled: ClubSteps { }
         // Zoomed waveforms; they take any spare height. In Club mode
         // mode each player screen carries its own.
-        if !Club.enabled && PerformLayout.layout == "standard" && root.crowd < 4: HorizontalLayout {
-        vertical-stretch: PerformLayout.wave-size == 0 ? 0 : 1;
+        if !Club.enabled && PerformLayout.layout == "standard" && root.crowd < 4 && (DeckLayout.waveform || root.show-phase): HorizontalLayout {
+        vertical-stretch: DeckLayout.waveform && PerformLayout.wave-size != 0 ? 1 : 0;
         WaveZoneColumn {
+            visible: DeckLayout.waveform;
             zoom(delta) => { root.zoom(1, delta); root.zoom(2, delta); root.zoom(3, delta); root.zoom(4, delta); }
             zoom-reset => { root.zoom-reset(1); root.zoom-reset(2); root.zoom-reset(3); root.zoom-reset(4); }
         }
         VerticalLayout {
         for d[i] in root.decks: WaveLane {
+            visible: DeckLayout.waveform;
             accessible-role: groupbox;
             accessible-id: "wave.lane\{d.deck}";
             // The playhead on the window's centre, the mixer's axis.

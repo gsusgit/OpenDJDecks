@@ -371,7 +371,7 @@ component ViewMenu inherits Rectangle {
                 }
                 for group-row in [
                     [{ id: "pads", label: @tr("PADS"), on: DeckLayout.pads }, { id: "loops", label: @tr("LOOPS"), on: DeckLayout.loops }, { id: "stems", label: @tr("STEMS"), on: DeckLayout.stems }, { id: "fx", label: "FX", on: DeckLayout.fx }],
-                    [{ id: "mixer", label: @tr("MIXER"), on: root.mixer-on }, { id: "phase", label: @tr("PHASE"), on: DeckLayout.phase }],
+                    [{ id: "mixer", label: @tr("MIXER"), on: root.mixer-on }, { id: "phase", label: @tr("PHASE"), on: DeckLayout.phase }, { id: "waveform", label: @tr("WAVEFORM"), on: DeckLayout.waveform }],
                     [{ id: "setup", label: @tr("SETUP KEYS"), on: DeckLayout.setup }, { id: "platter", label: @tr("PLATTER"), on: DeckLayout.platter }],
                 ]: HorizontalLayout {
                     padding-left: Theme.s2; padding-right: Theme.s2; padding-bottom: Theme.key-gap;

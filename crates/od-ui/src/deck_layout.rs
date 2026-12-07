@@ -21,7 +21,7 @@ use std::rc::Rc;
 pub(crate) const LEVELS: [&str; 3] = ["simple", "standard", "full"];
 
 /// Groups kept in `perform.hidden` (the mixer has its own switch).
-pub(crate) const HIDEABLE: [&str; 7] = ["pads", "loops", "stems", "fx", "phase", "setup", "platter"];
+pub(crate) const HIDEABLE: [&str; 8] = ["pads", "loops", "stems", "fx", "phase", "setup", "platter", "waveform"];
 
 /// What choosing a layout sets: hidden groups, mixer column, Tempo FX panel.
 #[derive(Clone, Debug, PartialEq)]
@@ -91,6 +91,7 @@ pub(crate) fn apply(app: &App) {
     g.set_phase(shown("phase"));
     g.set_setup(shown("setup"));
     g.set_platter(shown("platter"));
+    g.set_waveform(shown("waveform"));
     let names: Vec<SharedString> = p
         .saved_layouts
         .iter()
@@ -287,6 +288,7 @@ mod tests {
         let h = toggled(&h, "stems");
         assert_eq!(h, ["pads", "stems"]);
         assert_eq!(toggled(&h, "pads"), ["stems"]);
+        assert_eq!(toggled(&[], "waveform"), ["waveform"]);
         assert_eq!(toggled(&h, "mixer"), h, "the mixer has its own switch");
         assert_eq!(toggled(&h, "nonsense"), h);
     }
