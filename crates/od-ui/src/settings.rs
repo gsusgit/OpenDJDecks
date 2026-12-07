@@ -1278,12 +1278,12 @@ mod tests {
                 slots: Vec::new(),
             }],
         }];
-        let back = Settings::from_json(&s.to_json()).unwrap();
+        let back = Settings::from_json(&s.to_json());
         assert_eq!(back.mixer.channels, s.mixer.channels);
         assert_eq!(back.mixer.units, s.mixer.units);
         // An older store without the new fields still loads.
         let old = Settings::default();
-        let back = Settings::from_json(&old.to_json()).unwrap();
+        let back = Settings::from_json(&old.to_json());
         assert!(back.mixer.channels.is_empty() && back.mixer.units.is_empty());
     }
 
