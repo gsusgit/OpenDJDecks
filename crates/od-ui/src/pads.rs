@@ -46,12 +46,13 @@ pub(crate) const LIGHT_LOOKS: [od_lighting::Program; 6] = [
     od_lighting::Program::Build,
 ];
 
-/// Parts of the Stems pads: A–D (mute) and E–H (solo) in this order.
+/// Parts of the Stems pads: A–D (mute) and E–H (solo), in the one order the
+/// four parts read everywhere: DRUMS · BASS · INST · VOCAL.
 pub(crate) const STEM_PADS: [od_engine::Stem; 4] = [
-    od_engine::Stem::Vocals,
-    od_engine::Stem::Inst,
     od_engine::Stem::Drums,
     od_engine::Stem::Bass,
+    od_engine::Stem::Inst,
+    od_engine::Stem::Vocals,
 ];
 
 /// Semitones of the Keyboard and Key Shift pads: A–D = −3 … 0 (left
@@ -934,22 +935,27 @@ mod tests {
         };
         let c = ctx(PadMode::Stems, &[], &[]);
         let v = pad_views(&s, &ChannelState::default(), &[], &c);
-        assert_eq!((v[0].caption.as_str(), v[0].lit), ("VOCALS", true));
-        // A mutes vocals.
+        assert_eq!((v[0].caption.as_str(), v[0].lit), ("DRUMS", true));
+        assert_eq!(v[3].caption.as_str(), "VOCALS", "the fourth key is the voice");
+        // A mutes the drums, D the vocals (the pads read DRUMS · BASS · INST · VOCAL).
         let cmds = press_commands(&s, &c, 0, true);
+        assert!(
+            matches!(cmds[..], [Command::Deck(1, DeckCommand::SetStemLevel { stem: od_engine::Stem::Drums, level })] if level == 0.0)
+        );
+        let cmds = press_commands(&s, &c, 3, true);
         assert!(
             matches!(cmds[..], [Command::Deck(1, DeckCommand::SetStemLevel { stem: od_engine::Stem::Vocals, level })] if level == 0.0)
         );
-        // G solos drums: the other parts go to 0.
-        let cmds = press_commands(&s, &c, 6, true);
+        // E solos drums: the other parts go to 0.
+        let cmds = press_commands(&s, &c, 4, true);
         assert_eq!(cmds.len(), 4);
         s.stem_levels = [0.0, 1.0, 0.0, 0.0]; // drums only (index 1)
         assert!(
-            pad_views(&s, &ChannelState::default(), &[], &c)[6].lit,
+            pad_views(&s, &ChannelState::default(), &[], &c)[4].lit,
             "drums solo shown"
         );
         // Pressing the solo again brings everything back.
-        assert!(press_commands(&s, &c, 6, true).iter().all(|c| matches!(c, Command::Deck(_, DeckCommand::SetStemLevel { level, .. }) if *level == 1.0)));
+        assert!(press_commands(&s, &c, 4, true).iter().all(|c| matches!(c, Command::Deck(_, DeckCommand::SetStemLevel { level, .. }) if *level == 1.0)));
         // No parts: nothing happens.
         s.stems_available = false;
         assert!(press_commands(&s, &c, 0, true).is_empty());

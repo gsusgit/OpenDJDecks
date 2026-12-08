@@ -1207,7 +1207,7 @@ export component PreparePlayer inherits Rectangle {
                             spacing: Theme.s1;
                             Caps { text: @tr("ON THE HEADPHONES"); font-size: Theme.label; vertical-alignment: center; }
                             Rectangle { width: Theme.s1; }
-                            for p in [{ id: "vocal", label: "VOCAL", bit: 1 }, { id: "drums", label: "DRUMS", bit: 2 }, { id: "bass", label: "BASS", bit: 4 }, { id: "inst", label: "INST", bit: 8 }]: Toggle {
+                            for p in [{ id: "drums", label: "DRUMS", bit: 2 }, { id: "bass", label: "BASS", bit: 4 }, { id: "inst", label: "INST", bit: 8 }, { id: "vocal", label: "VOCAL", bit: 1 }]: Toggle {
                                 size: 30px; min-w: 56px;
                                 accessible-role: checkbox; accessible-checkable: true; accessible-checked: self.on;
                                 accessible-id: "player1.stems." + p.id;

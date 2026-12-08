@@ -983,7 +983,7 @@ global StemFill {
     public pure function of(progress: float, i: int) -> float { return clamp(progress * 4 - i, 0, 1); }
 }
 
-// Part keys of a deck: VOCAL DRUMS BASS INST, the caption toward the deck's
+// Part keys of a deck: DRUMS BASS INST VOCAL, the caption toward the deck's
 // outer side (PARTS; while separating, the progress in percent).
 component StemStrip inherits HorizontalLayout {
     in property <DeckView> deck;
@@ -1022,10 +1022,10 @@ component StemStrip inherits HorizontalLayout {
         tooltip: @tr("Stem cue: the stem keys pick parts to hear on their own on the headphones; the master stays as it is");
         clicked => { DeckMix.stem-cue(root.deck.deck); }
     }
-    StemKey { deck: root.deck.deck; stem: "vocal"; cue-mode: root.deck.stem-cue-mode; on-cue: Math.mod(Math.floor(root.deck.stem-cue / 1), 2) == 1; state: root.deck.stems-state; expected: root.deck.stems-expected; solo: root.deck.stem-solo == "vocal"; label: "VOCAL"; muted: root.deck.mute-vocal; level: root.deck.level-vocal; enabled: root.deck.stems-available; busy: root.busy; fill: StemFill.of(root.deck.split-progress, 0); toggle => { root.stem("vocal"); } set-level(v) => { root.stem-level("vocal", v); } }
     StemKey { deck: root.deck.deck; stem: "drums"; cue-mode: root.deck.stem-cue-mode; on-cue: Math.mod(Math.floor(root.deck.stem-cue / 2), 2) == 1; state: root.deck.stems-state; expected: root.deck.stems-expected; solo: root.deck.stem-solo == "drums"; label: "DRUMS"; muted: root.deck.mute-drums; level: root.deck.level-drums; enabled: root.deck.stems-available; busy: root.busy; fill: StemFill.of(root.deck.split-progress, 2); toggle => { root.stem("drums"); } set-level(v) => { root.stem-level("drums", v); } }
     StemKey { deck: root.deck.deck; stem: "bass"; cue-mode: root.deck.stem-cue-mode; on-cue: Math.mod(Math.floor(root.deck.stem-cue / 4), 2) == 1; state: root.deck.stems-state; expected: root.deck.stems-expected; solo: root.deck.stem-solo == "bass"; label: "BASS"; muted: root.deck.mute-bass; level: root.deck.level-bass; enabled: root.deck.stems-available; busy: root.busy; fill: StemFill.of(root.deck.split-progress, 3); toggle => { root.stem("bass"); } set-level(v) => { root.stem-level("bass", v); } }
     StemKey { deck: root.deck.deck; stem: "inst"; cue-mode: root.deck.stem-cue-mode; on-cue: Math.mod(Math.floor(root.deck.stem-cue / 8), 2) == 1; state: root.deck.stems-state; expected: root.deck.stems-expected; solo: root.deck.stem-solo == "inst"; label: "INST"; muted: root.deck.mute-inst; level: root.deck.level-inst; enabled: root.deck.stems-available; busy: root.busy; fill: StemFill.of(root.deck.split-progress, 1); toggle => { root.stem("inst"); } set-level(v) => { root.stem-level("inst", v); } }
+    StemKey { deck: root.deck.deck; stem: "vocal"; cue-mode: root.deck.stem-cue-mode; on-cue: Math.mod(Math.floor(root.deck.stem-cue / 1), 2) == 1; state: root.deck.stems-state; expected: root.deck.stems-expected; solo: root.deck.stem-solo == "vocal"; label: "VOCAL"; muted: root.deck.mute-vocal; level: root.deck.level-vocal; enabled: root.deck.stems-available; busy: root.busy; fill: StemFill.of(root.deck.split-progress, 0); toggle => { root.stem("vocal"); } set-level(v) => { root.stem-level("vocal", v); } }
     if root.mirror && !root.compact: Rectangle { horizontal-stretch: 1; }
 }
 
@@ -1578,13 +1578,13 @@ component KioskDeck inherits Rectangle {
                     HorizontalLayout { alignment: center; VerticalLayout { alignment: center; PlateButton { tall: !root.tight; compact: root.tight; label: root.tight ? "" : @tr("LOAD SELECTED"); glyph: root.tight ? "plus" : ""; tooltip: @tr("Load the selected track"); tone: root.tone; clicked => { root.load(); } } } }
                 }
             }
-            for st[i] in [{ id: "vocal", label: "VOCAL" }, { id: "drums", label: "DRUMS" }, { id: "bass", label: "BASS" }, { id: "inst", label: "INST" }]: StemKey {
+            for st in [{ id: "drums", label: "DRUMS", fill: 2 }, { id: "bass", label: "BASS", fill: 3 }, { id: "inst", label: "INST", fill: 1 }, { id: "vocal", label: "VOCAL", fill: 0 }]: StemKey {
                 deck: root.deck.deck; stem: st.id; label: st.label;
                 state: root.deck.stems-state; expected: root.deck.stems-expected; solo: root.deck.stem-solo == st.id;
                 muted: st.id == "vocal" ? root.deck.mute-vocal : st.id == "inst" ? root.deck.mute-inst : st.id == "drums" ? root.deck.mute-drums : root.deck.mute-bass;
                 level: st.id == "vocal" ? root.deck.level-vocal : st.id == "inst" ? root.deck.level-inst : st.id == "drums" ? root.deck.level-drums : root.deck.level-bass;
                 size: root.key; key-width: root.tight ? 48px : 56px; enabled: root.deck.stems-available;
-                busy: root.deck.stems-busy; fill: StemFill.of(root.deck.split-progress, i);
+                busy: root.deck.stems-busy; fill: StemFill.of(root.deck.split-progress, st.fill);
                 toggle => { root.stem(st.id); }
                 set-level(v) => { root.stem-level(st.id, v); }
             }

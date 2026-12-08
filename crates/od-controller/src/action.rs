@@ -119,7 +119,7 @@ pub enum PadMode {
     KeyShift,
     /// Slicer: the pads play eight slices of a beat-aligned domain.
     Slicer,
-    /// Parts: A–D mute / unmute vocals, inst, drums, bass; E–H solo them.
+    /// Parts: A–D mute / unmute drums, bass, inst, vocals; E–H solo them.
     Stems,
     /// The first eight memory cues, in track order.
     MemoryCue,

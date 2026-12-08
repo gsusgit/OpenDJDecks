@@ -496,7 +496,7 @@ component FxUnit inherits Rectangle {
                 if root.u.target > 0: Caps { text: "PART"; font-size: Theme.label; vertical-alignment: center; width: 30px; }
                 if root.u.target > 0: HorizontalLayout {
                     spacing: Theme.key-gap;
-                    for p[k] in [{ id: "all", label: "ALL", i: -1 }, { id: "vocal", label: "VOC", i: 0 }, { id: "drums", label: "DRUM", i: 1 }, { id: "bass", label: "BASS", i: 2 }, { id: "inst", label: "INST", i: 3 }]: Toggle {
+                    for p[k] in [{ id: "all", label: "ALL", i: -1 }, { id: "drums", label: "DRUM", i: 1 }, { id: "bass", label: "BASS", i: 2 }, { id: "inst", label: "INST", i: 3 }, { id: "vocal", label: "VOC", i: 0 }]: Toggle {
                         accessible-role: checkbox; accessible-checkable: true; accessible-checked: root.u.part == p.i;
                         accessible-id: "fx.unit\{root.u.unit}.part." + p.id;
                         size: 24px; width: 40px; label: p.label; on: root.u.part == p.i; tone: Theme.w656;
