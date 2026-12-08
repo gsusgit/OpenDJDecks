@@ -45,8 +45,9 @@
 # around the browser encoders, dim when off and
 # full when on; the pads in the deck's pad mode (HOT CUE: set cues blue,
 # empty dim white; ROLL: dim green, full while that roll plays; STEMS:
-# pads 1-4 the part's colour while heard, dim red muted, pads 5-8 dim
-# part colour, full while soloed; other modes dark). FX knobs 3 / 4,
+# pads 1-4 the part's own colour while heard — drums green, bass blue,
+# inst purple, vocals yellow — dim red while muted, pads 5-8 the same
+# colour dim, full while that part is soloed; other modes dark). FX knobs 3 / 4,
 # meters and the other lights are not mapped yet.
 # Entries with `verify = true` have not been checked on a unit with
 # OpenDJDecks (direction or behaviour unknown).
@@ -270,7 +271,7 @@ invert = true
 verify = true
 
 # Pad mode buttons: HOTCUE sets the deck's HOT CUE pad mode, STEM its
-# STEMS mode (pads 1-4 mute or bring back vocals, inst, drums, bass;
+# STEMS mode (pads 1-4 mute or bring back drums, bass, inst, vocals;
 # pads 5-8 solo them), FLUX LOOP its ROLL mode (1/32 ... 4 beats while
 # held). PATTERN is not mapped.
 [[hid_input]]
@@ -673,7 +674,7 @@ invert = true
 verify = true
 
 # Pad mode buttons: HOTCUE sets the deck's HOT CUE pad mode, STEM its
-# STEMS mode (pads 1-4 mute or bring back vocals, inst, drums, bass;
+# STEMS mode (pads 1-4 mute or bring back drums, bass, inst, vocals;
 # pads 5-8 solo them), FLUX LOOP its ROLL mode (1/32 ... 4 beats while
 # held). PATTERN is not mapped.
 [[hid_input]]
@@ -1739,8 +1740,11 @@ off = 0x0C
 verify = true
 
 # Pads [M]: each mode's entries show only while the deck is in that mode,
-# so the modes share the pad bytes. Order as the app's STEMS pads: vocals
-# (green), inst (yellow), drums (blue), bass (red).
+# so the modes share the pad bytes. Order as the app's STEMS pads: drums
+# (green), bass (blue), inst (purple), vocals (yellow). This unit's colour
+# bytes read like a ramp — red 0x04, yellow 0x14, green 0x1C, blue 0x2C,
+# purple 0x34 (deduced from the four in use, not measured) — and the
+# bright variant is that value + 0x02.
 
 [[hid_output]]
 name = "Pad 1 hot cue light"
@@ -1766,7 +1770,7 @@ off = 0x00
 verify = true
 
 [[hid_output]]
-name = "Pad 1 stem mute light (vocals)"
+name = "Pad 1 stem mute light (drums)"
 report = 0x80
 offset = 0x15
 deck = 1
@@ -1801,13 +1805,13 @@ off = 0x00
 verify = true
 
 [[hid_output]]
-name = "Pad 2 stem mute light (inst)"
+name = "Pad 2 stem mute light (bass)"
 report = 0x80
 offset = 0x16
 deck = 1
 target = "deck.pad"
 args = { mode = "stems", index = 1 }
-on = 0x16
+on = 0x2E
 dim = 0x04
 off = 0x00
 verify = true
@@ -1836,13 +1840,13 @@ off = 0x00
 verify = true
 
 [[hid_output]]
-name = "Pad 3 stem mute light (drums)"
+name = "Pad 3 stem mute light (inst)"
 report = 0x80
 offset = 0x17
 deck = 1
 target = "deck.pad"
 args = { mode = "stems", index = 2 }
-on = 0x2E
+on = 0x36
 dim = 0x04
 off = 0x00
 verify = true
@@ -1871,13 +1875,13 @@ off = 0x00
 verify = true
 
 [[hid_output]]
-name = "Pad 4 stem mute light (bass)"
+name = "Pad 4 stem mute light (vocals)"
 report = 0x80
 offset = 0x18
 deck = 1
 target = "deck.pad"
 args = { mode = "stems", index = 3 }
-on = 0x06
+on = 0x16
 dim = 0x04
 off = 0x00
 verify = true
@@ -1906,7 +1910,7 @@ off = 0x00
 verify = true
 
 [[hid_output]]
-name = "Pad 5 stem solo light (vocals)"
+name = "Pad 5 stem solo light (drums)"
 report = 0x80
 offset = 0x19
 deck = 1
@@ -1941,14 +1945,14 @@ off = 0x00
 verify = true
 
 [[hid_output]]
-name = "Pad 6 stem solo light (inst)"
+name = "Pad 6 stem solo light (bass)"
 report = 0x80
 offset = 0x1A
 deck = 1
 target = "deck.pad"
 args = { mode = "stems", index = 5 }
-on = 0x16
-dim = 0x14
+on = 0x2E
+dim = 0x2C
 off = 0x00
 verify = true
 
@@ -1976,14 +1980,14 @@ off = 0x00
 verify = true
 
 [[hid_output]]
-name = "Pad 7 stem solo light (drums)"
+name = "Pad 7 stem solo light (inst)"
 report = 0x80
 offset = 0x1B
 deck = 1
 target = "deck.pad"
 args = { mode = "stems", index = 6 }
-on = 0x2E
-dim = 0x2C
+on = 0x36
+dim = 0x34
 off = 0x00
 verify = true
 
@@ -2011,14 +2015,14 @@ off = 0x00
 verify = true
 
 [[hid_output]]
-name = "Pad 8 stem solo light (bass)"
+name = "Pad 8 stem solo light (vocals)"
 report = 0x80
 offset = 0x1C
 deck = 1
 target = "deck.pad"
 args = { mode = "stems", index = 7 }
-on = 0x06
-dim = 0x04
+on = 0x16
+dim = 0x14
 off = 0x00
 verify = true
 
@@ -2046,7 +2050,7 @@ off = 0x00
 verify = true
 
 [[hid_output]]
-name = "Pad 1 stem mute light (vocals)"
+name = "Pad 1 stem mute light (drums)"
 report = 0x80
 offset = 0x33
 deck = 2
@@ -2081,13 +2085,13 @@ off = 0x00
 verify = true
 
 [[hid_output]]
-name = "Pad 2 stem mute light (inst)"
+name = "Pad 2 stem mute light (bass)"
 report = 0x80
 offset = 0x34
 deck = 2
 target = "deck.pad"
 args = { mode = "stems", index = 1 }
-on = 0x16
+on = 0x2E
 dim = 0x04
 off = 0x00
 verify = true
@@ -2116,13 +2120,13 @@ off = 0x00
 verify = true
 
 [[hid_output]]
-name = "Pad 3 stem mute light (drums)"
+name = "Pad 3 stem mute light (inst)"
 report = 0x80
 offset = 0x35
 deck = 2
 target = "deck.pad"
 args = { mode = "stems", index = 2 }
-on = 0x2E
+on = 0x36
 dim = 0x04
 off = 0x00
 verify = true
@@ -2151,13 +2155,13 @@ off = 0x00
 verify = true
 
 [[hid_output]]
-name = "Pad 4 stem mute light (bass)"
+name = "Pad 4 stem mute light (vocals)"
 report = 0x80
 offset = 0x36
 deck = 2
 target = "deck.pad"
 args = { mode = "stems", index = 3 }
-on = 0x06
+on = 0x16
 dim = 0x04
 off = 0x00
 verify = true
@@ -2186,7 +2190,7 @@ off = 0x00
 verify = true
 
 [[hid_output]]
-name = "Pad 5 stem solo light (vocals)"
+name = "Pad 5 stem solo light (drums)"
 report = 0x80
 offset = 0x37
 deck = 2
@@ -2221,14 +2225,14 @@ off = 0x00
 verify = true
 
 [[hid_output]]
-name = "Pad 6 stem solo light (inst)"
+name = "Pad 6 stem solo light (bass)"
 report = 0x80
 offset = 0x38
 deck = 2
 target = "deck.pad"
 args = { mode = "stems", index = 5 }
-on = 0x16
-dim = 0x14
+on = 0x2E
+dim = 0x2C
 off = 0x00
 verify = true
 
@@ -2256,14 +2260,14 @@ off = 0x00
 verify = true
 
 [[hid_output]]
-name = "Pad 7 stem solo light (drums)"
+name = "Pad 7 stem solo light (inst)"
 report = 0x80
 offset = 0x39
 deck = 2
 target = "deck.pad"
 args = { mode = "stems", index = 6 }
-on = 0x2E
-dim = 0x2C
+on = 0x36
+dim = 0x34
 off = 0x00
 verify = true
 
@@ -2291,14 +2295,14 @@ off = 0x00
 verify = true
 
 [[hid_output]]
-name = "Pad 8 stem solo light (bass)"
+name = "Pad 8 stem solo light (vocals)"
 report = 0x80
 offset = 0x3A
 deck = 2
 target = "deck.pad"
 args = { mode = "stems", index = 7 }
-on = 0x06
-dim = 0x04
+on = 0x16
+dim = 0x14
 off = 0x00
 verify = true
 
