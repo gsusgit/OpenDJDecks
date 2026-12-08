@@ -162,6 +162,16 @@ export global Theme {
         return w405;
     }
 
+    // A stem part to its own colour: the colour names the part, the fill of the
+    // key says whether it is audible. DRUMS green, BASS blue, INST violet,
+    // VOCAL amber.
+    public pure function stem-color(part: string) -> color {
+        if (part == "drums") { return w546; }
+        if (part == "bass") { return w486; }
+        if (part == "inst") { return w405; }
+        return w589;
+    }
+
     // A cue's own colour if it has one, else its slot colour.
     public pure function cue-tone(slot: int, tone: color) -> color {
         if (tone.alpha > 0) { return tone; }

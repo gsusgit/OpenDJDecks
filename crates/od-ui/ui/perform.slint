@@ -887,13 +887,17 @@ component TempoColumn inherits VerticalLayout {
 
 // Part mute key with its level: click mutes / unmutes, the wheel sets the
 // level (part isolation), the line under it shows the level.
-// One part key. Lit in its colour = audible; a click mutes the part (grey,
-// struck from the audio), the wheel sets its level. While the parts are being
-// separated the keys fill left to right like one progress bar (`fill` 0..1
-// for this key) and do not take clicks.
+// One part key. Its colour names the part (DRUMS green, BASS blue, INST
+// violet, VOCAL amber) and the fill says whether it is audible: lit = audible,
+// unfilled = muted, struck from the audio. The wheel sets its level. While the
+// parts are being separated the keys fill left to right like one progress bar
+// (`fill` 0..1 for this key) and do not take clicks.
 component StemKey inherits Rectangle {
     in property <int> deck;
     in property <string> stem;
+    // The part's colour: always on the key, so the colour names the part and
+    // never the state.
+    property <color> hue: Theme.stem-color(root.stem);
     in property <string> label;
     in property <bool> muted;
     in property <float> level: 1;
@@ -928,15 +932,21 @@ component StemKey inherits Rectangle {
         accessible-value: root.state;
         // In CUE mode the fill says the part is on the headphones; the
         // mutes show again when CUE is off.
-        size: root.size; width: root.key-width; label: root.label; on: root.enabled && (root.cue-mode ? root.on-cue : root.muted); tone: Theme.attention; enabled: root.enabled;
+        size: root.size; width: root.key-width; label: root.label; on: root.enabled && (root.cue-mode ? root.on-cue : !root.muted); tone: root.hue; enabled: root.enabled;
         // Solo: the soloed part is the selected one of the four (bone fill),
         // the others fill as muted.
         selected: root.solo && !root.cue-mode;
         shift-aware: true;
-        tooltip: root.cue-mode ? @tr("Filled = on the headphones on its own · click: add / remove this part (the master stays as it is)") : @tr("Filled = muted · click: mute / unmute · right click: solo · ⇧-click: keep only this · wheel: level");
+        tooltip: root.cue-mode ? @tr("Lit in its colour = on the headphones on its own · click: add / remove this part (the master stays as it is)") : @tr("Lit in its colour = audible · click: mute / unmute · right click: solo · ⇧-click: keep only this · wheel: level");
         clicked => { root.toggle(); }
         alt-clicked => { DeckMix.stem-solo(root.deck, root.stem); }
         shift-clicked => { DeckMix.stem-keep(root.deck, root.stem); }
+    }
+    // The part's colour along the top edge, always visible: even muted, the key
+    // says which part it is. Dimmed while the deck has no stems.
+    Rectangle {
+        x: 0; y: 0; width: parent.width; height: 2px; border-radius: 1px;
+        background: root.enabled ? root.hue : root.hue.with-alpha(0.3);
     }
     // Waiting in the stems-ahead queue: a dashed sodium line along the
     // key's foot (pending, in the line grammar).

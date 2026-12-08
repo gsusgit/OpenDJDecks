@@ -1213,7 +1213,7 @@ export component PreparePlayer inherits Rectangle {
                                 accessible-id: "player1.stems." + p.id;
                                 label: p.label;
                                 on: Math.mod(Math.floor(PlayerStems.cue / p.bit), 2) == 1;
-                                tone: Theme.attention;
+                                tone: Theme.stem-color(p.id);
                                 enabled: root.has-track && PlayerStems.state == "ready";
                                 tooltip: @tr("Hear this part on its own on the headphones; the master stays as it is");
                                 clicked => { PlayerStems.toggle(p.id); }
