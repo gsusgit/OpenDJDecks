@@ -569,6 +569,19 @@ export component PreferencesWindow inherits Window {
     in property <bool> soulseek-auto-start;
     in property <bool> soulseek-busy;
 
+    // Beatport: the catalogue's account (the page and the handoff come with
+    // the blocks after it).
+    in property <string> beatport-state: "signed-out";
+    in property <string> beatport-text;
+    in property <string> beatport-account;
+    in property <string> beatport-client-id;
+    in property <bool> beatport-busy;
+    in property <bool> beatport-signed-in;
+    // The user and the password of the form. The password is cleared on sign
+    // in and never stored.
+    in-out property <string> beatport-user;
+    in-out property <string> beatport-pass;
+
     callback select-page(string);
     // Choices by key ("audio.device", "view.language", …) and index.
     callback choose(string, int);
@@ -580,6 +593,11 @@ export component PreferencesWindow inherits Window {
     callback soulseek-set-dir(string);
     callback soulseek-pick-dir();
     callback soulseek-set-auto-start(bool);
+    // Beatport page.
+    callback beatport-sign-in(string, string);
+    callback beatport-sign-out();
+    callback beatport-check();
+    callback beatport-set-client-id(string);
     // A typed setting by key ("rec.pattern"), on Return.
     callback text(string, string);
     callback search-keys(string);
@@ -648,6 +666,7 @@ export component PreferencesWindow inherits Window {
                     Category { accessible-id: "prefs.nav.recording"; label: @tr("RECORDING"); current: root.page == "recording"; clicked => { root.select-page("recording"); } }
                     Category { accessible-id: "prefs.nav.advanced"; label: @tr("ADVANCED"); current: root.page == "advanced"; clicked => { root.select-page("advanced"); } }
                     Category { accessible-id: "prefs.nav.soulseek"; label: @tr("SOULSEEK"); current: root.page == "soulseek"; clicked => { root.select-page("soulseek"); } }
+                    Category { accessible-id: "prefs.nav.beatport"; label: @tr("BEATPORT"); current: root.page == "beatport"; clicked => { root.select-page("beatport"); } }
                 }
                 Caps {
                     x: 28px; y: parent.height - 58px; width: parent.width - 36px; height: 50px;
@@ -668,7 +687,7 @@ export component PreferencesWindow inherits Window {
                     height: 36px;
                     Text {
                         text: root.page == "audio" ? @tr("Audio") : root.page == "view" ? @tr("View") : root.page == "analysis" ? @tr("Analysis")
-                            : root.page == "controller" ? @tr("Controller") : root.page == "keyboard" ? @tr("Keyboard") : root.page == "recording" ? @tr("Recording") : root.page == "soulseek" ? @tr("Soulseek") : @tr("Advanced");
+                            : root.page == "controller" ? @tr("Controller") : root.page == "keyboard" ? @tr("Keyboard") : root.page == "recording" ? @tr("Recording") : root.page == "soulseek" ? @tr("Soulseek") : root.page == "beatport" ? @tr("Beatport") : @tr("Advanced");
                         font-family: Theme.family; font-size: Theme.heading; font-weight: Theme.weight-semi; color: Theme.bone;
                         vertical-alignment: center;
                     }
@@ -1215,6 +1234,95 @@ export component PreferencesWindow inherits Window {
                                 toggled(v) => { root.soulseek-set-auto-start(v); }
                             }
                         }
+                    }
+                }
+
+                // ── Beatport ──
+                if root.page == "beatport": Flickable {
+                    vertical-stretch: 1;
+                    content-width: self.width;
+                    VerticalLayout {
+                        width: parent.width;
+                        alignment: start;
+                        spacing: Theme.s1;
+                        Heading { text: @tr("Account"); }
+                        Row {
+                            label: @tr("State");
+                            Text {
+                                accessible-id: "prefs.beatport.state";
+                                accessible-role: AccessibleRole.text;
+                                accessible-value: self.text;
+                                horizontal-stretch: 1;
+                                text: root.beatport-text;
+                                font-family: Theme.family; font-size: Theme.control;
+                                color: root.beatport-state == "signed-in" ? Theme.bone-2
+                                    : root.beatport-state == "failed" ? Theme.fault : Theme.attention;
+                                vertical-alignment: center; overflow: elide;
+                            }
+                            if root.beatport-signed-in: Button {
+                                a11y-label: "prefs.beatport.check";
+                                label: @tr("CHECK");
+                                tooltip: @tr("Ask Beatport whether the session still works");
+                                clicked => { root.beatport-check(); }
+                            }
+                        }
+                        Row {
+                            label: @tr("User");
+                            Field {
+                                accessible-id: "prefs.beatport.user";
+                                accessible-role: AccessibleRole.text-input;
+                                accessible-value: self.text;
+                                horizontal-stretch: 1; height: 28px;
+                                placeholder: root.beatport-account == "" ? @tr("BEATPORT USER") : root.beatport-account;
+                                text <=> root.beatport-user;
+                                tone: Theme.w546;
+                                accepted => { root.beatport-sign-in(root.beatport-user, root.beatport-pass); }
+                            }
+                        }
+                        Row {
+                            label: @tr("Password");
+                            Field {
+                                accessible-id: "prefs.beatport.pass";
+                                accessible-role: AccessibleRole.text-input;
+                                accessible-value: self.text == "" ? "" : "••••";
+                                input-type: InputType.password;
+                                horizontal-stretch: 1; height: 28px;
+                                placeholder: @tr("USED ONCE, NEVER STORED");
+                                text <=> root.beatport-pass;
+                                tone: Theme.w546;
+                                accepted => { root.beatport-sign-in(root.beatport-user, root.beatport-pass); }
+                            }
+                            if !root.beatport-signed-in: Button {
+                                a11y-label: "prefs.beatport.sign-in";
+                                label: @tr("SIGN IN");
+                                tone: Theme.live;
+                                tooltip: @tr("Sign in to Beatport with your own account");
+                                clicked => { root.beatport-sign-in(root.beatport-user, root.beatport-pass); }
+                            }
+                            if root.beatport-signed-in: Button {
+                                a11y-label: "prefs.beatport.sign-out";
+                                label: @tr("SIGN OUT");
+                                tone: Theme.fault;
+                                tooltip: @tr("Forget the session: the stored token goes");
+                                clicked => { root.beatport-sign-out(); }
+                            }
+                        }
+                        Note { text: @tr("OpenDJDecks signs in to Beatport with your own account and keeps only a token: the password is sent once and never stored. The catalogue is read from here; the music does not come from Beatport, it comes from Soulseek."); }
+                        Heading { text: @tr("Advanced"); }
+                        Row {
+                            label: @tr("Application id");
+                            Field {
+                                accessible-id: "prefs.beatport.client-id";
+                                accessible-role: AccessibleRole.text-input;
+                                accessible-value: self.text;
+                                horizontal-stretch: 1; height: 28px;
+                                placeholder: @tr("THE ONE THE APP SHIPS WITH");
+                                text: root.beatport-client-id;
+                                tone: Theme.w546;
+                                accepted(t) => { root.beatport-set-client-id(t); }
+                            }
+                        }
+                        Note { text: @tr("The identifier the requests declare. Empty keeps the one the app ships with; if Beatport ever issues you a key of your own, put it here."); }
                     }
                 }
 

@@ -32,6 +32,8 @@ pub struct Settings {
     pub queue: QueueSettings,
     /// Soulseek through the local soulseek-rs daemon.
     pub soulseek: SoulseekSettings,
+    /// Beatport: the catalogue's account. Only the token is kept.
+    pub beatport: BeatportSettings,
 }
 
 /// The queue in Perform ([29]).
@@ -72,6 +74,20 @@ impl Default for SoulseekSettings {
             auto_start: true,
         }
     }
+}
+
+/// Beatport: the catalogue account. The password is used once, to sign in,
+/// and never stored; what is kept is the token that renews the session.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BeatportSettings {
+    /// The application identifier the requests declare; empty = the one the
+    /// app ships with.
+    pub client_id: String,
+    /// The refresh token. The access token lives in memory only.
+    pub refresh_token: String,
+    /// The account the token belongs to, for the line in Preferences.
+    pub account: String,
 }
 
 /// "Sync all sticks" (Devices).
@@ -542,6 +558,7 @@ impl Default for Settings {
             deck: DeckSettings::default(),
             mixer: MixerSettings::default(),
             soulseek: SoulseekSettings::default(),
+            beatport: BeatportSettings::default(),
         }
     }
 }

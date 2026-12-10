@@ -4330,6 +4330,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "od-beatport"
+version = "0.10.1"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "ureq",
+]
+
+[[package]]
 name = "od-cli"
 version = "0.10.1"
 dependencies = [
@@ -4603,6 +4613,7 @@ dependencies = [
  "objc2-app-kit 0.3.2",
  "od-analysis",
  "od-audio-io",
+ "od-beatport",
  "od-controller",
  "od-core",
  "od-decode",

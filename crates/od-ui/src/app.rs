@@ -62,6 +62,8 @@ pub struct App {
     pub(crate) explorer: explorer::ExplorerRuntime,
     /// Soulseek through the local soulseek-rs daemon (its connection).
     pub(crate) soulseek: RefCell<crate::soulseek::Runtime>,
+    /// Beatport: the catalogue's account and, from block `BP-02`, its page.
+    pub(crate) beatport: RefCell<crate::beatport::Runtime>,
     pub(crate) device_manager: DeviceManager,
     pub(crate) analysis: AnalysisWorker,
     pub(crate) worker_tx: Sender<WorkerEvent>,
@@ -148,6 +150,7 @@ impl App {
             browser: browser::BrowserViews::default(),
             explorer: explorer::ExplorerRuntime::default(),
             soulseek: RefCell::new(Default::default()),
+            beatport: RefCell::new(Default::default()),
             device_manager,
             analysis,
             worker_tx: wtx,
@@ -213,6 +216,9 @@ impl App {
         if !app.state.borrow().config.headless {
             // The Soulseek daemon starts with the app when it is not running.
             crate::soulseek::connect(&app, true);
+            // A stored Beatport token is renewed once, so a session that
+            // expired is found out here and not the first time it is used.
+            crate::beatport::resume(&app);
         }
         app.refresh_all();
         crate::covers::spawn_backfill(&app);

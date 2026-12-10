@@ -526,6 +526,7 @@ fn frame(app: &App) {
     crate::stems_batch::tick(app);
     explorer::poll(app);
     crate::soulseek::poll(app);
+    crate::beatport::poll(app);
     crate::browser::poll_artworks(app);
     crate::lighting::poll_remote(app);
     controller::poll(app);
