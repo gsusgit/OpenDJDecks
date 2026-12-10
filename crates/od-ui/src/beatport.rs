@@ -247,12 +247,21 @@ pub(crate) fn check(app: &App) {
 }
 
 /// The page was opened: say whose session it is, renewing a stored token, and
-/// fetch the first lens the first time.
+/// fetch the first lens — but only the first time, so coming back from
+/// Soulseek leaves the list and the selection where he had them.
 pub(crate) fn opened(app: &App) {
     if matches!(app.beatport.borrow().phase, Phase::SignedOut) && !stored_token(app).is_empty() {
         resume(app);
     }
-    load(app, Lens::Charts);
+    let loaded = {
+        let rt = app.beatport.borrow();
+        !rt.charts.is_empty() || !rt.genres.is_empty() || !rt.tracks.is_empty()
+    };
+    if loaded {
+        refresh(app);
+    } else {
+        load(app, Lens::Charts);
+    }
 }
 
 /// The application identifier the requests declare: the setting, or the
@@ -527,6 +536,58 @@ fn set_failed(app: &App, why: String) {
     refresh(app);
 }
 
+/// The selected track, as (what to look for in Soulseek, its shop page).
+fn pick(app: &App) -> Option<(String, String)> {
+    let rt = app.beatport.borrow();
+    if !matches!(rt.lens, Lens::Tracks { .. }) || rt.selected < 0 {
+        return None;
+    }
+    let track = rt.tracks.get(rt.selected as usize)?;
+    Some((track.search_text(), track.page()))
+}
+
+/// The handoff: the search goes to Soulseek written, and the Soulseek page is
+/// the one on screen. Nothing is searched or downloaded here — he presses
+/// SEARCH there, and picks the file himself.
+pub(crate) fn handoff(app: &App) {
+    let Some((what, _)) = pick(app) else {
+        return;
+    };
+    if what.trim().is_empty() {
+        return;
+    }
+    app.ui.set_soulseek_query(what.clone().into());
+    app.ui.invoke_select_section("soulseek".into());
+}
+
+/// The other action: the track's page in the shop, for the artwork, the
+/// sample or the purchase.
+pub(crate) fn open_page(app: &App) {
+    let Some((_, page)) = pick(app) else {
+        return;
+    };
+    if page.is_empty() {
+        return;
+    }
+    open_url(&page);
+}
+
+fn open_url(url: &str) {
+    #[cfg(target_os = "macos")]
+    let opener = "open";
+    #[cfg(target_os = "windows")]
+    let opener = "cmd";
+    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+    let opener = "xdg-open";
+
+    #[cfg(target_os = "windows")]
+    let _ = std::process::Command::new(opener)
+        .args(["/C", "start", "", url])
+        .spawn();
+    #[cfg(not(target_os = "windows"))]
+    let _ = std::process::Command::new(opener).arg(url).spawn();
+}
+
 /// The page's controls (its section, its chips and its list).
 pub(crate) fn wire(app: &Rc<App>) {
     let ui = &app.ui;
@@ -544,6 +605,8 @@ pub(crate) fn wire(app: &Rc<App>) {
         )
     }));
     ui.on_beatport_back(handler!(app, |a| back(&a)));
+    ui.on_beatport_handoff(handler!(app, |a| handoff(&a)));
+    ui.on_beatport_open_page(handler!(app, |a| open_page(&a)));
     ui.on_beatport_select_row(handler!(app, |a, row: i32| select_row(&a, row)));
 }
 
@@ -648,4 +711,7 @@ fn refresh(app: &App) {
     ui.set_beatport_from(from.into());
     ui.set_beatport_signed_in(signed_in);
     ui.set_beatport_can_back(can_back);
+    let (what, page) = pick(app).unwrap_or_default();
+    ui.set_beatport_pick(what.into());
+    ui.set_beatport_pick_page(page.into());
 }

@@ -186,10 +186,15 @@ export component AppWindow inherits Window {
     in property <bool> beatport-busy;
     in property <bool> beatport-signed-in;
     in property <bool> beatport-can-back;
+    // The selected track: what to look for in Soulseek, and its shop page.
+    in property <string> beatport-pick;
+    in property <string> beatport-pick-page;
     callback beatport-search();
     callback beatport-load(string);
     callback beatport-back();
     callback beatport-select-row(int);
+    callback beatport-handoff();
+    callback beatport-open-page();
     // Selected track.
     in property <bool> has-track;
     in property <string> track-title;
@@ -1507,11 +1512,15 @@ export component AppWindow inherits Window {
                             busy: root.beatport-busy;
                             signed-in: root.beatport-signed-in;
                             can-back: root.beatport-can-back;
+                            pick: root.beatport-pick;
+                            pick-page: root.beatport-pick-page;
                             rows: root.beatport-rows;
                             search => { root.beatport-search(); }
                             load(l) => { root.beatport-load(l); }
                             back => { root.beatport-back(); }
                             select-row(i) => { root.beatport-select-row(i); }
+                            handoff => { root.beatport-handoff(); }
+                            open-page => { root.beatport-open-page(); }
                         }
                         // ── Soulseek section ──
                         if root.section == "soulseek": SoulseekPage {

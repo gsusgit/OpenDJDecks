@@ -300,6 +300,11 @@ fn source_rail_switches_sources() {
     assert_eq!(ui.app.ui.get_node_kind(), "similar");
     ui.click("browser.rail.recordings");
     assert_eq!(ui.app.ui.get_section(), "recordings");
+    // The two pages of their own, at the foot of the rail: the click is a
+    // Slint function with one branch per index, so an index added to
+    // `rail-items` and forgotten there does nothing at all (it happened).
+    ui.click("browser.rail.beatport");
+    assert_eq!(ui.app.ui.get_section(), "beatport");
     ui.click("browser.rail.collection");
     assert_eq!(
         (
