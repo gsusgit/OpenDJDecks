@@ -112,9 +112,9 @@ fn special(id: i32, name: &str) -> Entry {
 /// The sources of the rail at the left edge of the lists column, in the
 /// order they are drawn (`ui/sidebar.slint`, `rail-items`): all tracks,
 /// playlists, similar tracks, the Explorer, sticks, histories, recordings,
-/// the tag list and Soulseek. The sampler is not one of them — it is a panel
-/// of Perform and the navbar toggles it.
-pub(crate) const RAIL: [&str; 9] = [
+/// the tag list, Soulseek and Beatport. The sampler is not one of them — it is
+/// a panel of Perform and the navbar toggles it.
+pub(crate) const RAIL: [&str; 10] = [
     "All tracks",
     "Playlists",
     "Similar tracks",
@@ -124,8 +124,10 @@ pub(crate) const RAIL: [&str; 9] = [
     "Recordings",
     "Tag list",
     "Soulseek",
+    "Beatport",
 ];
 const RAIL_SOULSEEK: usize = 8;
+const RAIL_BEATPORT: usize = 9;
 
 /// Everything in the lists column, in the order it is drawn
 /// (`ui/sidebar.slint`), in groups with the source of the rail each belongs
@@ -403,6 +405,10 @@ fn enter_source(app: &App, r: usize) {
         app.ui.invoke_select_section("soulseek".into());
         return;
     }
+    if r == RAIL_BEATPORT {
+        app.ui.invoke_select_section("beatport".into());
+        return;
+    }
     if let Some(i) = first_of(&sizes(app), r) {
         go(app, &entries(app), i);
     }
@@ -629,6 +635,6 @@ mod tests {
         assert_eq!(first_of(&groups, 2), Some(3));
         assert_eq!(first_of(&groups, 7), Some(6));
         assert_eq!(first_of(&groups, 3), None, "no Explorer roots");
-        assert_eq!(RAIL.len(), 9, "one per source of the rail");
+        assert_eq!(RAIL.len(), 10, "one per source of the rail");
     }
 }

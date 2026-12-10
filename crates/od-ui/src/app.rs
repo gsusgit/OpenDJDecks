@@ -162,6 +162,7 @@ impl App {
         browser::wire(&app);
         explorer::wire(&app);
         crate::soulseek::wire(&app);
+        crate::beatport::wire(&app);
         player::wire(&app);
         devices::wire(&app);
         crate::emergency::wire(&app);
@@ -240,6 +241,8 @@ impl App {
         self.ui.set_tracks(self.browser.tracks.handle());
         self.ui
             .set_soulseek_rows(self.soulseek.borrow().rows.handle());
+        self.ui
+            .set_beatport_rows(self.beatport.borrow().rows.handle());
         self.ui.set_columns(self.browser.columns.handle());
         self.ui.set_channels(self.mixer.channels.handle());
         let d = self.decks.borrow();

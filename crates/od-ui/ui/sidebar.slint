@@ -355,6 +355,7 @@ export component Sidebar inherits Rectangle {
         { a11y: "browser.rail.recordings", label: @tr("RECORDINGS"), icon: "mic", tone: Theme.w656, tip: @tr("Recordings: your mixes") },
         { a11y: "browser.rail.tag-list", label: @tr("TAG LIST"), icon: "bookmark", tone: Theme.attention, tip: @tr("Tag list: tracks collected for later") },
         { a11y: "browser.rail.soulseek", label: "SOULSEEK", icon: "search", tone: Theme.w546, tip: @tr("Soulseek: search the network and download by hand") },
+        { a11y: "browser.rail.beatport", label: "BEATPORT", icon: "bag", tone: Theme.live, tip: @tr("Beatport: charts, genres and search of the catalogue") },
     ];
     // The open source of the rail.
     function rail-current(i: int) -> bool {
@@ -367,6 +368,7 @@ export component Sidebar inherits Rectangle {
         if (i == 6) { return root.section == "recordings"; }
         if (i == 7) { return root.section == "library" && root.selected-node == -3; }
         if (i == 8) { return root.section == "soulseek"; }
+        if (i == 9) { return root.section == "beatport"; }
         return false;
     }
     // A source of the rail: opens it or scrolls the tree to it.

@@ -394,6 +394,7 @@ pub(crate) fn wire(app: &Rc<App>) {
             }
             "recordings" => recorder::refresh_list(&a),
             "soulseek" => crate::soulseek::opened(&a),
+            "beatport" => crate::beatport::opened(&a),
             _ => {}
         }
     }));

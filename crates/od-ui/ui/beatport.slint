@@ -1,0 +1,214 @@
+// Beatport: the catalogue, read with the DJ's own account. One list with three
+// lenses — the charts Beatport publishes, the genres it sells, and the tracks
+// that come out of opening a chart, a genre or a search. Nothing is downloaded
+// here: the music comes from Soulseek, and that handoff arrives with the block
+// after this one.
+
+import { ListView } from "std-widgets.slint";
+import { Theme } from "tokens.slint";
+import { Caps, Field, PlateButton, PageTitle } from "controls.slint";
+import { BeatportRow } from "structs.slint";
+
+// One line. The columns that only a track has (BPM, key, length, price) are
+// drawn only in the tracks lens, so each lens reads as its own table.
+component Line inherits Rectangle {
+    in property <BeatportRow> item;
+    in property <bool> even;
+    in property <bool> header;
+    callback clicked();
+
+    height: root.header ? 24px : (Theme.touch ? 40px : 28px);
+    background: root.header
+        ? Theme.ground-band
+        : (root.item.selected ? Theme.plate : (root.even ? Theme.ground : transparent));
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 10px;
+
+        Text {
+            horizontal-stretch: 3;
+            min-width: 0px;
+            text: root.item.title;
+            overflow: elide;
+            font-family: Theme.family;
+            font-size: Theme.control;
+            font-weight: root.header ? Theme.weight-semi : 400;
+            color: root.header ? Theme.bone-3 : (root.item.kind == "track" ? Theme.bone : Theme.bone-2);
+            vertical-alignment: center;
+        }
+        Text {
+            horizontal-stretch: 2;
+            min-width: 0px;
+            text: root.item.sub;
+            overflow: elide;
+            font-family: Theme.family; font-size: Theme.control; color: Theme.bone-2;
+            vertical-alignment: center;
+        }
+        Text {
+            horizontal-stretch: 2;
+            min-width: 0px;
+            text: root.item.meta;
+            overflow: elide;
+            font-family: Theme.family; font-size: Theme.control; color: Theme.bone-3;
+            vertical-alignment: center;
+        }
+        Text {
+            visible: root.item.kind == "track" || root.header;
+            width: 44px;
+            text: root.item.bpm;
+            font-family: Theme.family; font-size: Theme.control; color: Theme.bone-2;
+            horizontal-alignment: right; vertical-alignment: center;
+        }
+        Text {
+            visible: root.item.kind == "track" || root.header;
+            width: 44px;
+            text: root.item.key;
+            font-family: Theme.family; font-size: Theme.control; color: Theme.bone-2;
+            vertical-alignment: center;
+        }
+        Text {
+            visible: root.item.kind == "track" || root.header;
+            width: 52px;
+            text: root.item.length;
+            font-family: Theme.family; font-size: Theme.control; color: Theme.bone-3;
+            horizontal-alignment: right; vertical-alignment: center;
+        }
+        Text {
+            visible: root.item.kind == "track" || root.header;
+            width: 58px;
+            text: root.item.price;
+            font-family: Theme.family; font-size: Theme.control; color: Theme.bone-3;
+            horizontal-alignment: right; vertical-alignment: center;
+        }
+        Text {
+            width: 44px;
+            text: root.item.year;
+            font-family: Theme.family; font-size: Theme.control; color: Theme.bone-3;
+            horizontal-alignment: right; vertical-alignment: center;
+        }
+        Text {
+            visible: root.item.kind != "track" || root.header;
+            width: 56px;
+            text: root.item.kind == "chart" ? "\{root.item.count} tracks" : root.item.kind == "genre" ? "" : "";
+            font-family: Theme.family; font-size: Theme.control; color: Theme.bone-3;
+            horizontal-alignment: right; vertical-alignment: center;
+        }
+    }
+
+    TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+export component BeatportPage inherits VerticalLayout {
+    // The search field's text (two-way), the line under the title and the
+    // list on screen.
+    in-out property <string> query;
+    in property <string> line;
+    in property <string> lens;
+    in property <string> from;
+    in property <bool> busy;
+    in property <bool> signed-in;
+    in property <bool> can-back;
+    in property <[BeatportRow]> rows;
+    // The row under the selection, when there is one (the handoff reads it).
+    in property <string> pick;
+    in property <string> pick-page;
+
+    callback search();
+    callback load(string);
+    callback back();
+    callback select-row(int);
+
+    spacing: Theme.s3;
+
+    // The header: title, the lenses, the search.
+    HorizontalLayout {
+        height: Theme.touch ? 44px : 32px;
+        spacing: Theme.s2;
+        alignment: start;
+        PageTitle { text: @tr("Beatport"); }
+        if root.can-back: PlateButton {
+            accessible-id: "beatport.back"; accessible-role: AccessibleRole.button;
+            horizontal-stretch: 0;
+            label: @tr("‹ BACK");
+            tone: Theme.bone-3;
+            tooltip: @tr("Back to the charts or the genres");
+            clicked => { root.back(); }
+        }
+        PlateButton {
+            accessible-id: "beatport.lens.charts"; accessible-role: AccessibleRole.button;
+            horizontal-stretch: 0;
+            label: @tr("CHARTS");
+            tone: root.lens == "charts" ? Theme.live : Theme.bone-3;
+            tooltip: @tr("The charts Beatport publishes");
+            clicked => { root.load("charts"); }
+        }
+        PlateButton {
+            accessible-id: "beatport.lens.genres"; accessible-role: AccessibleRole.button;
+            horizontal-stretch: 0;
+            label: @tr("GENRES");
+            tone: root.lens == "genres" ? Theme.live : Theme.bone-3;
+            tooltip: @tr("Every genre, with its top 100");
+            clicked => { root.load("genres"); }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        Field {
+            accessible-id: "beatport.query"; accessible-role: AccessibleRole.text-input;
+            accessible-value: self.text;
+            accessible-placeholder-text: self.placeholder;
+            placeholder: @tr("ARTIST, TITLE, LABEL…");
+            text <=> root.query;
+            min-width: 160px; preferred-width: 260px; max-width: 320px;
+            horizontal-stretch: 0;
+            height: Theme.touch ? 44px : 32px;
+            accepted => { root.search(); }
+        }
+        PlateButton {
+            accessible-id: "beatport.search"; accessible-role: AccessibleRole.button;
+            horizontal-stretch: 0;
+            enabled: !root.busy;
+            label: @tr("SEARCH");
+            tone: Theme.live;
+            tooltip: @tr("Search the catalogue for what is in the field");
+            clicked => { root.search(); }
+        }
+    }
+
+    // How the list is going, or why it is not.
+    Text {
+        accessible-id: "beatport.line"; accessible-role: AccessibleRole.text;
+        accessible-value: root.line;
+        min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+        text: root.line; overflow: elide;
+        font-family: Theme.family; font-size: Theme.control;
+        color: root.signed-in ? Theme.bone-2 : Theme.attention;
+    }
+
+    if root.rows.length > 0: Line { header: true; item: { kind: "track", title: @tr("TITLE"), sub: @tr("ARTIST"), meta: @tr("LABEL"), bpm: "BPM", key: @tr("KEY"), length: @tr("TIME"), price: @tr("PRICE"), year: @tr("YEAR"), page: "", search: "", count: 0, selected: false }; }
+    if root.rows.length > 0: ListView {
+        accessible-id: "beatport.results"; accessible-role: AccessibleRole.list;
+        accessible-item-count: root.rows.length;
+        vertical-stretch: 1;
+        for row[i] in root.rows: Line {
+            item: row;
+            even: Math.mod(i, 2) == 0;
+            clicked => { root.select-row(i); }
+        }
+    }
+
+    // What is left when the list is empty: where to start.
+    if root.rows.length == 0: VerticalLayout {
+        vertical-stretch: 1;
+        alignment: center;
+        spacing: Theme.s2;
+        Caps {
+            horizontal-alignment: center;
+            text: root.busy ? @tr("ASKING BEATPORT…")
+                : root.signed-in ? @tr("PICK A CHART OR A GENRE, OR SEARCH")
+                : @tr("SIGN IN FROM PREFERENCES › BEATPORT");
+        }
+    }
+}

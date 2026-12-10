@@ -22,6 +22,10 @@
 use serde::Deserialize;
 use std::time::Duration;
 
+mod catalog;
+
+pub use catalog::{Artist, Chart, Genre, Key, Named, Person, Price, Release, Track};
+
 pub const API: &str = "https://api.beatport.com/v4";
 
 /// The identifier Beatport's v4 documentation page declares (its public

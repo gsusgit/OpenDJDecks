@@ -26,6 +26,30 @@ export struct ExplorerRow {
     expanded: bool,
 }
 
+// One line of the Beatport page: a chart, a genre or a track. The fields a
+// line does not use stay empty, so one row type serves the three lenses.
+export struct BeatportRow {
+    // "chart" | "genre" | "track"
+    kind: string,
+    title: string,
+    // The artist, or the chart's author, or the genre's family.
+    sub: string,
+    // The label, or the first genre of a chart.
+    meta: string,
+    bpm: string,
+    key: string,
+    length: string,
+    price: string,
+    year: string,
+    // The shop's page (empty for a genre).
+    page: string,
+    // What to look for in Soulseek: "artist - title (mix)".
+    search: string,
+    // A chart's track count, or a genre's sub-genres.
+    count: int,
+    selected: bool,
+}
+
 // One file a Soulseek peer offers (a line of the Soulseek results).
 export struct SoulseekRow {
     title: string,

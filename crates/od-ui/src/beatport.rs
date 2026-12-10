@@ -1,19 +1,23 @@
-//! Beatport: the catalogue's account (block `BP-01`; the page and the handoff
-//! to Soulseek come in the blocks after it).
+//! Beatport: the catalogue's account and its page.
 //!
-//! What is kept is the **refresh token**, in the library meta next to the
-//! other settings, plus the account's name so Preferences can say whose
-//! session it is. The password goes to Beatport once, on a worker thread, and
-//! is stored nowhere; the access token lives in memory and is renewed from the
-//! refresh token when it ages out.
+//! The account (block `BP-01`): what is kept is the **refresh token**, in the
+//! library meta next to the other settings, plus the account's name. The
+//! password goes to Beatport once, on a worker thread, and is stored nowhere.
+//! The access token lives in memory and is renewed from the refresh token when
+//! it ages out — and Beatport rotates that refresh token on every use, so the
+//! new one is stored every time.
 //!
-//! Nothing here needs the `soulseek-rs` daemon: the catalogue is read over
-//! HTTPS with the app's own TLS.
+//! The page (`BP-02`): one list, three lenses. CHARTS lists Beatport's charts,
+//! GENRES the genres it sells, and TRACKS whatever came from opening a chart, a
+//! genre or a search. Nothing here needs the `soulseek-rs` daemon: the
+//! catalogue is read over HTTPS with the app's own TLS.
 
-use crate::app::App;
+use crate::app::{App, handler};
 use crossbeam_channel::{Receiver, Sender};
-use od_beatport::{Client, Tokens};
-use std::time::Instant;
+use od_beatport::{Chart, Client, Genre, Tokens, Track};
+use slint::SharedString;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 /// Where the sign-in stands.
 pub(crate) enum Phase {
@@ -27,18 +31,72 @@ pub(crate) enum Phase {
     Failed(String),
 }
 
+/// What the list is showing.
+#[derive(Clone, PartialEq)]
+pub(crate) enum Lens {
+    Charts,
+    Genres,
+    Tracks { from: String },
+}
+
+impl Lens {
+    /// `charts` · `genres` · `tracks`, for the page's chips.
+    pub fn key(&self) -> &'static str {
+        match self {
+            Lens::Charts => "charts",
+            Lens::Genres => "genres",
+            Lens::Tracks { .. } => "tracks",
+        }
+    }
+}
+
+/// A fetch, kept so it can be replayed when the session finishes renewing.
+#[derive(Clone)]
+enum Want {
+    Charts,
+    Genres,
+    Chart(i64, String),
+    Genre(i64, String),
+    Search(String),
+}
+
+enum Fetched {
+    Charts(Vec<Chart>),
+    Genres(Vec<Genre>),
+    Tracks(Vec<Track>),
+}
+
 pub(crate) struct Runtime {
     pub(crate) phase: Phase,
-    /// The access token and when it stops being good. Memory only: a new
-    /// session renews it from the refresh token.
+    /// The access token and when it stops being good. Memory only.
     access: Option<(String, Instant)>,
     tx: Sender<Msg>,
     rx: Receiver<Msg>,
+    /// The lens on screen.
+    pub(crate) lens: Lens,
+    /// Where the back chip returns to when the list shows tracks.
+    pub(crate) parent: Lens,
+    /// The search field's text (two-way with the page).
+    pub(crate) query: String,
+    pub(crate) busy: bool,
+    /// The line under the title: how many, what is loading, or what failed.
+    pub(crate) line: String,
+    /// What the tracks on screen came from (`Techno…`, `search: …`).
+    pub(crate) from: String,
+    pub(crate) selected: i32,
+    pub(crate) rows: crate::models::Rows<crate::BeatportRow>,
+    charts: Vec<Chart>,
+    genres: Vec<Genre>,
+    tracks: Vec<Track>,
+    /// A fetch waiting for a session that is being renewed.
+    waiting: Option<Want>,
 }
 
 enum Msg {
     SignedIn { account: String, tokens: Tokens },
     Failed(String),
+    Fetched(Want, Fetched),
+    FetchFailed(String),
 }
 
 impl Default for Runtime {
@@ -49,6 +107,18 @@ impl Default for Runtime {
             access: None,
             tx,
             rx,
+            lens: Lens::Charts,
+            parent: Lens::Charts,
+            query: String::new(),
+            busy: false,
+            line: String::new(),
+            from: String::new(),
+            selected: -1,
+            rows: crate::models::Rows::default(),
+            charts: Vec::new(),
+            genres: Vec::new(),
+            tracks: Vec::new(),
+            waiting: None,
         }
     }
 }
@@ -149,16 +219,22 @@ pub(crate) fn resume(app: &App) {
 }
 
 /// Forgets the session: the token goes from the settings, the access token
-/// from memory.
+/// from memory, and the page is emptied.
 pub(crate) fn sign_out(app: &App) {
     app.state.borrow_mut().change_settings(|s| {
         s.beatport.refresh_token.clear();
         s.beatport.account.clear();
     });
-    let mut rt = app.beatport.borrow_mut();
-    rt.phase = Phase::SignedOut;
-    rt.access = None;
-    drop(rt);
+    {
+        let mut rt = app.beatport.borrow_mut();
+        rt.phase = Phase::SignedOut;
+        rt.access = None;
+        rt.charts.clear();
+        rt.genres.clear();
+        rt.tracks.clear();
+        rt.line.clear();
+        rt.waiting = None;
+    }
     refresh(app);
 }
 
@@ -170,12 +246,13 @@ pub(crate) fn check(app: &App) {
     resume(app);
 }
 
-/// The page was opened: say whose session it is, renewing a stored token
-/// (which also finds out whether it still works).
+/// The page was opened: say whose session it is, renewing a stored token, and
+/// fetch the first lens the first time.
 pub(crate) fn opened(app: &App) {
     if matches!(app.beatport.borrow().phase, Phase::SignedOut) && !stored_token(app).is_empty() {
         resume(app);
     }
+    load(app, Lens::Charts);
 }
 
 /// The application identifier the requests declare: the setting, or the
@@ -186,6 +263,92 @@ pub(crate) fn set_client_id(app: &App, text: &str) {
         .borrow_mut()
         .change_settings(|s| s.beatport.client_id.clone_from(&clean));
     refresh(app);
+}
+
+/// Switches the list to a lens, fetching what it needs.
+pub(crate) fn load(app: &App, lens: Lens) {
+    {
+        let mut rt = app.beatport.borrow_mut();
+        rt.lens = lens.clone();
+        rt.selected = -1;
+        if !matches!(lens, Lens::Tracks { .. }) {
+            rt.parent = lens.clone();
+            rt.from.clear();
+        }
+    }
+    match &lens {
+        Lens::Charts if app.beatport.borrow().charts.is_empty() => want(app, Want::Charts),
+        Lens::Genres if app.beatport.borrow().genres.is_empty() => want(app, Want::Genres),
+        _ => {}
+    }
+    refresh(app);
+}
+
+/// The search field: what he typed and pressed Enter on.
+pub(crate) fn search(app: &App, text: &str) {
+    let q = text.trim().to_string();
+    if q.is_empty() {
+        return;
+    }
+    {
+        let mut rt = app.beatport.borrow_mut();
+        rt.query = q.clone();
+        rt.from = od_i18n::trf("search: {}", &[&q]);
+    }
+    want(app, Want::Search(q));
+}
+
+/// A click on the list: a chart or a genre opens its tracks; a track is only
+/// selected (what to do with it arrives with the handoff).
+pub(crate) fn select_row(app: &App, index: i32) {
+    if index < 0 {
+        return;
+    }
+    let lens = app.beatport.borrow().lens.clone();
+    match lens {
+        Lens::Charts => {
+            let chart = app
+                .beatport
+                .borrow()
+                .charts
+                .get(index as usize)
+                .map(|c| (c.id, c.name.clone()));
+            if let Some((id, name)) = chart {
+                {
+                    let mut rt = app.beatport.borrow_mut();
+                    rt.from = name.clone();
+                    rt.parent = Lens::Charts;
+                }
+                want(app, Want::Chart(id, name));
+            }
+        }
+        Lens::Genres => {
+            let genre = app
+                .beatport
+                .borrow()
+                .genres
+                .get(index as usize)
+                .map(|g| (g.id, g.name.clone()));
+            if let Some((id, name)) = genre {
+                {
+                    let mut rt = app.beatport.borrow_mut();
+                    rt.from = name.clone();
+                    rt.parent = Lens::Genres;
+                }
+                want(app, Want::Genre(id, name));
+            }
+        }
+        Lens::Tracks { .. } => {
+            app.beatport.borrow_mut().selected = index;
+            refresh(app);
+        }
+    }
+}
+
+/// Goes back from the tracks to the list they came from.
+pub(crate) fn back(app: &App) {
+    let parent = app.beatport.borrow().parent.clone();
+    load(app, parent);
 }
 
 /// Drains the workers' answers. Called from the frame tick, so the settings
@@ -210,12 +373,130 @@ pub(crate) fn poll(app: &App) {
             }
             Msg::Failed(why) => {
                 let mut rt = app.beatport.borrow_mut();
-                rt.phase = Phase::Failed(why);
+                rt.phase = Phase::Failed(why.clone());
                 rt.access = None;
+                rt.busy = false;
+                rt.waiting = None;
+                rt.line = why;
+            }
+            Msg::Fetched(want, fetched) => apply(app, want, fetched),
+            Msg::FetchFailed(why) => {
+                let mut rt = app.beatport.borrow_mut();
+                rt.busy = false;
+                rt.line = why;
             }
         }
     }
+    // A fetch that was waiting for the session goes now.
+    let waiting = app.beatport.borrow_mut().waiting.take();
+    if let Some(want) = waiting {
+        if token(app).is_some() {
+            fire(app, want);
+        } else {
+            app.beatport.borrow_mut().waiting = Some(want);
+        }
+    }
     refresh(app);
+}
+
+fn apply(app: &App, want: Want, fetched: Fetched) {
+    let mut rt = app.beatport.borrow_mut();
+    rt.busy = false;
+    match (want, fetched) {
+        (Want::Charts, Fetched::Charts(charts)) => {
+            rt.line = od_i18n::trf("{} charts", &[&charts.len()]);
+            rt.charts = charts;
+            rt.lens = Lens::Charts;
+        }
+        (Want::Genres, Fetched::Genres(genres)) => {
+            rt.line = od_i18n::trf("{} genres", &[&genres.len()]);
+            rt.genres = genres;
+            rt.lens = Lens::Genres;
+        }
+        (Want::Chart(_, name), Fetched::Tracks(tracks))
+        | (Want::Genre(_, name), Fetched::Tracks(tracks)) => {
+            rt.line = od_i18n::trf("{} · {} tracks", &[&name, &tracks.len()]);
+            rt.tracks = tracks;
+            rt.lens = Lens::Tracks { from: name };
+        }
+        (Want::Search(q), Fetched::Tracks(tracks)) => {
+            rt.line = if tracks.is_empty() {
+                od_i18n::trf("Nothing found for {}", &[&q])
+            } else {
+                od_i18n::trf("{} results for {}", &[&tracks.len(), &q])
+            };
+            rt.from = od_i18n::trf("search: {}", &[&q]);
+            rt.tracks = tracks;
+            rt.lens = Lens::Tracks { from: q };
+        }
+        _ => {}
+    }
+    rt.selected = -1;
+    drop(rt);
+    refresh(app);
+}
+
+/// Asks for something, with a token or once the session is renewed.
+fn want(app: &App, want: Want) {
+    if stored_token(app).is_empty() && matches!(app.beatport.borrow().phase, Phase::SignedOut) {
+        app.beatport.borrow_mut().line =
+            od_i18n::tr("Sign in from Preferences › Beatport to browse the catalogue.").to_string();
+        refresh(app);
+        return;
+    }
+    match token(app) {
+        Some(_) => fire(app, want),
+        None => {
+            let mut rt = app.beatport.borrow_mut();
+            rt.waiting = Some(want);
+            rt.busy = true;
+            rt.line = od_i18n::tr("Talking to Beatport…").to_string();
+            drop(rt);
+            refresh(app);
+            resume(app);
+        }
+    }
+}
+
+/// Runs one fetch on a worker thread.
+fn fire(app: &App, want: Want) {
+    let Some(access) = token(app) else {
+        app.beatport.borrow_mut().waiting = Some(want);
+        return;
+    };
+    let client = client(app);
+    let tx = app.beatport.borrow().tx.clone();
+    {
+        let mut rt = app.beatport.borrow_mut();
+        rt.busy = true;
+        rt.line = od_i18n::tr("Asking Beatport…").to_string();
+    }
+    refresh(app);
+    let asked = want.clone();
+    let spawned = spawn("od-beatport-fetch", move || {
+        let answer = match &asked {
+            Want::Charts => client.charts(&access, 1, 60).map(Fetched::Charts),
+            Want::Genres => client.genres(&access).map(Fetched::Genres),
+            Want::Chart(id, _) => client.chart_tracks(&access, *id, 100).map(Fetched::Tracks),
+            Want::Genre(id, _) => client.genre_top(&access, *id, 100).map(Fetched::Tracks),
+            Want::Search(q) => client.search(&access, q, 60).map(Fetched::Tracks),
+        };
+        let msg = match answer {
+            Ok(f) => Msg::Fetched(asked, f),
+            Err(e) => Msg::FetchFailed(e.to_string()),
+        };
+        let _ = tx.send(msg);
+    });
+    if let Err(e) = spawned {
+        app.beatport.borrow_mut().line = e.to_string();
+    }
+}
+
+/// A token that is still good for a while.
+fn token(app: &App) -> Option<String> {
+    let rt = app.beatport.borrow();
+    let (token, until) = rt.access.as_ref()?;
+    (Instant::now() + Duration::from_secs(30) < *until).then(|| token.clone())
 }
 
 fn stored_token(app: &App) -> String {
@@ -246,8 +527,24 @@ fn set_failed(app: &App, why: String) {
     refresh(app);
 }
 
-fn refresh(app: &App) {
-    crate::preferences::refresh_beatport(app);
+/// The page's controls (its section, its chips and its list).
+pub(crate) fn wire(app: &Rc<App>) {
+    let ui = &app.ui;
+    ui.on_beatport_search(handler!(app, |a| {
+        let text = a.ui.get_beatport_query().to_string();
+        search(&a, &text)
+    }));
+    ui.on_beatport_load(handler!(app, |a, lens: SharedString| {
+        load(
+            &a,
+            match lens.as_str() {
+                "genres" => Lens::Genres,
+                _ => Lens::Charts,
+            },
+        )
+    }));
+    ui.on_beatport_back(handler!(app, |a| back(&a)));
+    ui.on_beatport_select_row(handler!(app, |a, row: i32| select_row(&a, row)));
 }
 
 fn spawn(name: &'static str, work: impl FnOnce() + Send + 'static) -> std::io::Result<()> {
@@ -255,4 +552,100 @@ fn spawn(name: &'static str, work: impl FnOnce() + Send + 'static) -> std::io::R
         .name(name.into())
         .spawn(work)
         .map(|_| ())
+}
+
+/// Rebuilds the lines on screen and pushes the page's state into the window.
+fn refresh(app: &App) {
+    crate::preferences::refresh_beatport(app);
+    let rt = app.beatport.borrow_mut();
+    let selected = rt.selected;
+    let mut lines = Vec::new();
+    match rt.lens.clone() {
+        Lens::Charts => {
+            for c in &rt.charts {
+                lines.push(crate::BeatportRow {
+                    kind: "chart".into(),
+                    title: c.name.clone().into(),
+                    sub: c.author().into(),
+                    meta: c
+                        .genres
+                        .first()
+                        .map(|g| g.name.clone())
+                        .unwrap_or_default()
+                        .into(),
+                    bpm: String::new().into(),
+                    key: String::new().into(),
+                    length: String::new().into(),
+                    price: String::new().into(),
+                    year: c.year().into(),
+                    page: c.page().into(),
+                    search: String::new().into(),
+                    count: c.track_count as i32,
+                    selected: false,
+                });
+            }
+        }
+        Lens::Genres => {
+            for g in &rt.genres {
+                lines.push(crate::BeatportRow {
+                    kind: "genre".into(),
+                    title: g.name.clone().into(),
+                    sub: g.family().into(),
+                    meta: String::new().into(),
+                    bpm: String::new().into(),
+                    key: String::new().into(),
+                    length: String::new().into(),
+                    price: String::new().into(),
+                    year: String::new().into(),
+                    page: String::new().into(),
+                    search: String::new().into(),
+                    count: g.sub_genres.len() as i32,
+                    selected: false,
+                });
+            }
+        }
+        Lens::Tracks { .. } => {
+            for (i, t) in rt.tracks.iter().enumerate() {
+                lines.push(crate::BeatportRow {
+                    kind: "track".into(),
+                    title: t.title().into(),
+                    sub: t.artists_line().into(),
+                    meta: t.label().into(),
+                    bpm: t.bpm.map(|b| b.to_string()).unwrap_or_default().into(),
+                    key: t.key_line().into(),
+                    length: t.length().into(),
+                    price: t
+                        .price
+                        .as_ref()
+                        .map(|p| p.display.clone())
+                        .unwrap_or_default()
+                        .into(),
+                    year: t.year().into(),
+                    page: t.page().into(),
+                    search: t.search_text().into(),
+                    count: 0,
+                    selected: selected == i as i32,
+                });
+            }
+        }
+    }
+    rt.rows.sync_eq(lines);
+    let (lens, line, busy, from, signed_in, can_back) = (
+        rt.lens.key().to_string(),
+        rt.line.clone(),
+        rt.busy,
+        rt.from.clone(),
+        matches!(rt.phase, Phase::SignedIn { .. }),
+        matches!(rt.lens, Lens::Tracks { .. }),
+    );
+    drop(rt);
+    let ui = &app.ui;
+    // The search field is its own source of truth: pushing it back here would
+    // undo what he is typing while a fetch lands.
+    ui.set_beatport_lens(lens.into());
+    ui.set_beatport_line(line.into());
+    ui.set_beatport_busy(busy);
+    ui.set_beatport_from(from.into());
+    ui.set_beatport_signed_in(signed_in);
+    ui.set_beatport_can_back(can_back);
 }

@@ -1,0 +1,442 @@
+//! The catalogue: what Beatport sells, read with a bearer token.
+//!
+//! Every call here needs an access token from [`crate::Client::login`] (or a
+//! renewal). The shapes are the API's own as it answers on 2026-12-10, written
+//! down because three of them are not what the documentation suggests: search
+//! comes back under `tracks`, not `results`; a genre's top is a list of tracks
+//! with no paging (n ≤ 100); and tokens last ten hours and rotate.
+
+use crate::Error;
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
+
+/// One name with its slug (labels, genres, sub-genres).
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct Named {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub slug: String,
+}
+
+/// An artist or a remixer: only the name is used on screen.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct Artist {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub slug: String,
+}
+
+/// The release a track came out on, with its label.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct Release {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub slug: String,
+    #[serde(default)]
+    pub label: Option<Named>,
+}
+
+/// The key, in the notation a DJ reads: Camelot when the API gives it.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct Key {
+    #[serde(default)]
+    pub camelot_number: Option<u32>,
+    #[serde(default)]
+    pub camelot_letter: String,
+    #[serde(default)]
+    pub name: String,
+}
+
+impl Key {
+    /// `9B`, or the musical name when the API sent no Camelot.
+    pub fn camelot(&self) -> String {
+        match (self.camelot_number, self.camelot_letter.trim()) {
+            (Some(n), letter) if !letter.is_empty() => format!("{n}{letter}"),
+            _ => self.name.clone(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct Price {
+    #[serde(default)]
+    pub display: String,
+}
+
+/// A track: what a DJ buys.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct Track {
+    #[serde(default)]
+    pub id: i64,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub mix_name: String,
+    #[serde(default)]
+    pub artists: Vec<Artist>,
+    #[serde(default)]
+    pub remixers: Vec<Artist>,
+    #[serde(default)]
+    pub release: Option<Release>,
+    #[serde(default)]
+    pub genre: Option<Named>,
+    #[serde(default)]
+    pub key: Option<Key>,
+    #[serde(default)]
+    pub bpm: Option<u32>,
+    #[serde(default)]
+    pub length_ms: Option<u64>,
+    #[serde(default)]
+    pub price: Option<Price>,
+    #[serde(default)]
+    pub new_release_date: String,
+    #[serde(default)]
+    pub is_hype: bool,
+    #[serde(default)]
+    pub slug: String,
+}
+
+impl Track {
+    /// `Bicep & Joy Orbison`.
+    pub fn artists_line(&self) -> String {
+        self.artists
+            .iter()
+            .map(|a| a.name.trim())
+            .filter(|n| !n.is_empty())
+            .collect::<Vec<_>>()
+            .join(" & ")
+    }
+
+    /// The mix, when it is not the plain original.
+    pub fn mix(&self) -> String {
+        let mix = self.mix_name.trim();
+        if mix.is_empty() || mix.eq_ignore_ascii_case("original mix") {
+            String::new()
+        } else {
+            mix.to_string()
+        }
+    }
+
+    /// `Name (Extended Mix)` — the title as a shop shows it.
+    pub fn title(&self) -> String {
+        let mix = self.mix();
+        if mix.is_empty() {
+            self.name.clone()
+        } else {
+            format!("{} ({})", self.name, mix)
+        }
+    }
+
+    pub fn label(&self) -> String {
+        self.release
+            .as_ref()
+            .and_then(|r| r.label.as_ref())
+            .map(|l| l.name.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn key_line(&self) -> String {
+        self.key.as_ref().map(Key::camelot).unwrap_or_default()
+    }
+
+    /// `5:34`, from the length in milliseconds.
+    pub fn length(&self) -> String {
+        let Some(ms) = self.length_ms else {
+            return String::new();
+        };
+        let secs = ms / 1000;
+        format!("{}:{:02}", secs / 60, secs % 60)
+    }
+
+    pub fn year(&self) -> String {
+        self.new_release_date
+            .get(..4)
+            .unwrap_or_default()
+            .to_string()
+    }
+
+    /// The shop's page for this track (the `url` in the API's answer is its
+    /// own endpoint, not the page a person visits).
+    pub fn page(&self) -> String {
+        format!("https://www.beatport.com/track/{}/{}", self.slug, self.id)
+    }
+
+    /// What to look for in Soulseek: who and what, with the mix but without
+    /// the "Original Mix" that no file is called by.
+    pub fn search_text(&self) -> String {
+        let mix = self.mix();
+        let mut out = format!("{} - {}", self.artists_line(), self.name);
+        if !mix.is_empty() {
+            out.push_str(&format!(" ({mix})"));
+        }
+        out.trim().to_string()
+    }
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct Person {
+    #[serde(default)]
+    pub owner_name: String,
+}
+
+/// A chart: Beatport's own or a DJ's.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct Chart {
+    #[serde(default)]
+    pub id: i64,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub track_count: u32,
+    #[serde(default)]
+    pub publish_date: String,
+    #[serde(default)]
+    pub slug: String,
+    #[serde(default)]
+    pub person: Option<Person>,
+    #[serde(default)]
+    pub genres: Vec<Named>,
+}
+
+impl Chart {
+    pub fn author(&self) -> String {
+        self.person
+            .as_ref()
+            .map(|p| p.owner_name.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn year(&self) -> String {
+        self.publish_date.get(..4).unwrap_or_default().to_string()
+    }
+
+    pub fn page(&self) -> String {
+        format!("https://www.beatport.com/chart/{}/{}", self.slug, self.id)
+    }
+}
+
+/// A genre, with the family it belongs to.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct Genre {
+    #[serde(default)]
+    pub id: i64,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub slug: String,
+    #[serde(default)]
+    pub category: Option<Named>,
+    #[serde(default)]
+    pub sub_genres: Vec<Named>,
+}
+
+impl Genre {
+    /// `Electronic`, or empty when the API sent no family.
+    pub fn family(&self) -> String {
+        self.category
+            .as_ref()
+            .map(|c| c.name.clone())
+            .unwrap_or_default()
+    }
+}
+
+impl crate::Client {
+    /// Beatport's charts, newest first. `chart_tracks` opens one.
+    pub fn charts(&self, access: &str, page: u32, per_page: u32) -> Result<Vec<Chart>, Error> {
+        self.list(
+            &format!("/catalog/charts/?page={page}&per_page={}", clamp(per_page)),
+            access,
+            "results",
+        )
+    }
+
+    /// The tracks of one chart.
+    pub fn chart_tracks(
+        &self,
+        access: &str,
+        chart: i64,
+        per_page: u32,
+    ) -> Result<Vec<Track>, Error> {
+        self.list(
+            &format!(
+                "/catalog/charts/{chart}/tracks/?per_page={}",
+                clamp(per_page)
+            ),
+            access,
+            "results",
+        )
+    }
+
+    /// Every genre the shop has (47 on 2026-12-10).
+    pub fn genres(&self, access: &str) -> Result<Vec<Genre>, Error> {
+        self.list("/catalog/genres/?per_page=100", access, "results")
+    }
+
+    /// A genre's most popular `how_many` tracks (the API takes 1..=100).
+    pub fn genre_top(&self, access: &str, genre: i64, how_many: u8) -> Result<Vec<Track>, Error> {
+        let n = how_many.clamp(1, 100);
+        self.list(
+            &format!("/catalog/genres/{genre}/top/{n}/"),
+            access,
+            "results",
+        )
+    }
+
+    /// Free-text search over the catalogue. Only tracks: that is what a DJ
+    /// looks for here, and the endpoint needs `type` to filter at all.
+    pub fn search(&self, access: &str, query: &str, per_page: u32) -> Result<Vec<Track>, Error> {
+        let q = crate::form_encode(query.trim());
+        self.list(
+            &format!(
+                "/catalog/search/?q={q}&type=tracks&per_page={}",
+                clamp(per_page)
+            ),
+            access,
+            // Search answers under `tracks`, not `results`: its own shape.
+            "tracks",
+        )
+    }
+
+    /// One authenticated GET, and the list inside the answer.
+    fn list<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        access: &str,
+        key: &str,
+    ) -> Result<Vec<T>, Error> {
+        let json = self.bearer(path, access)?;
+        let list = json
+            .get(key)
+            .cloned()
+            .ok_or_else(|| Error::Shape(format!("no `{key}` in the answer to {path}")))?;
+        serde_json::from_value(list).map_err(|e| Error::Shape(format!("{path}: {e}")))
+    }
+
+    /// One authenticated GET, as JSON.
+    fn bearer(&self, path: &str, access: &str) -> Result<serde_json::Value, Error> {
+        let resp = self
+            .agent
+            .get(&format!("{}{path}", self.base))
+            .header("Accept", "application/json")
+            .header("Authorization", format!("Bearer {access}"))
+            .call()
+            .map_err(crate::network)?;
+        let status = resp.status().as_u16();
+        if status == 401 {
+            return Err(Error::Unauthorized);
+        }
+        if !(200..300).contains(&status) {
+            return Err(crate::failure(resp));
+        }
+        crate::json_of(resp)
+    }
+}
+
+/// What the API accepts as a page size.
+fn clamp(per_page: u32) -> u32 {
+    per_page.clamp(1, 100)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const GENRE_TOP: &str = r#"{"count":100,"page":1,"per_page":5,"results":[
+      {"id":31401427,"name":"Innerbass","mix_name":"Original Mix","bpm":138,"length_ms":334347,
+       "new_release_date":"2026-12-04","slug":"innerbass","is_hype":false,
+       "artists":[{"id":15479,"name":"Adam Beyer","slug":"adam-beyer"}],
+       "remixers":[],
+       "release":{"id":7740661,"name":"Innerbass","slug":"innerbass","label":{"id":2027,"name":"Drumcode","slug":"drumcode"}},
+       "genre":{"id":6,"name":"Techno (Peak Time / Driving)","slug":"techno-peak-time-driving"},
+       "key":{"camelot_number":9,"camelot_letter":"B","name":"G Major"},
+       "price":{"display":"€2.39"}},
+      {"id":1,"name":"Both Sides","mix_name":"Extended Mix","bpm":132,"length_ms":420000,
+       "new_release_date":"2025-03-01","slug":"both-sides",
+       "artists":[{"name":"Bicep"},{"name":"Joy Orbison"}],
+       "remixers":[{"name":"Peach"}],
+       "release":{"name":"Both Sides","slug":"both-sides","label":{"name":"Ninja Tune","slug":"ninja-tune"}}}
+    ]}"#;
+
+    #[test]
+    fn a_track_reads_like_a_shop_line() {
+        let v: serde_json::Value = serde_json::from_str(GENRE_TOP).unwrap();
+        let tracks: Vec<Track> = serde_json::from_value(v["results"].clone()).unwrap();
+        let a = &tracks[0];
+        assert_eq!(a.artists_line(), "Adam Beyer");
+        assert_eq!(a.title(), "Innerbass", "an original mix does not say so");
+        assert_eq!(a.label(), "Drumcode");
+        assert_eq!(a.key_line(), "9B");
+        assert_eq!(a.bpm, Some(138));
+        assert_eq!(a.length(), "5:34");
+        assert_eq!(a.year(), "2026");
+        assert_eq!(
+            a.page(),
+            "https://www.beatport.com/track/innerbass/31401427"
+        );
+        assert_eq!(a.search_text(), "Adam Beyer - Innerbass");
+
+        let b = &tracks[1];
+        assert_eq!(b.artists_line(), "Bicep & Joy Orbison");
+        assert_eq!(b.title(), "Both Sides (Extended Mix)");
+        assert_eq!(
+            b.search_text(),
+            "Bicep & Joy Orbison - Both Sides (Extended Mix)"
+        );
+        assert_eq!(b.key_line(), "", "no key in the answer, nothing shown");
+        assert_eq!(b.length(), "7:00");
+    }
+
+    #[test]
+    fn a_chart_says_who_made_it() {
+        let json = r#"{"count":10000,"page":1,"per_page":3,"results":[
+          {"id":911698,"name":"Groovy Vibes","track_count":10,"publish_date":"2026-12-10T13:03:07-07:00",
+           "slug":"groovy-vibes","genres":[{"name":"House"}],
+           "person":{"id":579157,"owner_name":"Catty Jay","owner_slug":"cattyjay"}}]}"#;
+        let v: serde_json::Value = serde_json::from_str(json).unwrap();
+        let charts: Vec<Chart> = serde_json::from_value(v["results"].clone()).unwrap();
+        assert_eq!(charts[0].author(), "Catty Jay");
+        assert_eq!(charts[0].track_count, 10);
+        assert_eq!(charts[0].year(), "2026");
+        assert_eq!(
+            charts[0].page(),
+            "https://www.beatport.com/chart/groovy-vibes/911698"
+        );
+    }
+
+    #[test]
+    fn a_genre_keeps_its_family() {
+        let json = r#"{"count":47,"results":[{"id":6,"name":"Techno (Peak Time / Driving)",
+          "slug":"techno-peak-time-driving","category":{"id":1,"name":"Electronic"},
+          "sub_genres":[{"name":"Hard Techno","slug":"hard-techno"}]}]}"#;
+        let v: serde_json::Value = serde_json::from_str(json).unwrap();
+        let genres: Vec<Genre> = serde_json::from_value(v["results"].clone()).unwrap();
+        assert_eq!(genres[0].family(), "Electronic");
+        assert_eq!(genres[0].sub_genres.len(), 1);
+    }
+
+    #[test]
+    fn a_key_without_camelot_falls_back_to_its_name() {
+        let k = Key {
+            camelot_number: None,
+            camelot_letter: String::new(),
+            name: "A minor".into(),
+        };
+        assert_eq!(k.camelot(), "A minor");
+        let k = Key {
+            camelot_number: Some(8),
+            camelot_letter: "A".into(),
+            name: "A minor".into(),
+        };
+        assert_eq!(k.camelot(), "8A");
+    }
+
+    #[test]
+    fn an_empty_answer_is_an_empty_list_not_a_crash() {
+        let v: serde_json::Value = serde_json::from_str(r#"{"count":0,"results":[]}"#).unwrap();
+        let tracks: Vec<Track> = serde_json::from_value(v["results"].clone()).unwrap();
+        assert!(tracks.is_empty());
+    }
+}
