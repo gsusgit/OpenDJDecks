@@ -546,12 +546,20 @@ impl Drop for Busy {
 /// thumbnails (bounded so very large lists stay fast; the caches keep both
 /// for later refreshes).
 pub(crate) fn list_images(app: &App, ids: &[TrackId]) {
-    const LIMIT: usize = 3000;
+    // Only the rows on screen (plus a margin for the next flick): the whole
+    // list was 3000 covers and 3000 waveform previews, which `perf` measured
+    // as the app's main CPU cost.
+    let (first, count) = {
+        let st = app.state.borrow();
+        st.browser.viewport
+    };
+    let from = first.saturating_sub(8).min(ids.len());
+    let to = (first + count + 24).min(ids.len());
+    let ids = &ids[from..to];
     let scale = app.ui.window().scale_factor();
     let (w, h) = ((110.0 * scale) as u32, (20.0 * scale) as u32);
     let mut st = app.state.borrow_mut();
     let ro = st.read_only();
-    let ids = &ids[..ids.len().min(LIMIT)];
     for id in ids
         .iter()
         .filter(|id| !st.browser.previews.contains_key(&(ro, **id)))
@@ -666,6 +674,44 @@ pub(crate) fn poll_artworks(app: &App) {
         {
             r.artwork = img.clone();
             rows.set(i, r);
+        }
+    }
+}
+
+/// Loading a track changes two rows: the one that now carries the deck badge
+/// and the one that had it. Rebuilding the whole list for that was the burst
+/// `perf` saw on every load (the UI thread at three times its resting cost),
+/// so this writes only the rows whose badge changed.
+pub(crate) fn refresh_deck_marks(app: &App) {
+    let loaded = {
+        let st = app.state.borrow();
+        let d = app.decks.borrow();
+        if st.read_only() == d.source_is_stick() {
+            d.loaded_decks()
+        } else {
+            Vec::new()
+        }
+    };
+    let badges: Vec<i32> = {
+        let st = app.state.borrow();
+        st.browser
+            .rows
+            .iter()
+            .map(|t| {
+                loaded
+                    .iter()
+                    .find(|(id, _)| *id == t.id)
+                    .map(|(_, d)| *d as i32 + 1)
+                    .unwrap_or(0)
+            })
+            .collect()
+    };
+    let rows = &app.browser.tracks;
+    for (i, badge) in badges.into_iter().enumerate() {
+        let Some(mut row) = rows.get(i) else { break };
+        if row.deck != badge {
+            row.deck = badge;
+            rows.set(i, row);
         }
     }
 }

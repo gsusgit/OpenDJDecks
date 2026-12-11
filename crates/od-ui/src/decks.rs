@@ -1039,7 +1039,8 @@ pub(crate) fn receive_prepared(app: &App) {
         if let Some(state) = engine::snapshot(app) {
             project(app, &state);
         }
-        crate::browser::refresh_tracks(app);
+        // Only the badges: the list itself has not changed.
+        crate::browser::refresh_deck_marks(app);
         engine::deck_cmd(app, deck, DeckCommand::Load(data));
         engine::deck_cmd(app, deck, DeckCommand::SetTrackKey(musical_key));
         let gain = app.decks.borrow().loaded(deck).map_or(0.0, |m| m.gain_adjust);

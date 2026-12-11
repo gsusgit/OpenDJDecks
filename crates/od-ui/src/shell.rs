@@ -398,6 +398,9 @@ pub(crate) fn wire(app: &Rc<App>) {
             _ => {}
         }
     }));
+    ui.on_rows_visible(handler!(app, |a, first: i32, count: i32| {
+        crate::browser::rows_visible(&a, first, count)
+    }));
     ui.on_set_mode(handler!(app, |a, m: SharedString| {
         a.ui.set_mode(m);
         crate::edit_in_prepare::mode_changed(&a);

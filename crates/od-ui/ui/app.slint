@@ -195,6 +195,8 @@ export component AppWindow inherits Window {
     callback beatport-select-row(int);
     callback beatport-handoff();
     callback beatport-open-page();
+    // The table says which rows it is showing (previews and covers for those).
+    callback rows-visible(int, int);
     // Selected track.
     in property <bool> has-track;
     in property <string> track-title;
@@ -1322,6 +1324,7 @@ export component AppWindow inherits Window {
                         // A layout, so the table's minimum height still reaches the band.
                         VerticalLayout {
                         if root.section == "library": TrackTable {
+                            rows-visible(first, count) => { root.rows-visible(first, count); }
                             accessible-id: "browser.list"; accessible-role: table;
                             accessible-value: list-keys.has-focus ? "focused" : "";
                             guide: "browser.list";

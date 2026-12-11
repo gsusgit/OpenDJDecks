@@ -18,7 +18,7 @@ pub(crate) use columns::{refresh as apply_columns, toggle as toggle_column};
 pub(crate) use sources::load_tag_list;
 pub(crate) use tracks::{
     SortFields, art_px, art_sender, colour_index, default_descending, key_distance, list_images,
-    poll_artworks, refresh_tracks, same_row, sort_key_known, sort_rows, KeyOrder,
+    poll_artworks, refresh_deck_marks, refresh_tracks, same_row, sort_key_known, sort_rows, KeyOrder,
 };
 pub(crate) use tree::{refresh_tree, stick_root_id};
 pub(crate) use sources::CREATED;
@@ -41,6 +41,12 @@ use std::rc::Rc;
 
 pub(crate) struct BrowserState {
     pub node: Option<NodeId>,
+    /// The rows the table is showing: (first, how many fit). The list asks
+    /// for previews and covers for these only — asking for the whole library
+    /// was measured as the app's main CPU cost (perf, 2026-12-11).
+    pub viewport: (usize, usize),
+    /// The window the last image pass ran for, so a scroll asks once.
+    pub images_for: (usize, usize),
     pub sort: String,
     pub descending: bool,
     pub search: String,
@@ -140,6 +146,9 @@ impl Default for BrowserState {
     fn default() -> Self {
         Self {
             node: None,
+            // Until the table says otherwise: a screenful.
+            viewport: (0, 60),
+            images_for: (usize::MAX, 0),
             sort: "date_added".into(),
             descending: true,
             search: String::new(),
@@ -1252,9 +1261,39 @@ fn wire_columns(app: &Rc<App>) {
 /// the playing deck changes).
 pub(crate) fn tick(app: &App) {
     auto::poll(app);
+    // Scrolling asks for the previews and covers of the rows that came into
+    // view (a scroll fires this once per frame; the tick runs at 4 Hz).
+    let moved = {
+        let st = app.state.borrow();
+        st.browser.viewport != st.browser.images_for
+    };
+    if moved {
+        refresh_images(app);
+    }
     if sources::refresh_match_reference(app) && match_shown(&app.state.borrow()) {
         refresh_tracks(app);
     }
+}
+
+/// The table says which rows it is showing.
+pub(crate) fn rows_visible(app: &App, first: i32, count: i32) {
+    let (first, count) = (first.max(0) as usize, count.max(1) as usize);
+    let mut st = app.state.borrow_mut();
+    if st.browser.viewport != (first, count) {
+        st.browser.viewport = (first, count);
+    }
+}
+
+/// Previews and covers for the rows in view, and a few more so scrolling
+/// finds them ready.
+fn refresh_images(app: &App) {
+    let (ids, window) = {
+        let st = app.state.borrow();
+        let ids: Vec<od_core::TrackId> = st.browser.rows.iter().map(|t| t.id).collect();
+        (ids, st.browser.viewport)
+    };
+    app.state.borrow_mut().browser.images_for = window;
+    tracks::list_images(app, &ids);
 }
 
 /// Whether the list on screen shows the MATCH column.
