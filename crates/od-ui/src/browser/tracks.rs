@@ -14,6 +14,8 @@ use slint::{Rgba8Pixel, SharedPixelBuffer};
 use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
 
 /// Column name (as used by the table header) → library sort key (the
 /// columns the library can sort in SQL).
@@ -510,6 +512,9 @@ pub(crate) struct ArtLoader {
     tx: Sender<Vec<((bool, TrackId), Option<SharedPixelBuffer<Rgba8Pixel>>)>>,
     rx: Receiver<Vec<((bool, TrackId), Option<SharedPixelBuffer<Rgba8Pixel>>)>>,
     pending: RefCell<HashSet<(bool, TrackId)>>,
+    /// A worker is running: one at a time, or a fast scroll stacks a thread
+    /// per refresh and they all decode the same kind of covers at once.
+    running: Arc<AtomicBool>,
 }
 
 impl Default for ArtLoader {
@@ -519,12 +524,23 @@ impl Default for ArtLoader {
             tx,
             rx,
             pending: RefCell::default(),
+            running: Arc::new(AtomicBool::new(false)),
         }
     }
 }
 
 /// Edge of the ARTWORK column thumbnail (logical px).
 const ART_PX: f32 = 22.0;
+
+/// Clears the loader's busy flag when the worker ends, even on an early
+/// return (a closed channel) or a panic.
+struct Busy(Arc<AtomicBool>);
+
+impl Drop for Busy {
+    fn drop(&mut self) {
+        self.0.store(false, AtomicOrdering::Release);
+    }
+}
 
 /// Renders missing PREVIEW-column waveforms of `ids` and queues their cover
 /// thumbnails (bounded so very large lists stay fast; the caches keep both
@@ -564,14 +580,22 @@ pub(crate) fn list_images(app: &App, ids: &[TrackId]) {
     if wanted.is_empty() {
         return;
     }
+    if art.running.load(AtomicOrdering::Acquire) {
+        // The worker in flight picks these up on the next refresh; two at once
+        // only doubles the decoding for the same screen.
+        return;
+    }
     art.pending
         .borrow_mut()
         .extend(wanted.iter().map(|id| (ro, *id)));
     let tx = art.tx.clone();
+    let busy = art.running.clone();
+    busy.store(true, AtomicOrdering::Release);
     let size = (ART_PX * scale).round() as u32;
     std::thread::Builder::new()
         .name("od-artwork".into())
         .spawn(move || {
+            let _done = Busy(busy);
             let mut batch = Vec::new();
             let mut found = HashSet::new();
             let _ = od_library::Library::read_artworks(&path, &wanted, |id, data| {
