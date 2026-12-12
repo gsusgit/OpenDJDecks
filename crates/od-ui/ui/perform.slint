@@ -2176,9 +2176,10 @@ component WaveZoneColumn inherits Rectangle {
     property <int> fits: Math.floor(root.height / Theme.target);
     property <bool> bands: root.fits >= 3;
     if !Theme.touch && root.bands: VerticalLayout {
-        width: root.width; height: 3 * Theme.target;
+        width: root.width; height: root.height;
         spacing: 0px;
-        alignment: start;
+        // Centred in the zone: the keys belong to its middle, not to its top.
+        alignment: center;
         HorizontalLayout {
             ZoneKey { id: "zoom-in"; glyph: "plus"; tip: @tr("Zoom in (all decks)"); act => { root.zoom(120); } }
             ZoneKey { id: "zoom-out"; glyph: "minus"; tip: @tr("Zoom out (all decks)"); act => { root.zoom(-120); } }
@@ -2196,7 +2197,7 @@ component WaveZoneColumn inherits Rectangle {
     if !Theme.touch && !root.bands: VerticalLayout {
         width: root.width; height: root.height;
         spacing: 0px;
-        alignment: start;
+        alignment: center;
         ZoneKey { id: "zoom-in"; glyph: "plus"; tip: @tr("Zoom in (all decks)"); act => { root.zoom(120); } }
         if root.fits >= 2: ZoneKey { id: "zoom-out"; glyph: "minus"; tip: @tr("Zoom out (all decks)"); act => { root.zoom(-120); } }
         ZoneKey {

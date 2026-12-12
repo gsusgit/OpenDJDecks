@@ -255,8 +255,12 @@ pub struct Playlist {
     /// `[min, max]`, or empty when the API sent none.
     #[serde(default)]
     pub bpm_range: Vec<i32>,
+    /// Just the names: `/my/playlists/` sends `["Tech House", …]`, not the
+    /// genre objects the catalogue uses. (Read on 2026-12-12, after the first
+    /// attempt raised `invalid type: string "Tech House", expected struct
+    /// Named` — the whole lens failed on it.)
     #[serde(default)]
-    pub genres: Vec<Named>,
+    pub genres: Vec<String>,
     #[serde(default)]
     pub is_public: bool,
     #[serde(default)]
@@ -266,11 +270,7 @@ pub struct Playlist {
 impl Playlist {
     /// The genres it covers, on one line.
     pub fn genres_line(&self) -> String {
-        self.genres
-            .iter()
-            .map(|g| g.name.as_str())
-            .collect::<Vec<_>>()
-            .join(", ")
+        self.genres.join(", ")
     }
 
     /// `124–132` when it covers a range, `124` when it is one tempo, else empty.
@@ -512,7 +512,7 @@ mod tests {
     fn one_of_his_lists_says_what_it_holds() {
         let json = r#"{"count":69,"results":[
           {"id":6776759,"name":"chorraditas","track_count":4,"bpm_range":[124,132],
-           "genres":[{"name":"House"},{"name":"Techno (Raw / Deep / Hypnotic)"}],
+           "genres":["House","Techno (Raw / Deep / Hypnotic)"],
            "is_public":false,"created_date":"2026-11-02T10:00:00-06:00"}]}"#;
         let v: serde_json::Value = serde_json::from_str(json).unwrap();
         let lists: Vec<Playlist> = serde_json::from_value(v["results"].clone()).unwrap();
