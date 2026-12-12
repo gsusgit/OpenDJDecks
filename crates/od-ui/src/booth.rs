@@ -22,6 +22,7 @@ pub(crate) fn open(app: &Rc<App>) {
         let d = app.decks.borrow();
         w.set_decks(d.views.all.handle());
         w.set_lane_motion(d.lane_motion());
+        w.global::<crate::DeckLive>().set_decks(d.deck_live());
     }
     let weak = w.as_weak();
     w.global::<crate::Booth>().on_toggle_full_screen(move || {

@@ -3,8 +3,11 @@
 //!
 //! The deck views are persistent models: every frame the engine state is
 //! projected into plain [`DeckFields`]; a row is written only when its
-//! fields or its per-track models changed. The zoomed waveforms scroll
-//! smoothly: tiles one lane wide are rendered once and the UI translates
+//! fields or its per-track models changed. The values that move on every
+//! frame (playhead, times, meter, platter) go to a small row of their own
+//! ([`DeckLiveView`], the `DeckLive` global), so a playing deck does not
+//! rewrite its whole row (and re-lay out its texts) on every frame. The
+//! zoomed waveforms scroll smoothly: tiles one lane wide are rendered once and the UI translates
 //! them, extrapolating the playhead at the display rate from the position
 //! and speed published here (see [`LaneScroll`]).
 
@@ -12,7 +15,7 @@ use crate::app::{App, handler};
 use crate::models::{Rows, model};
 use crate::player::{cue_marks, phrase_marks};
 use crate::{
-    CueMark, DeckView, LaneMotion, PadView, PhraseMark, engine, format, pads, player, render,
+    CueMark, DeckLiveView, DeckView, LaneMotion, PadView, PhraseMark, engine, format, pads, player, render,
 };
 use crossbeam_channel::{Receiver, Sender, unbounded};
 use od_controller::PadMode;
@@ -379,6 +382,8 @@ pub(crate) struct Decks {
     pub zoom: [f64; DECKS],
     scroll: [LaneScroll; DECKS],
     motion: Rc<VecModel<LaneMotion>>,
+    /// The per-frame deck values, one row per deck (`DeckLive.decks`).
+    live: Rc<VecModel<DeckLiveView>>,
     /// The incoming track drawn over each lane ([`phrase_mix`]).
     overlay_scroll: [LaneScroll; DECKS],
     overlay: Rc<VecModel<LaneMotion>>,
@@ -404,6 +409,11 @@ impl Decks {
     /// The waveform lanes' motion rows (shared with the booth window).
     pub(crate) fn lane_motion(&self) -> slint::ModelRc<crate::LaneMotion> {
         slint::ModelRc::from(self.motion.clone())
+    }
+
+    /// The per-frame deck values (shared with the booth window).
+    pub(crate) fn deck_live(&self) -> slint::ModelRc<DeckLiveView> {
+        slint::ModelRc::from(self.live.clone())
     }
 
     /// Per lane, the incoming track drawn over it (Perform).
@@ -481,6 +491,7 @@ impl Default for Decks {
             zoom: [1.0; DECKS],
             scroll: Default::default(),
             motion: Rc::new(VecModel::from(vec![LaneMotion::default(); DECKS])),
+            live: Rc::new(VecModel::from(vec![DeckLiveView::default(); DECKS])),
             overlay_scroll: Default::default(),
             overlay: Rc::new(VecModel::from(vec![LaneMotion::default(); DECKS])),
             last_loop: [None; DECKS],
@@ -1606,6 +1617,21 @@ pub(crate) struct DeckFields {
     pub stem_source: SharedString,
 }
 
+impl DeckFields {
+    /// Moves out the values that change on (nearly) every frame while the
+    /// deck plays; what stays only changes on a beat, a key or a track.
+    fn take_live(&mut self) -> DeckLiveView {
+        DeckLiveView {
+            progress: std::mem::take(&mut self.progress),
+            level: std::mem::take(&mut self.level),
+            jog_angle: std::mem::take(&mut self.jog_angle),
+            elapsed: std::mem::take(&mut self.elapsed),
+            remaining: std::mem::take(&mut self.remaining),
+            remaining_real: std::mem::take(&mut self.remaining_real),
+        }
+    }
+}
+
 /// What the projection needs besides the engine's deck state.
 pub(crate) struct DeckInputs<'a> {
     pub deck: usize,
@@ -1863,6 +1889,8 @@ impl WaveKey {
 /// Cached view parts of one deck.
 struct Lane {
     fields: Option<DeckFields>,
+    /// The per-frame values last written to `DeckLive` (None = write).
+    live: Option<DeckLiveView>,
     /// Track the per-track parts below belong to.
     track: Option<TrackId>,
     cues: ModelRc<CueMark>,
@@ -1883,6 +1911,7 @@ impl Default for Lane {
     fn default() -> Self {
         Self {
             fields: None,
+            live: None,
             track: None,
             cues: model(Vec::new()),
             phrases: model(Vec::new()),
@@ -1911,10 +1940,6 @@ impl Lane {
             bpm: f.bpm,
             key: f.key,
             tempo: f.tempo,
-            elapsed: f.elapsed,
-            remaining: f.remaining,
-            remaining_real: f.remaining_real,
-            progress: f.progress,
             length: f.length,
             playing: f.playing,
             master: f.master,
@@ -1929,7 +1954,6 @@ impl Lane {
             drop_at: f.drop_at,
             reverse: f.reverse,
             cut_in: f.cut_in,
-            level: f.level,
             fader: f.fader,
             waveform: self.waveform.clone(),
             overview: self.overview.clone(),
@@ -1961,7 +1985,6 @@ impl Lane {
             phrase_kind: f.phrase_kind,
             grid_locked: f.grid_locked,
             gain_adjust: f.gain_adjust,
-            jog_angle: f.jog_angle,
             beat_pos: f.beat_pos,
             pad_mode: f.pad_mode,
             pad_param: f.pad_param,
@@ -2258,6 +2281,13 @@ pub(crate) fn project(app: &App, state: &EngineState) {
             && let (Some(t), Some(a), Some(b)) = (s.track, s.loop_state.start, s.loop_state.end)
         {
             d.last_loop[i] = Some((t, a, b));
+        }
+        // The playhead, times, meter and platter: their own small row, so
+        // the deck row below changes only when something else does.
+        let live = fields.take_live();
+        if lane.live.as_ref() != Some(&live) {
+            d.live.set_row_data(i, live.clone());
+            lane.live = Some(live);
         }
         if lane.fields.as_ref() != Some(&fields) {
             lane.fields = Some(fields);
@@ -3319,6 +3349,7 @@ pub(crate) fn wire(app: &Rc<App>) {
         .on_wave_size_set(handler!(app, |a, n: i32| set_wave_size(&a, n)));
     ui.on_set_perform_view(handler!(app, |a, v: SharedString| set_perform_view(&a, &v)));
     ui.set_lane_motion(ModelRc::from(app.decks.borrow().motion.clone()));
+    ui.global::<crate::DeckLive>().set_decks(app.decks.borrow().deck_live());
     // Each lane keeps its own zoom: the keys sit on the deck's waveform, so one
     // deck can be brought closer without moving the others.
     ui.on_deck_zoom(handler!(app, |a, d: i32, delta: f32| {

@@ -13,7 +13,7 @@
 import { Theme } from "tokens.slint";
 import { VLine, HLine } from "lines.slint";
 import { Caps, PlateButton, Fader, Jog, TipArea, TooltipState, PopupPlace, Glyph, ConcaveKey, KeyFocus } from "controls.slint";
-import { DeckView, LaneMotion, PadView, DeckTime } from "structs.slint";
+import { DeckView, DeckLive, DeckLiveView, LaneMotion, PadView, DeckTime } from "structs.slint";
 import { WaveLane } from "wave.slint";
 
 export struct ClubStep {
@@ -235,6 +235,8 @@ component HeaderRule inherits Rectangle {
 
 export component ClubPlayer inherits Rectangle {
     in property <DeckView> deck;
+    // The values that change every frame (see DeckLive).
+    property <DeckLiveView> deck-live: DeckLive.decks[root.deck.deck - 1];
     in property <LaneMotion> motion;
     in property <bool> mirror;
     callback zoom(float);
@@ -283,7 +285,7 @@ export component ClubPlayer inherits Rectangle {
                 }
             }
             if !root.tight: HeaderRule { }
-            if !root.tight: DisplayValue { caption: DeckTime.label(); value: DeckTime.main(root.deck); value-label: "deck\{root.n}.club.time"; template: "-00:00.0"; font-size: root.readout; align: right; }
+            if !root.tight: DisplayValue { caption: DeckTime.label(); value: DeckTime.main(root.deck-live); value-label: "deck\{root.n}.club.time"; template: "-00:00.0"; font-size: root.readout; align: right; }
             if !root.tight: HeaderRule { }
             if !root.tight: DisplayValue { caption: "BPM"; value: root.deck.bpm; value-label: "deck\{root.n}.club.bpm"; template: "000.00"; font-size: root.readout; align: right; }
             if !root.tight: DisplayValue { caption: @tr("TEMPO"); value: root.deck.tempo; value-label: "deck\{root.n}.club.tempo-value"; template: "+00.0%"; font-size: Theme.heading; align: right; }
@@ -302,7 +304,7 @@ export component ClubPlayer inherits Rectangle {
         // Tight (a small window): the read-outs on a line of their own.
         if root.tight: FlexboxLayout {
             spacing-horizontal: Theme.s3; spacing-vertical: 0px; alignment: start;
-            DisplayValue { caption: DeckTime.label(); value: DeckTime.main(root.deck); value-label: "deck\{root.n}.club.time"; template: "-00:00.0"; font-size: Theme.body; height: 40px; align: right; }
+            DisplayValue { caption: DeckTime.label(); value: DeckTime.main(root.deck-live); value-label: "deck\{root.n}.club.time"; template: "-00:00.0"; font-size: Theme.body; height: 40px; align: right; }
             HeaderRule { height: 40px; }
             DisplayValue { caption: "BPM"; value: root.deck.bpm; value-label: "deck\{root.n}.club.bpm"; template: "000.00"; font-size: Theme.body; height: 40px; align: right; }
             DisplayValue { caption: @tr("TEMPO"); value: root.deck.tempo; value-label: "deck\{root.n}.club.tempo-value"; template: "+00.0%"; font-size: Theme.body; height: 40px; align: right; }
@@ -331,19 +333,19 @@ export component ClubPlayer inherits Rectangle {
             other: Club.beat-in-bar[root.n - 1 + (Math.mod(root.n, 2) == 1 ? 1 : -1)];
         }
         Rectangle {
-            accessible-role: slider; accessible-id: "deck\{root.n}.club.overview"; accessible-value: root.deck.progress;
+            accessible-role: slider; accessible-id: "deck\{root.n}.club.overview"; accessible-value: root.deck-live.progress;
             // Short: still room for the 26 px LOAD SELECTED key.
             height: root.short ? 26px : 30px;
             clip: true;
             background: Theme.ground-band;
             Image { width: parent.width; height: parent.height; source: root.deck.overview; image-fit: fill; }
-            Rectangle { x: 0; width: parent.width * root.deck.progress; height: parent.height; background: Theme.ground.with-alpha(0.55); }
+            Rectangle { x: 0; width: parent.width * root.deck-live.progress; height: parent.height; background: Theme.ground.with-alpha(0.55); }
             for c in root.deck.cues: VLine {
                 x: parent.width * c.pos; height: parent.height; weight: c.slot >= 0 ? 2px : 1px;
                 tone: c.slot >= 0 ? Theme.cue-tone(c.slot, c.tone) : Theme.attention;
                 form: c.slot >= 0 ? "solid" : "dashed";
             }
-            if root.deck.loaded: Rectangle { x: parent.width * root.deck.progress - 1px; width: 2px; height: parent.height; background: Theme.bone; }
+            if root.deck.loaded: Rectangle { x: parent.width * root.deck-live.progress - 1px; width: 2px; height: parent.height; background: Theme.bone; }
             TouchArea { mouse-cursor: crosshair; clicked => { root.seek(clamp(self.mouse-x / self.width, 0, 1)); } }
             if !root.deck.loaded && !root.deck.loading: HorizontalLayout {
                 alignment: center;
@@ -430,10 +432,10 @@ export component ClubPlayer inherits Rectangle {
                         accessible-id: "deck\{root.n}.club.jog"; accessible-role: image;
                         size: max(0px, parent.d - 10px);
                         x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
-                        angle: root.deck.jog-angle; progress: root.deck.progress; playing: root.deck.playing; loaded: root.deck.loaded;
+                        angle: root.deck-live.jog-angle; progress: root.deck-live.progress; playing: root.deck.playing; loaded: root.deck.loaded;
                         tone: root.tone;
                         top-text: root.deck.beat-pos;
-                        main-text: DeckTime.main(root.deck);
+                        main-text: DeckTime.main(root.deck-live);
                         sub-text: root.deck.phrase;
                     }
                     ConcaveKey {
