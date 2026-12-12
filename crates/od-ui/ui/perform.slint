@@ -2149,8 +2149,12 @@ component ZoneKey inherits Rectangle {
 component WaveZoneColumn inherits Rectangle {
     callback zoom(float);
     callback zoom-reset();
-    // Its height comes from the lanes, never from the keys.
-    width: Theme.touch ? 3 * Theme.target : root.bands ? 2 * Theme.target : Theme.target;
+    // Its height comes from the lanes, never from the keys; its width follows
+    // the shape they take: one key wide in a column, two when they pair up.
+    width: Theme.touch ? 3 * Theme.target
+        : root.fits >= 5 ? Theme.target
+        : root.bands ? 2 * Theme.target
+        : Theme.target;
     min-height: Theme.touch ? 2 * Theme.target : Theme.target;
     preferred-height: self.min-height;
     vertical-stretch: 1;
@@ -2175,10 +2179,23 @@ component WaveZoneColumn inherits Rectangle {
     // of the height sat above its plus.
     property <int> fits: Math.floor(root.height / Theme.target);
     property <bool> bands: root.fits >= 3;
-    if !Theme.touch && root.bands: VerticalLayout {
+    // A zone tall enough for the five takes them in one column, centred —
+    // stacked is how a column of keys reads best. Shorter, they pair up.
+    if !Theme.touch && root.fits >= 5: VerticalLayout {
         width: root.width; height: root.height;
         spacing: 0px;
-        // Centred in the zone: the keys belong to its middle, not to its top.
+        alignment: center;
+        ZoneKey { id: "zoom-in"; glyph: "plus"; tip: @tr("Zoom in (all decks)"); act => { root.zoom(120); } }
+        ZoneKey { id: "zoom-out"; glyph: "minus"; tip: @tr("Zoom out (all decks)"); act => { root.zoom(-120); } }
+        ZoneKey { id: "zoom-reset"; glyph: ""; tip: @tr("Reset the zoom (all decks)"); act => { root.zoom-reset(); } }
+        ZoneKey { id: "expand"; glyph: "plus"; tip: @tr("Larger waveform zone"); act => { PerformLayout.wave-size-set(min(2, PerformLayout.wave-size + 1)); } }
+        ZoneKey { id: "collapse"; glyph: "minus"; tip: @tr("Smaller waveform zone"); act => { PerformLayout.wave-size-set(max(0, PerformLayout.wave-size - 1)); } }
+    }
+    if !Theme.touch && root.bands && root.fits < 5: VerticalLayout {
+        width: root.width; height: root.height;
+        spacing: 0px;
+        // Room for three bands, not five: the pairs side by side, the reset
+        // alone between them, and more on the left in each pair.
         alignment: center;
         HorizontalLayout {
             ZoneKey { id: "zoom-in"; glyph: "plus"; tip: @tr("Zoom in (all decks)"); act => { root.zoom(120); } }

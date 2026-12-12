@@ -429,7 +429,7 @@ fn club_keys_wrap_the_jog() {
 /// divider.
 #[test]
 fn waveform_view_keys_stand_in_bands() {
-    let order = ["wave.zoom-in", "wave.zoom-out", "wave.zoom-reset", "wave.collapse", "wave.expand"];
+    let order = ["wave.zoom-in", "wave.zoom-out", "wave.zoom-reset", "wave.expand", "wave.collapse"];
     for (size, decks) in [((1440, 900), 2), ((1280, 800), 2), ((1440, 900), 4), ((1280, 800), 4)] {
         let ui = Ui::open(size);
         perform(&ui);
@@ -446,9 +446,9 @@ fn waveform_view_keys_stand_in_bands() {
         if shown.len() < 5 {
             assert!(ui.has("wave.more"), "{size:?} x{decks}: the rest behind ⋯");
         }
-        // With all five on screen the two pairs are rows of their own, more on
-        // the left in each, and the reset sits between them: growing the zone
-        // must not turn them into a column where a minus ends up above its plus.
+        // A zone tall enough for the five stacks them in one column, and in
+        // order: zoom in, zoom out, the reset, then larger and smaller. A
+        // shorter zone pairs them up, more on the left of each pair.
         if shown.len() == 5 {
             let at = |id: &str| Rect::of(&ui.get(id));
             let (zi, zo, rs, ex, co) = (
@@ -458,14 +458,28 @@ fn waveform_view_keys_stand_in_bands() {
                 at("wave.expand"),
                 at("wave.collapse"),
             );
-            assert!((zi.y - zo.y).abs() < 0.5, "{size:?} x{decks}: the zoom pair shares a row");
-            assert!(zi.x < zo.x, "{size:?} x{decks}: zoom in on the left of zoom out");
+            let column = [&zi, &zo, &rs, &ex, &co]
+                .iter()
+                .all(|k| (k.x - zi.x).abs() < 0.5);
+            if column {
+                // A zone tall enough for the five stacks them, in this order.
+                assert!(zo.y > zi.y + 0.5 && rs.y > zo.y + 0.5, "{size:?} x{decks}: zoom in, out, reset");
+                assert!(ex.y > rs.y + 0.5 && co.y > ex.y + 0.5, "{size:?} x{decks}: larger before smaller");
+            } else {
+                // Shorter: the pairs share a row, more on the left of each.
+                assert!((zi.y - zo.y).abs() < 0.5, "{size:?} x{decks}: the zoom pair shares a row");
+                assert!(zi.x < zo.x, "{size:?} x{decks}: zoom in on the left of zoom out");
+                assert!((ex.y - co.y).abs() < 0.5, "{size:?} x{decks}: the height pair shares a row");
+                assert!(ex.x < co.x, "{size:?} x{decks}: larger on the left of smaller");
+                assert!(
+                    rs.y > zi.y + 0.5 && rs.y < ex.y - 0.5,
+                    "{size:?} x{decks}: the reset sits between the pairs"
+                );
+            }
+        } else if ui.has("wave.expand") && ui.has("wave.collapse") {
+            let (ex, co) = (Rect::of(&ui.get("wave.expand")), Rect::of(&ui.get("wave.collapse")));
             assert!((ex.y - co.y).abs() < 0.5, "{size:?} x{decks}: the height pair shares a row");
             assert!(ex.x < co.x, "{size:?} x{decks}: larger on the left of smaller");
-            assert!(
-                rs.y > zi.y + 0.5 && rs.y < ex.y - 0.5,
-                "{size:?} x{decks}: the reset sits between the pairs"
-            );
         }
         let right = shown.iter().map(|k| k.right()).fold(0.0f32, f32::max);
         for (i, k) in shown.iter().enumerate() {
