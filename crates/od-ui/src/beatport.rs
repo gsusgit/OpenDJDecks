@@ -14,8 +14,8 @@
 
 use crate::app::{App, handler};
 use crossbeam_channel::{Receiver, Sender};
-use od_beatport::{Chart, Client, Genre, Playlist, Tokens, Track};
-use slint::SharedString;
+use od_beatport::{Chart, Client, Genre, Order, Playlist, Record, Tokens, Track};
+use slint::{ModelRc, SharedString};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -39,6 +39,8 @@ pub(crate) enum Lens {
     /// The DJ's own lists, read with his session.
     Playlists,
     Tracks { from: String },
+    /// A genre's newest records, each opening its tracks.
+    Releases { from: String },
 }
 
 impl Lens {
@@ -49,6 +51,7 @@ impl Lens {
             Lens::Genres => "genres",
             Lens::Playlists => "lists",
             Lens::Tracks { .. } => "tracks",
+            Lens::Releases { .. } => "releases",
         }
     }
 }
@@ -60,9 +63,21 @@ enum Want {
     Genres,
     Playlists,
     Chart(i64, String),
-    Genre(i64, String),
     Playlist(i64, String),
     Search(String),
+    /// A genre's tracks by lens (its top hundred, newest or hype), optionally
+    /// narrowed to one of its sub-genres.
+    GenreTracks {
+        genre: i64,
+        order: Order,
+        sub: Option<i64>,
+    },
+    GenreReleases {
+        genre: i64,
+        sub: Option<i64>,
+    },
+    /// One record's tracks.
+    ReleaseTracks(i64, String),
 }
 
 enum Fetched {
@@ -70,6 +85,27 @@ enum Fetched {
     Genres(Vec<Genre>),
     Playlists(Vec<Playlist>),
     Tracks(Vec<Track>),
+    Records(Vec<Record>),
+}
+
+/// Which genre he is inside, and how its list is being read: the two things
+/// the chips above the table need.
+#[derive(Clone, Debug)]
+pub(crate) struct GenreView {
+    pub id: i64,
+    pub name: String,
+    pub order: Order,
+    pub sub: Option<i64>,
+}
+
+impl GenreView {
+    fn key(&self) -> &'static str {
+        match self.order {
+            Order::Top => "top",
+            Order::Newest => "new",
+            Order::Hype => "hype",
+        }
+    }
 }
 
 pub(crate) struct Runtime {
@@ -94,7 +130,10 @@ pub(crate) struct Runtime {
     charts: Vec<Chart>,
     genres: Vec<Genre>,
     playlists: Vec<Playlist>,
+    /// The genre whose lenses the chips offer, while inside one.
+    genre: Option<GenreView>,
     tracks: Vec<Track>,
+    records: Vec<Record>,
     /// A fetch waiting for a session that is being renewed.
     waiting: Option<Want>,
 }
@@ -125,7 +164,9 @@ impl Default for Runtime {
             charts: Vec::new(),
             genres: Vec::new(),
             playlists: Vec::new(),
+            genre: None,
             tracks: Vec::new(),
+            records: Vec::new(),
             waiting: None,
         }
     }
@@ -240,7 +281,9 @@ pub(crate) fn sign_out(app: &App) {
         rt.charts.clear();
         rt.genres.clear();
         rt.playlists.clear();
+        rt.genre = None;
         rt.tracks.clear();
+        rt.records.clear();
         rt.line.clear();
         rt.waiting = None;
     }
@@ -268,6 +311,7 @@ pub(crate) fn opened(app: &App) {
             || !rt.genres.is_empty()
             || !rt.playlists.is_empty()
             || !rt.tracks.is_empty()
+            || !rt.records.is_empty()
     };
     if loaded {
         refresh(app);
@@ -292,9 +336,11 @@ pub(crate) fn load(app: &App, lens: Lens) {
         let mut rt = app.beatport.borrow_mut();
         rt.lens = lens.clone();
         rt.selected = -1;
-        if !matches!(lens, Lens::Tracks { .. }) {
+        if !matches!(lens, Lens::Tracks { .. } | Lens::Releases { .. }) {
             rt.parent = lens.clone();
             rt.from.clear();
+            // Changing source leaves the genre behind: its chips go with it.
+            rt.genre = None;
         }
     }
     match &lens {
@@ -356,8 +402,43 @@ pub(crate) fn select_row(app: &App, index: i32) {
                     let mut rt = app.beatport.borrow_mut();
                     rt.from = name.clone();
                     rt.parent = Lens::Genres;
+                    rt.genre = Some(GenreView {
+                        id,
+                        name,
+                        order: Order::Top,
+                        sub: None,
+                    });
                 }
-                want(app, Want::Genre(id, name));
+                want(
+                    app,
+                    Want::GenreTracks {
+                        genre: id,
+                        order: Order::Top,
+                        sub: None,
+                    },
+                );
+            }
+        }
+        Lens::Releases { .. } => {
+            let record = app
+                .beatport
+                .borrow()
+                .records
+                .get(index as usize)
+                .map(|r| (r.id, r.name.clone()));
+            if let Some((id, name)) = record {
+                {
+                    let mut rt = app.beatport.borrow_mut();
+                    rt.from = name.clone();
+                    rt.parent = Lens::Releases {
+                        from: rt
+                            .genre
+                            .as_ref()
+                            .map(|g| g.name.clone())
+                            .unwrap_or_default(),
+                    };
+                }
+                want(app, Want::ReleaseTracks(id, name));
             }
         }
         Lens::Playlists => {
@@ -386,7 +467,68 @@ pub(crate) fn select_row(app: &App, index: i32) {
 /// Goes back from the tracks to the list they came from.
 pub(crate) fn back(app: &App) {
     let parent = app.beatport.borrow().parent.clone();
+    // Going back from a genre (or from one of its records) leaves the genre:
+    // its chips are about a list that is no longer on screen.
+    if matches!(parent, Lens::Genres) {
+        app.beatport.borrow_mut().genre = None;
+    }
     load(app, parent);
+}
+
+/// A chip above the table: another lens of the genre, or one of its sub-genres
+/// (tapped again, it goes away).
+pub(crate) fn pick_chip(app: &App, id: &str) {
+    let Some(current) = app.beatport.borrow().genre.clone() else {
+        return;
+    };
+    let (order, sub) = if let Some(mode) = id.strip_prefix("mode:") {
+        match mode {
+            "new" => (Some(Order::Newest), current.sub),
+            "hype" => (Some(Order::Hype), current.sub),
+            "releases" => {
+                // Its own list: the newest records, which open their tracks.
+                app.beatport.borrow_mut().parent = Lens::Genres;
+                want(
+                    app,
+                    Want::GenreReleases {
+                        genre: current.id,
+                        sub: current.sub,
+                    },
+                );
+                return;
+            }
+            _ => (Some(Order::Top), current.sub),
+        }
+    } else if let Some(sub) = id.strip_prefix("sub:") {
+        let sub = sub.parse::<i64>().ok();
+        // The same sub-genre twice means "all of them".
+        let sub = if sub == current.sub { None } else { sub };
+        // The top hundred has no sub-genre (the API answers the genre only), so
+        // tuning one in moves to the newest, where the filter does apply.
+        let order = if current.order == Order::Top && sub.is_some() {
+            Order::Newest
+        } else {
+            current.order
+        };
+        (Some(order), sub)
+    } else {
+        (None, current.sub)
+    };
+    if let Some(order) = order {
+        app.beatport.borrow_mut().genre = Some(GenreView {
+            order,
+            sub,
+            ..current.clone()
+        });
+        want(
+            app,
+            Want::GenreTracks {
+                genre: current.id,
+                order,
+                sub,
+            },
+        );
+    }
 }
 
 /// Drains the workers' answers. Called from the frame tick, so the settings
@@ -451,13 +593,55 @@ fn apply(app: &App, want: Want, fetched: Fetched) {
             rt.genres = genres;
             rt.lens = Lens::Genres;
         }
+        (Want::GenreTracks { genre, order, sub }, Fetched::Tracks(tracks)) => {
+            let name = rt
+                .genre
+                .as_ref()
+                .filter(|g| g.id == genre)
+                .map(|g| g.name.clone())
+                .unwrap_or_default();
+            let lens_name = match order {
+                Order::Top => od_i18n::tr("top 100"),
+                Order::Newest => od_i18n::tr("new releases"),
+                Order::Hype => od_i18n::tr("hype"),
+            };
+            rt.line = od_i18n::trf(
+                "{} · {} · {} tracks",
+                &[&name, &lens_name, &tracks.len()],
+            );
+            rt.tracks = tracks;
+            if let Some(g) = rt.genre.as_mut() {
+                g.order = order;
+                g.sub = sub;
+                g.id = genre;
+            }
+            rt.lens = Lens::Tracks { from: name };
+        }
+        (Want::GenreReleases { genre, sub }, Fetched::Records(records)) => {
+            let name = rt
+                .genre
+                .as_ref()
+                .filter(|g| g.id == genre)
+                .map(|g| g.name.clone())
+                .unwrap_or_default();
+            rt.line = od_i18n::trf("{} · {} releases", &[&name, &records.len()]);
+            rt.records = records;
+            if let Some(g) = rt.genre.as_mut() {
+                g.sub = sub;
+            }
+            rt.lens = Lens::Releases { from: name };
+        }
+        (Want::ReleaseTracks(_, name), Fetched::Tracks(tracks)) => {
+            rt.line = od_i18n::trf("{} · {} tracks", &[&name, &tracks.len()]);
+            rt.tracks = tracks;
+            rt.lens = Lens::Tracks { from: name };
+        }
         (Want::Playlists, Fetched::Playlists(playlists)) => {
             rt.line = od_i18n::trf("{} lists of yours", &[&playlists.len()]);
             rt.playlists = playlists;
             rt.lens = Lens::Playlists;
         }
         (Want::Chart(_, name), Fetched::Tracks(tracks))
-        | (Want::Genre(_, name), Fetched::Tracks(tracks))
         | (Want::Playlist(_, name), Fetched::Tracks(tracks)) => {
             rt.line = od_i18n::trf("{} · {} tracks", &[&name, &tracks.len()]);
             rt.tracks = tracks;
@@ -523,8 +707,16 @@ fn fire(app: &App, want: Want) {
             Want::Genres => client.genres(&access).map(Fetched::Genres),
             Want::Playlists => client.my_playlists(&access).map(Fetched::Playlists),
             Want::Playlist(id, _) => client.playlist_tracks(&access, *id, 100).map(Fetched::Tracks),
+            Want::GenreTracks { genre, order, sub } => client
+                .genre_tracks(&access, *genre, *sub, *order, 100)
+                .map(Fetched::Tracks),
+            Want::GenreReleases { genre, sub } => client
+                .genre_releases(&access, *genre, *sub, 100)
+                .map(Fetched::Records),
+            Want::ReleaseTracks(id, _) => {
+                client.release_tracks(&access, *id, 100).map(Fetched::Tracks)
+            }
             Want::Chart(id, _) => client.chart_tracks(&access, *id, 100).map(Fetched::Tracks),
-            Want::Genre(id, _) => client.genre_top(&access, *id, 100).map(Fetched::Tracks),
             Want::Search(q) => client.search(&access, q, 60).map(Fetched::Tracks),
         };
         let msg = match answer {
@@ -626,6 +818,7 @@ pub(crate) fn wire(app: &Rc<App>) {
     ui.on_beatport_back(handler!(app, |a| back(&a)));
     ui.on_beatport_handoff(handler!(app, |a, i: i32| handoff_row(&a, i)));
     ui.on_beatport_select_row(handler!(app, |a, row: i32| select_row(&a, row)));
+    ui.on_beatport_chip(handler!(app, |a, id: SharedString| pick_chip(&a, &id)));
 }
 
 fn spawn(name: &'static str, work: impl FnOnce() + Send + 'static) -> std::io::Result<()> {
@@ -685,6 +878,25 @@ fn refresh(app: &App) {
                 });
             }
         }
+        Lens::Releases { .. } => {
+            for r in &rt.records {
+                lines.push(crate::BeatportRow {
+                    kind: "release".into(),
+                    title: r.name.clone().into(),
+                    sub: r.artists_line().into(),
+                    meta: r.label_name().into(),
+                    bpm: r.bpm_line().into(),
+                    key: String::new().into(),
+                    length: String::new().into(),
+                    price: String::new().into(),
+                    year: r.year().into(),
+                    page: r.page().into(),
+                    search: String::new().into(),
+                    count: r.track_count as i32,
+                    selected: selected == lines.len() as i32,
+                });
+            }
+        }
         Lens::Playlists => {
             for p in &rt.playlists {
                 lines.push(crate::BeatportRow {
@@ -730,13 +942,47 @@ fn refresh(app: &App) {
         }
     }
     rt.rows.sync_eq(lines);
+    // The chips: which lens of this genre is on, and its sub-genres.
+    let mut chips: Vec<crate::BeatportChip> = Vec::new();
+    if let Some(g) = &rt.genre {
+        for (order, id) in [
+            (Order::Top, "top"),
+            (Order::Newest, "new"),
+            (Order::Hype, "hype"),
+        ] {
+            chips.push(crate::BeatportChip {
+                id: format!("mode:{id}").into(),
+                label: match order {
+                    Order::Top => od_i18n::tr("TOP 100"),
+                    Order::Newest => od_i18n::tr("NEW"),
+                    Order::Hype => od_i18n::tr("HYPE"),
+                }
+                .into(),
+                active: g.order == order,
+            });
+        }
+        chips.push(crate::BeatportChip {
+            id: "mode:releases".into(),
+            label: od_i18n::tr("RELEASES").into(),
+            active: matches!(rt.lens, Lens::Releases { .. }),
+        });
+        if let Some(genre) = rt.genres.iter().find(|x| x.id == g.id) {
+            for sub in &genre.sub_genres {
+                chips.push(crate::BeatportChip {
+                    id: format!("sub:{}", sub.id).into(),
+                    label: sub.name.to_uppercase().into(),
+                    active: g.sub == Some(sub.id),
+                });
+            }
+        }
+    }
     let (lens, line, busy, from, signed_in, can_back) = (
         rt.lens.key().to_string(),
         rt.line.clone(),
         rt.busy,
         rt.from.clone(),
         matches!(rt.phase, Phase::SignedIn { .. }),
-        matches!(rt.lens, Lens::Tracks { .. }),
+        matches!(rt.lens, Lens::Tracks { .. } | Lens::Releases { .. }),
     );
     drop(rt);
     let ui = &app.ui;
@@ -748,4 +994,5 @@ fn refresh(app: &App) {
     ui.set_beatport_from(from.into());
     ui.set_beatport_signed_in(signed_in);
     ui.set_beatport_can_back(can_back);
+    ui.set_beatport_chips(ModelRc::from(std::rc::Rc::new(slint::VecModel::from(chips))));
 }

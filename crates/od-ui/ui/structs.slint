@@ -50,6 +50,15 @@ export struct BeatportRow {
     selected: bool,
 }
 
+// A chip above the catalogue's table: one lens of a genre, or one of its
+// sub-genres. Tapping an active one goes back to all of them.
+export struct BeatportChip {
+    // "mode:top" · "mode:new" · "mode:hype" · "mode:releases" · "sub:218"
+    id: string,
+    label: string,
+    active: bool,
+}
+
 // One file a Soulseek peer offers (a line of the Soulseek results).
 export struct SoulseekRow {
     title: string,

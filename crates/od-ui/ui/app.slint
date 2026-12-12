@@ -31,7 +31,7 @@ import { PreparePlayer } from "player.slint";
 import { TrackTable, TableStyle } from "table.slint";
 export { TableStyle }
 import { UserTagPanel, SuggestionPanel } from "user_tags.slint";
-import { ColumnView, ColumnChoice, FilterView, FilterChip, UserTagChip, SuggestionRow, SoulseekRow, SoulseekTransfer, BeatportRow } from "structs.slint";
+import { ColumnView, ColumnChoice, FilterView, FilterChip, UserTagChip, SuggestionRow, SoulseekRow, SoulseekTransfer, BeatportRow, BeatportChip } from "structs.slint";
 export { ColumnView, ColumnChoice, FilterView, FilterChip, UserTagChip, SuggestionRow }
 import { FilterChips } from "filter.slint";
 import { DeviceLine, StickCheck, StickCheckRow, StickCheckPanel, Emergency, EmergencyKey, EmergencyBand, FormatBadges } from "devices.slint";
@@ -186,7 +186,10 @@ export component AppWindow inherits Window {
     in property <bool> beatport-busy;
     in property <bool> beatport-signed-in;
     in property <bool> beatport-can-back;
+    // The lenses of the genre on screen, and its sub-genres.
+    in property <[BeatportChip]> beatport-chips;
     callback beatport-search();
+    callback beatport-chip(string);
     callback beatport-load(string);
     callback beatport-back();
     callback beatport-select-row(int);
@@ -1512,11 +1515,13 @@ export component AppWindow inherits Window {
                             signed-in: root.beatport-signed-in;
                             can-back: root.beatport-can-back;
                             rows: root.beatport-rows;
+                            chips: root.beatport-chips;
                             search => { root.beatport-search(); }
                             load(l) => { root.beatport-load(l); }
                             back => { root.beatport-back(); }
                             select-row(i) => { root.beatport-select-row(i); }
                             handoff(i) => { root.beatport-handoff(i); }
+                            chip(id) => { root.beatport-chip(id); }
                         }
                         // ── Soulseek section ──
                         if root.section == "soulseek": SoulseekPage {

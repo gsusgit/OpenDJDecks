@@ -13,6 +13,10 @@ use serde::de::DeserializeOwned;
 /// One name with its slug (labels, genres, sub-genres).
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 pub struct Named {
+    /// Present on sub-genres and labels; the `{name, slug}` references inside a
+    /// track leave it out, hence the default.
+    #[serde(default)]
+    pub id: i64,
     #[serde(default)]
     pub name: String,
     #[serde(default)]
@@ -243,6 +247,81 @@ impl Genre {
     }
 }
 
+/// How a genre's tracks are chosen: its top hundred, the newest, or what
+/// Beatport is pushing (`is_hype`). A fourth lens lists its releases.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Order {
+    /// The genre's most played hundred: the one `/top/{n}/` allows.
+    #[default]
+    Top,
+    Newest,
+    Hype,
+}
+
+/// A tempo range, as a release states it (`{min, max}`).
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+pub struct Range {
+    #[serde(default)]
+    pub min: i32,
+    #[serde(default)]
+    pub max: i32,
+}
+
+/// A record: a release as the shop lists it, whose tracks come from
+/// `/catalog/releases/{id}/tracks/`. (The `Release` a `Track` carries is only
+/// the reference: name, slug and label.)
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct Record {
+    #[serde(default)]
+    pub id: i64,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub track_count: u32,
+    #[serde(default)]
+    pub publish_date: String,
+    #[serde(default)]
+    pub slug: String,
+    #[serde(default)]
+    pub bpm_range: Option<Range>,
+    #[serde(default)]
+    pub artists: Vec<Artist>,
+    #[serde(default)]
+    pub label: Option<Named>,
+}
+
+impl Record {
+    /// The artists, on one line, the way the shop writes them.
+    pub fn artists_line(&self) -> String {
+        self.artists
+            .iter()
+            .map(|a| a.name.as_str())
+            .collect::<Vec<_>>()
+            .join(" & ")
+    }
+
+    pub fn label_name(&self) -> String {
+        self.label.as_ref().map(|l| l.name.clone()).unwrap_or_default()
+    }
+
+    /// `124–132`, `124` when the whole record is one tempo, else empty.
+    pub fn bpm_line(&self) -> String {
+        match self.bpm_range {
+            Some(r) if r.min != r.max => format!("{}–{}", r.min, r.max),
+            Some(r) if r.min > 0 => r.min.to_string(),
+            _ => String::new(),
+        }
+    }
+
+    pub fn year(&self) -> String {
+        self.publish_date.get(..4).unwrap_or_default().to_string()
+    }
+
+    pub fn page(&self) -> String {
+        format!("https://www.beatport.com/release/{}/{}/", self.slug, self.id)
+    }
+}
+
 /// One of the DJ's own lists: his playlists, with what they hold.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 pub struct Playlist {
@@ -350,11 +429,67 @@ impl crate::Client {
         self.list("/catalog/genres/?per_page=100", access, "results")
     }
 
-    /// A genre's most popular `how_many` tracks (the API takes 1..=100).
-    pub fn genre_top(&self, access: &str, genre: i64, how_many: u8) -> Result<Vec<Track>, Error> {
-        let n = how_many.clamp(1, 100);
+    /// The tracks of a genre, by the lens he picked. `sub` narrows it to one of
+    /// the genre's sub-genres (only the two lists accept it; the top has no
+    /// sub-genre of its own and ignores it).
+    pub fn genre_tracks(
+        &self,
+        access: &str,
+        genre: i64,
+        sub: Option<i64>,
+        order: Order,
+        per_page: u32,
+    ) -> Result<Vec<Track>, Error> {
+        let per_page = clamp(per_page);
+        let path = match order {
+            Order::Top => format!("/catalog/genres/{genre}/top/100/?per_page={per_page}"),
+            Order::Newest | Order::Hype => {
+                let key = match sub {
+                    Some(s) => format!("sub_genre_id={s}"),
+                    None => format!("genre_id={genre}"),
+                };
+                let what = if order == Order::Hype {
+                    "is_hype=true"
+                } else {
+                    "order_by=-publish_date"
+                };
+                format!("/catalog/tracks/?{key}&{what}&per_page={per_page}")
+            }
+        };
+        self.list(&path, access, "results")
+    }
+
+    /// A genre's newest releases, as the shop lists them.
+    pub fn genre_releases(
+        &self,
+        access: &str,
+        genre: i64,
+        sub: Option<i64>,
+        per_page: u32,
+    ) -> Result<Vec<Record>, Error> {
+        let key = match sub {
+            Some(s) => format!("sub_genre_id={s}"),
+            None => format!("genre_id={genre}"),
+        };
         self.list(
-            &format!("/catalog/genres/{genre}/top/{n}/"),
+            &format!(
+                "/catalog/releases/?{key}&order_by=-publish_date&per_page={}",
+                clamp(per_page)
+            ),
+            access,
+            "results",
+        )
+    }
+
+    /// The tracks of one release.
+    pub fn release_tracks(
+        &self,
+        access: &str,
+        release: i64,
+        per_page: u32,
+    ) -> Result<Vec<Track>, Error> {
+        self.list(
+            &format!("/catalog/releases/{release}/tracks/?per_page={}", clamp(per_page)),
             access,
             "results",
         )
@@ -536,6 +671,34 @@ mod tests {
         assert_eq!(none.bpm_line(), "", "no range, no number");
         assert_eq!(none.genres_line(), "", "no genres, no line");
         assert_eq!(none.year(), "", "no date, no year");
+    }
+
+    #[test]
+    fn a_record_reads_like_a_shop_line() {
+        let json = r#"{"count":2294,"results":[
+          {"id":7812539,"name":"Le 19e (Extended Mix)","track_count":1,
+           "publish_date":"2026-12-09","slug":"le-19e",
+           "bpm_range":{"min":135,"max":135},
+           "artists":[{"name":"Edmonda"},{"name":"Kolter"}],
+           "label":{"id":66449,"name":"DistroKid"}}]}"#;
+        let v: serde_json::Value = serde_json::from_str(json).unwrap();
+        let records: Vec<Record> = serde_json::from_value(v["results"].clone()).unwrap();
+        let r = &records[0];
+        assert_eq!(r.artists_line(), "Edmonda & Kolter");
+        assert_eq!(r.label_name(), "DistroKid");
+        assert_eq!(r.bpm_line(), "135", "one tempo, one number");
+        assert_eq!(r.year(), "2026");
+        assert_eq!(r.track_count, 1);
+        assert_eq!(
+            r.page(),
+            "https://www.beatport.com/release/le-19e/7812539/"
+        );
+        let spread = Record {
+            bpm_range: Some(Range { min: 124, max: 130 }),
+            ..Default::default()
+        };
+        assert_eq!(spread.bpm_line(), "124–130");
+        assert_eq!(Record::default().bpm_line(), "", "no range, no number");
     }
 
     #[test]
