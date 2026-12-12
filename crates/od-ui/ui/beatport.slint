@@ -17,7 +17,7 @@ import { BeatportRow } from "structs.slint";
 global BeatportCols {
     // Padding (12 + 12) and eight gaps of 10 leave the fixed columns.
     public pure function fluid(room: length) -> length {
-        return max(0px, room - 24px - 80px - 306px);
+        return max(0px, room - 24px - 80px - 334px);
     }
     public pure function title-x(room: length) -> length { return 12px; }
     public pure function title-w(room: length) -> length { return fluid(room) * 0.42; }
@@ -36,7 +36,7 @@ global BeatportCols {
     public pure function year-x(room: length) -> length { return price-x(room) + 60px + 10px; }
     public pure function year-w(room: length) -> length { return 44px; }
     public pure function count-x(room: length) -> length { return year-x(room) + 44px + 10px; }
-    public pure function count-w(room: length) -> length { return 60px; }
+    public pure function count-w(room: length) -> length { return 88px; }
 }
 
 // One line: a chart, a genre or a track, every cell in its own place.
@@ -45,6 +45,8 @@ component Line inherits Rectangle {
     // Its place in the list: the cells' accessible ids.
     in property <int> index: -1;
     callback clicked();
+    // The last column's button, on a track: send this line to Soulseek.
+    callback handoff();
 
     height: Theme.row-height;
     background: root.item.selected ? (touch.has-hover ? Theme.plate-raised : Theme.plate)
@@ -134,16 +136,32 @@ component Line inherits Rectangle {
         accessible-role: AccessibleRole.text;
         accessible-value: self.text;
     }
-    Caps {
+    // The last column: the handoff for a track, the count for a chart or a
+    // genre. A track's handoff lives on its own line — it is the row's action,
+    // not a global one.
+    if root.item.kind == "track": Rectangle {
+        x: BeatportCols.count-x(root.width); y: (parent.height - 18px) / 2;
+        width: BeatportCols.count-w(root.width) - 10px; height: 18px;
+        background: handoff-touch.has-hover ? Theme.plate-raised : Theme.plate;
+        border-radius: 3px;
+        Caps {
+            width: parent.width; height: parent.height;
+            horizontal-alignment: center; vertical-alignment: center;
+            text: "SOULSEEK"; color: Theme.live;
+        }
+        handoff-touch := TouchArea {
+            accessible-id: "beatport.row\{root.index}.handoff";
+            accessible-role: AccessibleRole.button;
+            accessible-label: @tr("Search this track in Soulseek");
+            clicked => { root.handoff(); }
+        }
+    }
+    if root.item.kind != "track": Caps {
         x: BeatportCols.count-x(root.width); y: 0;
         width: BeatportCols.count-w(root.width); height: parent.height;
-        horizontal-alignment: right;
-        text: root.item.count > 0 ? "\{root.item.count}" : ""; overflow: elide;
-        color: Theme.bone-3;
-        vertical-alignment: center;
-        accessible-id: "beatport.row\{root.index}.count";
-        accessible-role: AccessibleRole.text;
-        accessible-value: self.text;
+        horizontal-alignment: right; vertical-alignment: center;
+        text: root.item.count > 0 ? "\{root.item.count} tr." : "";
+        overflow: elide; color: Theme.bone-3;
     }
 }
 
@@ -160,7 +178,7 @@ component HeaderLine inherits Rectangle {
     Caps { x: BeatportCols.time-x(root.width); width: BeatportCols.time-w(root.width); height: parent.height; text: @tr("TIME"); horizontal-alignment: right; vertical-alignment: center; }
     Caps { x: BeatportCols.price-x(root.width); width: BeatportCols.price-w(root.width); height: parent.height; text: @tr("PRICE"); horizontal-alignment: right; vertical-alignment: center; }
     Caps { x: BeatportCols.year-x(root.width); width: BeatportCols.year-w(root.width); height: parent.height; text: @tr("YEAR"); horizontal-alignment: right; vertical-alignment: center; }
-    Caps { x: BeatportCols.count-x(root.width); width: BeatportCols.count-w(root.width); height: parent.height; text: @tr("N"); horizontal-alignment: right; vertical-alignment: center; }
+    Caps { x: BeatportCols.count-x(root.width); width: BeatportCols.count-w(root.width); height: parent.height; text: ""; horizontal-alignment: right; vertical-alignment: center; }
 }
 
 export component BeatportPage inherits VerticalLayout {
@@ -174,18 +192,13 @@ export component BeatportPage inherits VerticalLayout {
     in property <bool> signed-in;
     in property <bool> can-back;
     in property <[BeatportRow]> rows;
-    // The row under the selection, when there is one (the handoff reads it).
-    in property <string> pick;
-    in property <string> pick-page;
 
     callback search();
     callback load(string);
     callback back();
     callback select-row(int);
-    // On the selected track: the search goes to Soulseek written, or the
-    // shop page opens in the browser.
-    callback handoff();
-    callback open-page();
+    // A line's button: that track's search goes to Soulseek written.
+    callback handoff(int);
 
     spacing: Theme.s3;
 
@@ -240,24 +253,6 @@ export component BeatportPage inherits VerticalLayout {
             tooltip: @tr("Search the catalogue for what is in the field");
             clicked => { root.search(); }
         }
-        // Actions on the selection, visible with the selection made: a track
-        // goes to Soulseek with the search written, or opens in the shop.
-        if root.pick != "": PlateButton {
-            accessible-id: "beatport.handoff"; accessible-role: AccessibleRole.button;
-            horizontal-stretch: 0;
-            label: @tr("→ SOULSEEK");
-            tone: Theme.live;
-            tooltip: @tr("Leave the search written in Soulseek and go there");
-            clicked => { root.handoff(); }
-        }
-        if root.pick-page != "": PlateButton {
-            accessible-id: "beatport.open"; accessible-role: AccessibleRole.button;
-            horizontal-stretch: 0;
-            label: @tr("SHOP");
-            tone: Theme.bone-3;
-            tooltip: @tr("Open this track's page on Beatport");
-            clicked => { root.open-page(); }
-        }
     }
 
     // How the list is going, or why it is not.
@@ -279,6 +274,7 @@ export component BeatportPage inherits VerticalLayout {
             item: row;
             index: i;
             clicked => { root.select-row(i); }
+            handoff => { root.handoff(i); }
         }
     }
 
