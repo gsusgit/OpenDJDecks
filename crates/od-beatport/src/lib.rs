@@ -24,7 +24,7 @@ use std::time::Duration;
 
 mod catalog;
 
-pub use catalog::{Artist, Chart, Genre, Key, Named, Person, Price, Release, Track};
+pub use catalog::{Artist, Chart, Genre, Key, Named, Person, Playlist, Price, Release, Track};
 
 pub const API: &str = "https://api.beatport.com/v4";
 

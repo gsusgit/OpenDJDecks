@@ -243,7 +243,82 @@ impl Genre {
     }
 }
 
+/// One of the DJ's own lists: his playlists, with what they hold.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct Playlist {
+    #[serde(default)]
+    pub id: i64,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub track_count: u32,
+    /// `[min, max]`, or empty when the API sent none.
+    #[serde(default)]
+    pub bpm_range: Vec<i32>,
+    #[serde(default)]
+    pub genres: Vec<Named>,
+    #[serde(default)]
+    pub is_public: bool,
+    #[serde(default)]
+    pub created_date: String,
+}
+
+impl Playlist {
+    /// The genres it covers, on one line.
+    pub fn genres_line(&self) -> String {
+        self.genres
+            .iter()
+            .map(|g| g.name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
+    /// `124–132` when it covers a range, `124` when it is one tempo, else empty.
+    pub fn bpm_line(&self) -> String {
+        match self.bpm_range.as_slice() {
+            [a, b] if a != b => format!("{a}–{b}"),
+            [a, ..] => a.to_string(),
+            _ => String::new(),
+        }
+    }
+
+    pub fn year(&self) -> String {
+        self.created_date.get(..4).unwrap_or_default().to_string()
+    }
+}
+
 impl crate::Client {
+    /// The DJ's own lists, read with his session: 69 on 2026-12-12, some
+    /// public and some not. Beatport's editorial ones are not reachable as a
+    /// catalogue (their directory answers 504), only by id.
+    pub fn my_playlists(&self, access: &str) -> Result<Vec<Playlist>, Error> {
+        self.list("/my/playlists/?per_page=100", access, "results")
+    }
+
+    /// The tracks of one of his lists, in the order he put them. The answer is
+    /// a list of positions, each with the track inside it.
+    pub fn playlist_tracks(
+        &self,
+        access: &str,
+        playlist: i64,
+        per_page: u32,
+    ) -> Result<Vec<Track>, Error> {
+        #[derive(Deserialize)]
+        struct Held {
+            #[serde(default)]
+            track: Option<Track>,
+        }
+        let held: Vec<Held> = self.list(
+            &format!(
+                "/catalog/playlists/{playlist}/tracks/?per_page={}",
+                clamp(per_page)
+            ),
+            access,
+            "results",
+        )?;
+        Ok(held.into_iter().filter_map(|h| h.track).collect())
+    }
+
     /// Beatport's charts, newest first. `chart_tracks` opens one.
     pub fn charts(&self, access: &str, page: u32, per_page: u32) -> Result<Vec<Chart>, Error> {
         self.list(
@@ -431,6 +506,36 @@ mod tests {
             name: "A minor".into(),
         };
         assert_eq!(k.camelot(), "8A");
+    }
+
+    #[test]
+    fn one_of_his_lists_says_what_it_holds() {
+        let json = r#"{"count":69,"results":[
+          {"id":6776759,"name":"chorraditas","track_count":4,"bpm_range":[124,132],
+           "genres":[{"name":"House"},{"name":"Techno (Raw / Deep / Hypnotic)"}],
+           "is_public":false,"created_date":"2026-11-02T10:00:00-06:00"}]}"#;
+        let v: serde_json::Value = serde_json::from_str(json).unwrap();
+        let lists: Vec<Playlist> = serde_json::from_value(v["results"].clone()).unwrap();
+        let p = &lists[0];
+        assert_eq!(p.name, "chorraditas");
+        assert_eq!(p.track_count, 4);
+        assert_eq!(p.genres_line(), "House, Techno (Raw / Deep / Hypnotic)");
+        assert_eq!(p.bpm_line(), "124–132");
+        assert_eq!(p.year(), "2026");
+        assert!(!p.is_public, "a private list knows it is");
+    }
+
+    #[test]
+    fn a_list_of_one_tempo_or_of_none_still_reads() {
+        let one = Playlist {
+            bpm_range: vec![128, 128],
+            ..Default::default()
+        };
+        assert_eq!(one.bpm_line(), "128");
+        let none = Playlist::default();
+        assert_eq!(none.bpm_line(), "", "no range, no number");
+        assert_eq!(none.genres_line(), "", "no genres, no line");
+        assert_eq!(none.year(), "", "no date, no year");
     }
 
     #[test]

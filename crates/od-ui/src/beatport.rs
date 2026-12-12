@@ -14,7 +14,7 @@
 
 use crate::app::{App, handler};
 use crossbeam_channel::{Receiver, Sender};
-use od_beatport::{Chart, Client, Genre, Tokens, Track};
+use od_beatport::{Chart, Client, Genre, Playlist, Tokens, Track};
 use slint::SharedString;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -36,6 +36,8 @@ pub(crate) enum Phase {
 pub(crate) enum Lens {
     Charts,
     Genres,
+    /// The DJ's own lists, read with his session.
+    Playlists,
     Tracks { from: String },
 }
 
@@ -45,6 +47,7 @@ impl Lens {
         match self {
             Lens::Charts => "charts",
             Lens::Genres => "genres",
+            Lens::Playlists => "lists",
             Lens::Tracks { .. } => "tracks",
         }
     }
@@ -55,14 +58,17 @@ impl Lens {
 enum Want {
     Charts,
     Genres,
+    Playlists,
     Chart(i64, String),
     Genre(i64, String),
+    Playlist(i64, String),
     Search(String),
 }
 
 enum Fetched {
     Charts(Vec<Chart>),
     Genres(Vec<Genre>),
+    Playlists(Vec<Playlist>),
     Tracks(Vec<Track>),
 }
 
@@ -87,6 +93,7 @@ pub(crate) struct Runtime {
     pub(crate) rows: crate::models::Rows<crate::BeatportRow>,
     charts: Vec<Chart>,
     genres: Vec<Genre>,
+    playlists: Vec<Playlist>,
     tracks: Vec<Track>,
     /// A fetch waiting for a session that is being renewed.
     waiting: Option<Want>,
@@ -117,6 +124,7 @@ impl Default for Runtime {
             rows: crate::models::Rows::default(),
             charts: Vec::new(),
             genres: Vec::new(),
+            playlists: Vec::new(),
             tracks: Vec::new(),
             waiting: None,
         }
@@ -231,6 +239,7 @@ pub(crate) fn sign_out(app: &App) {
         rt.access = None;
         rt.charts.clear();
         rt.genres.clear();
+        rt.playlists.clear();
         rt.tracks.clear();
         rt.line.clear();
         rt.waiting = None;
@@ -255,7 +264,10 @@ pub(crate) fn opened(app: &App) {
     }
     let loaded = {
         let rt = app.beatport.borrow();
-        !rt.charts.is_empty() || !rt.genres.is_empty() || !rt.tracks.is_empty()
+        !rt.charts.is_empty()
+            || !rt.genres.is_empty()
+            || !rt.playlists.is_empty()
+            || !rt.tracks.is_empty()
     };
     if loaded {
         refresh(app);
@@ -288,6 +300,7 @@ pub(crate) fn load(app: &App, lens: Lens) {
     match &lens {
         Lens::Charts if app.beatport.borrow().charts.is_empty() => want(app, Want::Charts),
         Lens::Genres if app.beatport.borrow().genres.is_empty() => want(app, Want::Genres),
+        Lens::Playlists if app.beatport.borrow().playlists.is_empty() => want(app, Want::Playlists),
         _ => {}
     }
     refresh(app);
@@ -345,6 +358,22 @@ pub(crate) fn select_row(app: &App, index: i32) {
                     rt.parent = Lens::Genres;
                 }
                 want(app, Want::Genre(id, name));
+            }
+        }
+        Lens::Playlists => {
+            let list = app
+                .beatport
+                .borrow()
+                .playlists
+                .get(index as usize)
+                .map(|p| (p.id, p.name.clone()));
+            if let Some((id, name)) = list {
+                {
+                    let mut rt = app.beatport.borrow_mut();
+                    rt.from = name.clone();
+                    rt.parent = Lens::Playlists;
+                }
+                want(app, Want::Playlist(id, name));
             }
         }
         Lens::Tracks { .. } => {
@@ -422,8 +451,14 @@ fn apply(app: &App, want: Want, fetched: Fetched) {
             rt.genres = genres;
             rt.lens = Lens::Genres;
         }
+        (Want::Playlists, Fetched::Playlists(playlists)) => {
+            rt.line = od_i18n::trf("{} lists of yours", &[&playlists.len()]);
+            rt.playlists = playlists;
+            rt.lens = Lens::Playlists;
+        }
         (Want::Chart(_, name), Fetched::Tracks(tracks))
-        | (Want::Genre(_, name), Fetched::Tracks(tracks)) => {
+        | (Want::Genre(_, name), Fetched::Tracks(tracks))
+        | (Want::Playlist(_, name), Fetched::Tracks(tracks)) => {
             rt.line = od_i18n::trf("{} · {} tracks", &[&name, &tracks.len()]);
             rt.tracks = tracks;
             rt.lens = Lens::Tracks { from: name };
@@ -486,6 +521,8 @@ fn fire(app: &App, want: Want) {
         let answer = match &asked {
             Want::Charts => client.charts(&access, 1, 60).map(Fetched::Charts),
             Want::Genres => client.genres(&access).map(Fetched::Genres),
+            Want::Playlists => client.my_playlists(&access).map(Fetched::Playlists),
+            Want::Playlist(id, _) => client.playlist_tracks(&access, *id, 100).map(Fetched::Tracks),
             Want::Chart(id, _) => client.chart_tracks(&access, *id, 100).map(Fetched::Tracks),
             Want::Genre(id, _) => client.genre_top(&access, *id, 100).map(Fetched::Tracks),
             Want::Search(q) => client.search(&access, q, 60).map(Fetched::Tracks),
@@ -581,6 +618,7 @@ pub(crate) fn wire(app: &Rc<App>) {
             &a,
             match lens.as_str() {
                 "genres" => Lens::Genres,
+                "lists" => Lens::Playlists,
                 _ => Lens::Charts,
             },
         )
@@ -643,6 +681,25 @@ fn refresh(app: &App) {
                     page: String::new().into(),
                     search: String::new().into(),
                     count: g.sub_genres.len() as i32,
+                    selected: false,
+                });
+            }
+        }
+        Lens::Playlists => {
+            for p in &rt.playlists {
+                lines.push(crate::BeatportRow {
+                    kind: "playlist".into(),
+                    title: p.name.clone().into(),
+                    sub: p.genres_line().into(),
+                    meta: p.bpm_line().into(),
+                    bpm: String::new().into(),
+                    key: String::new().into(),
+                    length: String::new().into(),
+                    price: String::new().into(),
+                    year: p.year().into(),
+                    page: String::new().into(),
+                    search: String::new().into(),
+                    count: p.track_count as i32,
                     selected: false,
                 });
             }

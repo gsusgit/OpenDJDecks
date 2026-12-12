@@ -218,11 +218,15 @@ component HeaderLine inherits Rectangle {
     if root.lens == "tracks": Caps { x: BeatportCols.year-x(root.width); width: BeatportCols.year-w(root.width); height: parent.height; text: @tr("YEAR"); horizontal-alignment: right; vertical-alignment: center; }
     if root.lens == "tracks": Caps { x: BeatportCols.count-x(root.width); width: BeatportCols.count-w(root.width); height: parent.height; text: ""; horizontal-alignment: right; vertical-alignment: center; }
 
-    if root.lens != "tracks": Caps { x: BeatportCols.wide-title-x(root.width); width: BeatportCols.wide-title-w(root.width); height: parent.height; text: root.lens == "charts" ? @tr("CHART") : @tr("GENRE"); vertical-alignment: center; }
-    if root.lens != "tracks": Caps { x: BeatportCols.wide-sub-x(root.width); width: BeatportCols.wide-sub-w(root.width); height: parent.height; text: root.lens == "charts" ? @tr("AUTHOR") : @tr("FAMILY"); vertical-alignment: center; }
-    if root.lens != "tracks": Caps { x: BeatportCols.wide-meta-x(root.width); width: BeatportCols.wide-meta-w(root.width); height: parent.height; text: root.lens == "charts" ? @tr("GENRE") : ""; vertical-alignment: center; }
-    if root.lens != "tracks": Caps { x: BeatportCols.wide-year-x(root.width); width: BeatportCols.wide-year-w(root.width); height: parent.height; text: root.lens == "charts" ? @tr("YEAR") : ""; horizontal-alignment: right; vertical-alignment: center; }
-    if root.lens != "tracks": Caps { x: BeatportCols.wide-count-x(root.width); width: BeatportCols.wide-count-w(root.width); height: parent.height; text: root.lens == "charts" ? @tr("TRACKS") : @tr("SUBS"); horizontal-alignment: right; vertical-alignment: center; }
+    if root.lens == "lists": Caps { x: BeatportCols.wide-title-x(root.width); width: BeatportCols.wide-title-w(root.width); height: parent.height; text: @tr("LIST"); vertical-alignment: center; }
+    if root.lens == "lists": Caps { x: BeatportCols.wide-sub-x(root.width); width: BeatportCols.wide-sub-w(root.width); height: parent.height; text: @tr("GENRES"); vertical-alignment: center; }
+    if root.lens == "lists": Caps { x: BeatportCols.wide-meta-x(root.width); width: BeatportCols.wide-meta-w(root.width); height: parent.height; text: "BPM"; vertical-alignment: center; }
+    if root.lens == "lists": Caps { x: BeatportCols.wide-count-x(root.width); width: BeatportCols.wide-count-w(root.width); height: parent.height; text: @tr("TRACKS"); horizontal-alignment: right; vertical-alignment: center; }
+    if root.lens == "charts" || root.lens == "genres": Caps { x: BeatportCols.wide-title-x(root.width); width: BeatportCols.wide-title-w(root.width); height: parent.height; text: root.lens == "charts" ? @tr("CHART") : @tr("GENRE"); vertical-alignment: center; }
+    if root.lens == "charts" || root.lens == "genres": Caps { x: BeatportCols.wide-sub-x(root.width); width: BeatportCols.wide-sub-w(root.width); height: parent.height; text: root.lens == "charts" ? @tr("AUTHOR") : @tr("FAMILY"); vertical-alignment: center; }
+    if root.lens == "charts" || root.lens == "genres": Caps { x: BeatportCols.wide-meta-x(root.width); width: BeatportCols.wide-meta-w(root.width); height: parent.height; text: root.lens == "charts" ? @tr("GENRE") : ""; vertical-alignment: center; }
+    if root.lens == "charts" || root.lens == "genres": Caps { x: BeatportCols.wide-year-x(root.width); width: BeatportCols.wide-year-w(root.width); height: parent.height; text: root.lens == "charts" ? @tr("YEAR") : ""; horizontal-alignment: right; vertical-alignment: center; }
+    if root.lens == "charts" || root.lens == "genres": Caps { x: BeatportCols.wide-count-x(root.width); width: BeatportCols.wide-count-w(root.width); height: parent.height; text: root.lens == "charts" ? @tr("TRACKS") : @tr("SUBS"); horizontal-alignment: right; vertical-alignment: center; }
 }
 
 export component BeatportPage inherits VerticalLayout {
@@ -275,6 +279,14 @@ export component BeatportPage inherits VerticalLayout {
             tone: root.lens == "genres" ? Theme.live : Theme.bone-3;
             tooltip: @tr("Every genre, with its top 100");
             clicked => { root.load("genres"); }
+        }
+        PlateButton {
+            accessible-id: "beatport.lens.lists"; accessible-role: AccessibleRole.button;
+            horizontal-stretch: 0;
+            label: @tr("LISTS");
+            tone: root.lens == "lists" ? Theme.live : Theme.bone-3;
+            tooltip: @tr("Your own lists in Beatport");
+            clicked => { root.load("lists"); }
         }
         Rectangle { horizontal-stretch: 1; }
         Field {
