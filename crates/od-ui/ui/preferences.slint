@@ -1273,7 +1273,6 @@ export component PreferencesWindow inherits Window {
                                 accessible-role: AccessibleRole.text-input;
                                 accessible-value: self.text;
                                 horizontal-stretch: 1; height: 28px;
-                                placeholder: root.beatport-account == "" ? @tr("BEATPORT USER") : root.beatport-account;
                                 text <=> root.beatport-user;
                                 tone: Theme.w546;
                                 accepted => { root.beatport-sign-in(root.beatport-user, root.beatport-pass); }
@@ -1287,7 +1286,6 @@ export component PreferencesWindow inherits Window {
                                 accessible-value: self.text == "" ? "" : "••••";
                                 input-type: InputType.password;
                                 horizontal-stretch: 1; height: 28px;
-                                placeholder: @tr("USED ONCE, NEVER STORED");
                                 text <=> root.beatport-pass;
                                 tone: Theme.w546;
                                 accepted => { root.beatport-sign-in(root.beatport-user, root.beatport-pass); }
@@ -1307,7 +1305,6 @@ export component PreferencesWindow inherits Window {
                                 clicked => { root.beatport-sign-out(); }
                             }
                         }
-                        Note { text: @tr("OpenDJDecks signs in to Beatport with your own account and keeps only a token: the password is sent once and never stored. The catalogue is read from here; the music does not come from Beatport, it comes from Soulseek."); }
                         Heading { text: @tr("Advanced"); }
                         Row {
                             label: @tr("Application id");
@@ -1316,7 +1313,6 @@ export component PreferencesWindow inherits Window {
                                 accessible-role: AccessibleRole.text-input;
                                 accessible-value: self.text;
                                 horizontal-stretch: 1; height: 28px;
-                                placeholder: @tr("THE ONE THE APP SHIPS WITH");
                                 text: root.beatport-client-id;
                                 tone: Theme.w546;
                                 accepted(t) => { root.beatport-set-client-id(t); }
