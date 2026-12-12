@@ -206,6 +206,22 @@ pub(crate) struct BrowserViews {
     /// while an edge is dragged.
     pub measured: std::cell::RefCell<std::collections::HashMap<String, f32>>,
     pub art: tracks::ArtLoader,
+    /// Decoded 264 px covers of the selected track (Info panel and players),
+    /// most recent first, at most INFO_ART_CACHE: reselecting a track does not
+    /// decode its cover again.
+    pub info_art: std::cell::RefCell<Vec<InfoArt>>,
+}
+
+/// How many decoded covers BrowserViews::info_art keeps (264 px RGBA each,
+/// about 280 KB).
+const INFO_ART_CACHE: usize = 8;
+
+/// One cached cover: the track (source is a stick?, id), a fingerprint of the
+/// stored picture (a replaced cover is decoded again) and its thumbnail.
+pub(crate) struct InfoArt {
+    key: (bool, TrackId),
+    fingerprint: u64,
+    image: slint::Image,
 }
 
 /// Restores the last list and track at start-up.
@@ -1752,14 +1768,75 @@ pub(crate) fn set_tag_field(t: &mut od_core::TrackTags, field: &str, value: &str
     }
 }
 
-/// The cover art of `track` as a square thumbnail of `size` px.
+/// The cover art of the track as a square thumbnail of size px. Decoding a
+/// JPEG on the UI thread is costly, so the last few thumbnails are kept in
+/// BrowserViews::info_art; a hit still reads the stored picture (no
+/// decode) to notice a changed cover.
 pub(crate) fn artwork_image(
+    app: &App,
     lib: &od_library::Library,
+    read_only: bool,
     track: TrackId,
     size: u32,
 ) -> Option<slint::Image> {
+    use std::hash::{Hash, Hasher};
     let (data, _) = lib.artwork(track).ok().flatten()?;
-    crate::render::artwork_thumbnail(&data, size)
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    (size, &data[..]).hash(&mut hasher);
+    let fingerprint = hasher.finish();
+    let key = (read_only, track);
+    {
+        let mut cache = app.browser.info_art.borrow_mut();
+        if let Some(at) = cache
+            .iter()
+            .position(|c| c.key == key && c.fingerprint == fingerprint)
+        {
+            let hit = cache.remove(at);
+            let image = hit.image.clone();
+            cache.insert(0, hit);
+            return Some(image);
+        }
+    }
+    let image = crate::render::artwork_thumbnail(&data, size)?;
+    let mut cache = app.browser.info_art.borrow_mut();
+    cache.retain(|c| c.key != key);
+    cache.insert(
+        0,
+        InfoArt {
+            key,
+            fingerprint,
+            image: image.clone(),
+        },
+    );
+    cache.truncate(INFO_ART_CACHE);
+    Some(image)
+}
+
+/// Whether anything on screen shows the selected track's cover (the artwork
+/// of TrackInfo): the Info panel, or the Prepare players (the player, 2
+/// players, dual and simple layouts; not the full browser). Anything else
+/// does not need it decoded.
+fn artwork_needed(app: &App) -> bool {
+    app.ui.get_info_open()
+        || (app.ui.get_mode() == "prepare" && app.ui.get_prepare_layout() != "browser")
+}
+
+thread_local! {
+    /// What poll_info_artwork saw last time.
+    static ARTWORK_NEEDED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Frame tick: the Info panel is opened (or the Prepare layout changes) in
+/// Slint without telling Rust, so when the cover becomes needed the info and
+/// the compact players are filled again (the cover was left out while it was
+/// not shown).
+pub(crate) fn poll_info_artwork(app: &App) {
+    let needed = artwork_needed(app);
+    if ARTWORK_NEEDED.with(|n| n.replace(needed)) == needed || !needed {
+        return;
+    }
+    refresh_info(app);
+    player::refresh_minis(app);
 }
 
 /// Fills the info panel from the current track.
@@ -1851,11 +1928,14 @@ pub(crate) fn refresh_info(app: &App) {
             });
         i
     });
+    // The cover is decoded only when something shows it (see artwork_needed).
+    let want_artwork = artwork_needed(app);
     let info = info.map(|mut i| {
-        if let Some(img) = st
-            .player
-            .current
-            .and_then(|id| artwork_image(st.src(), id, 264))
+        if want_artwork
+            && let Some(img) = st
+                .player
+                .current
+                .and_then(|id| artwork_image(app, st.src(), st.read_only(), id, 264))
         {
             i.has_artwork = true;
             i.artwork = img;

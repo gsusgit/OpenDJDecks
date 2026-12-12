@@ -528,6 +528,7 @@ fn frame(app: &App) {
     crate::soulseek::poll(app);
     crate::beatport::poll(app);
     crate::browser::poll_artworks(app);
+    crate::browser::poll_info_artwork(app);
     crate::lighting::poll_remote(app);
     controller::poll(app);
     sampler::poll(app);
