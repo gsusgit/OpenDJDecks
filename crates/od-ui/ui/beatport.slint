@@ -37,9 +37,26 @@ global BeatportCols {
     public pure function year-w(room: length) -> length { return 44px; }
     public pure function count-x(room: length) -> length { return year-x(room) + 44px + 10px; }
     public pure function count-w(room: length) -> length { return 88px; }
+
+    // A chart or a genre has no BPM, key, time or price: those columns only
+    // bring noise, so its layout is name, author, genre and count.
+    public pure function wide-fluid(room: length) -> length {
+        return max(0px, room - 24px - 40px - 44px - 88px);
+    }
+    public pure function wide-title-x(room: length) -> length { return 12px; }
+    public pure function wide-title-w(room: length) -> length { return wide-fluid(room) * 0.55; }
+    public pure function wide-sub-x(room: length) -> length { return wide-title-x(room) + wide-title-w(room) + 10px; }
+    public pure function wide-sub-w(room: length) -> length { return wide-fluid(room) * 0.28; }
+    public pure function wide-meta-x(room: length) -> length { return wide-sub-x(room) + wide-sub-w(room) + 10px; }
+    public pure function wide-meta-w(room: length) -> length { return wide-fluid(room) * 0.17; }
+    public pure function wide-year-x(room: length) -> length { return wide-meta-x(room) + wide-meta-w(room) + 10px; }
+    public pure function wide-year-w(room: length) -> length { return 44px; }
+    public pure function wide-count-x(room: length) -> length { return wide-year-x(room) + 44px + 10px; }
+    public pure function wide-count-w(room: length) -> length { return 88px; }
 }
 
-// One line: a chart, a genre or a track, every cell in its own place.
+// One line: a track with its figures, or a chart/a genre with just what it
+// has. Every cell in its own place, from the geometry above.
 component Line inherits Rectangle {
     in property <BeatportRow> item;
     // Its place in the list: the cells' accessible ids.
@@ -56,18 +73,17 @@ component Line inherits Rectangle {
         clicked => { root.clicked(); }
     }
 
-    Text {
+    if root.item.kind == "track": Text {
         x: BeatportCols.title-x(root.width); y: 0;
         width: BeatportCols.title-w(root.width); height: parent.height;
         text: root.item.title; overflow: elide;
-        font-family: Theme.family; font-size: Theme.body;
-        color: root.item.kind == "track" ? Theme.bone : Theme.bone-2;
+        font-family: Theme.family; font-size: Theme.body; color: Theme.bone;
         vertical-alignment: center;
         accessible-id: "beatport.row\{root.index}.title";
         accessible-role: AccessibleRole.text;
         accessible-value: self.text;
     }
-    Text {
+    if root.item.kind == "track": Text {
         x: BeatportCols.sub-x(root.width); y: 0;
         width: BeatportCols.sub-w(root.width); height: parent.height;
         text: root.item.sub; overflow: elide;
@@ -77,7 +93,7 @@ component Line inherits Rectangle {
         accessible-role: AccessibleRole.text;
         accessible-value: self.text;
     }
-    Text {
+    if root.item.kind == "track": Text {
         x: BeatportCols.meta-x(root.width); y: 0;
         width: BeatportCols.meta-w(root.width); height: parent.height;
         text: root.item.meta; overflow: elide;
@@ -87,58 +103,41 @@ component Line inherits Rectangle {
         accessible-role: AccessibleRole.text;
         accessible-value: self.text;
     }
-    Caps {
+    if root.item.kind == "track": Caps {
         x: BeatportCols.bpm-x(root.width); y: 0;
         width: BeatportCols.bpm-w(root.width); height: parent.height;
         horizontal-alignment: right;
         text: root.item.bpm; overflow: elide; color: Theme.bone-2;
         vertical-alignment: center;
-        accessible-id: "beatport.row\{root.index}.bpm";
-        accessible-role: AccessibleRole.text;
-        accessible-value: self.text;
     }
-    Caps {
+    if root.item.kind == "track": Caps {
         x: BeatportCols.key-x(root.width); y: 0;
         width: BeatportCols.key-w(root.width); height: parent.height;
         text: root.item.key; overflow: elide; color: Theme.bone-2;
         vertical-alignment: center;
-        accessible-id: "beatport.row\{root.index}.key";
-        accessible-role: AccessibleRole.text;
-        accessible-value: self.text;
     }
-    Caps {
+    if root.item.kind == "track": Caps {
         x: BeatportCols.time-x(root.width); y: 0;
         width: BeatportCols.time-w(root.width); height: parent.height;
         horizontal-alignment: right;
         text: root.item.length; overflow: elide; color: Theme.bone-3;
         vertical-alignment: center;
-        accessible-id: "beatport.row\{root.index}.time";
-        accessible-role: AccessibleRole.text;
-        accessible-value: self.text;
     }
-    Caps {
+    if root.item.kind == "track": Caps {
         x: BeatportCols.price-x(root.width); y: 0;
         width: BeatportCols.price-w(root.width); height: parent.height;
         horizontal-alignment: right;
         text: root.item.price; overflow: elide; color: Theme.bone-3;
         vertical-alignment: center;
-        accessible-id: "beatport.row\{root.index}.price";
-        accessible-role: AccessibleRole.text;
-        accessible-value: self.text;
     }
-    Caps {
+    if root.item.kind == "track": Caps {
         x: BeatportCols.year-x(root.width); y: 0;
         width: BeatportCols.year-w(root.width); height: parent.height;
         horizontal-alignment: right;
         text: root.item.year; overflow: elide; color: Theme.bone-3;
         vertical-alignment: center;
-        accessible-id: "beatport.row\{root.index}.year";
-        accessible-role: AccessibleRole.text;
-        accessible-value: self.text;
     }
-    // The last column: the handoff for a track, the count for a chart or a
-    // genre. A track's handoff lives on its own line — it is the row's action,
-    // not a global one.
+    // The last column of a track: its handoff, on its own line.
     if root.item.kind == "track": Rectangle {
         x: BeatportCols.count-x(root.width); y: (parent.height - 18px) / 2;
         width: BeatportCols.count-w(root.width) - 10px; height: 18px;
@@ -156,29 +155,74 @@ component Line inherits Rectangle {
             clicked => { root.handoff(); }
         }
     }
+
+    // A chart or a genre: its name leads, then who made it and what it is.
+    if root.item.kind != "track": Text {
+        x: BeatportCols.wide-title-x(root.width); y: 0;
+        width: BeatportCols.wide-title-w(root.width); height: parent.height;
+        text: root.item.title; overflow: elide;
+        font-family: Theme.family; font-size: Theme.body; color: Theme.bone-2;
+        vertical-alignment: center;
+        accessible-id: "beatport.row\{root.index}.title";
+        accessible-role: AccessibleRole.text;
+        accessible-value: self.text;
+    }
+    if root.item.kind != "track": Text {
+        x: BeatportCols.wide-sub-x(root.width); y: 0;
+        width: BeatportCols.wide-sub-w(root.width); height: parent.height;
+        text: root.item.sub; overflow: elide;
+        font-family: Theme.family; font-size: Theme.control; color: Theme.bone-2;
+        vertical-alignment: center;
+        accessible-id: "beatport.row\{root.index}.sub";
+        accessible-role: AccessibleRole.text;
+        accessible-value: self.text;
+    }
+    if root.item.kind != "track": Text {
+        x: BeatportCols.wide-meta-x(root.width); y: 0;
+        width: BeatportCols.wide-meta-w(root.width); height: parent.height;
+        text: root.item.meta; overflow: elide;
+        font-family: Theme.family; font-size: Theme.control; color: Theme.bone-3;
+        vertical-alignment: center;
+    }
     if root.item.kind != "track": Caps {
-        x: BeatportCols.count-x(root.width); y: 0;
-        width: BeatportCols.count-w(root.width); height: parent.height;
+        x: BeatportCols.wide-year-x(root.width); y: 0;
+        width: BeatportCols.wide-year-w(root.width); height: parent.height;
+        horizontal-alignment: right;
+        text: root.item.year; overflow: elide; color: Theme.bone-3;
+        vertical-alignment: center;
+    }
+    if root.item.kind != "track": Caps {
+        x: BeatportCols.wide-count-x(root.width); y: 0;
+        width: BeatportCols.wide-count-w(root.width); height: parent.height;
         horizontal-alignment: right; vertical-alignment: center;
-        text: root.item.count > 0 ? "\{root.item.count} tr." : "";
+        text: root.item.count > 0 ? "\{root.item.count}" : "";
         overflow: elide; color: Theme.bone-3;
     }
 }
 
-// The titles over the same geometry, so no column is ever a surprise.
+// The titles over the same geometry, so no column is ever a surprise. A chart
+// and a genre get their own set: the figures of a track mean nothing there.
 component HeaderLine inherits Rectangle {
+    // "tracks" · "charts" · "genres"
+    in property <string> lens: "tracks";
     height: 24px;
     background: Theme.ground-band;
 
-    Caps { x: BeatportCols.title-x(root.width); width: BeatportCols.title-w(root.width); height: parent.height; text: @tr("TITLE"); vertical-alignment: center; }
-    Caps { x: BeatportCols.sub-x(root.width); width: BeatportCols.sub-w(root.width); height: parent.height; text: @tr("ARTIST"); vertical-alignment: center; }
-    Caps { x: BeatportCols.meta-x(root.width); width: BeatportCols.meta-w(root.width); height: parent.height; text: @tr("LABEL"); vertical-alignment: center; }
-    Caps { x: BeatportCols.bpm-x(root.width); width: BeatportCols.bpm-w(root.width); height: parent.height; text: "BPM"; horizontal-alignment: right; vertical-alignment: center; }
-    Caps { x: BeatportCols.key-x(root.width); width: BeatportCols.key-w(root.width); height: parent.height; text: @tr("KEY"); vertical-alignment: center; }
-    Caps { x: BeatportCols.time-x(root.width); width: BeatportCols.time-w(root.width); height: parent.height; text: @tr("TIME"); horizontal-alignment: right; vertical-alignment: center; }
-    Caps { x: BeatportCols.price-x(root.width); width: BeatportCols.price-w(root.width); height: parent.height; text: @tr("PRICE"); horizontal-alignment: right; vertical-alignment: center; }
-    Caps { x: BeatportCols.year-x(root.width); width: BeatportCols.year-w(root.width); height: parent.height; text: @tr("YEAR"); horizontal-alignment: right; vertical-alignment: center; }
-    Caps { x: BeatportCols.count-x(root.width); width: BeatportCols.count-w(root.width); height: parent.height; text: ""; horizontal-alignment: right; vertical-alignment: center; }
+    if root.lens == "tracks": Caps { x: BeatportCols.title-x(root.width); width: BeatportCols.title-w(root.width); height: parent.height; text: @tr("TITLE"); vertical-alignment: center; }
+    if root.lens == "tracks": Caps { x: BeatportCols.sub-x(root.width); width: BeatportCols.sub-w(root.width); height: parent.height; text: @tr("ARTIST"); vertical-alignment: center; }
+    if root.lens == "tracks": Caps { x: BeatportCols.meta-x(root.width); width: BeatportCols.meta-w(root.width); height: parent.height; text: @tr("LABEL"); vertical-alignment: center; }
+    if root.lens == "tracks": Caps { x: BeatportCols.bpm-x(root.width); width: BeatportCols.bpm-w(root.width); height: parent.height; text: "BPM"; horizontal-alignment: right; vertical-alignment: center; }
+    if root.lens == "tracks": Caps { x: BeatportCols.key-x(root.width); width: BeatportCols.key-w(root.width); height: parent.height; text: @tr("KEY"); vertical-alignment: center; }
+    if root.lens == "tracks": Caps { x: BeatportCols.time-x(root.width); width: BeatportCols.time-w(root.width); height: parent.height; text: @tr("TIME"); horizontal-alignment: right; vertical-alignment: center; }
+    if root.lens == "tracks": Caps { x: BeatportCols.price-x(root.width); width: BeatportCols.price-w(root.width); height: parent.height; text: @tr("PRICE"); horizontal-alignment: right; vertical-alignment: center; }
+    if root.lens == "tracks": Caps { x: BeatportCols.year-x(root.width); width: BeatportCols.year-w(root.width); height: parent.height; text: @tr("YEAR"); horizontal-alignment: right; vertical-alignment: center; }
+    if root.lens == "tracks": Caps { x: BeatportCols.count-x(root.width); width: BeatportCols.count-w(root.width); height: parent.height; text: ""; horizontal-alignment: right; vertical-alignment: center; }
+
+    if root.lens != "tracks": Caps { x: BeatportCols.wide-title-x(root.width); width: BeatportCols.wide-title-w(root.width); height: parent.height; text: root.lens == "charts" ? @tr("CHART") : @tr("GENRE"); vertical-alignment: center; }
+    if root.lens != "tracks": Caps { x: BeatportCols.wide-sub-x(root.width); width: BeatportCols.wide-sub-w(root.width); height: parent.height; text: root.lens == "charts" ? @tr("AUTHOR") : @tr("FAMILY"); vertical-alignment: center; }
+    if root.lens != "tracks": Caps { x: BeatportCols.wide-meta-x(root.width); width: BeatportCols.wide-meta-w(root.width); height: parent.height; text: root.lens == "charts" ? @tr("GENRE") : ""; vertical-alignment: center; }
+    if root.lens != "tracks": Caps { x: BeatportCols.wide-year-x(root.width); width: BeatportCols.wide-year-w(root.width); height: parent.height; text: root.lens == "charts" ? @tr("YEAR") : ""; horizontal-alignment: right; vertical-alignment: center; }
+    if root.lens != "tracks": Caps { x: BeatportCols.wide-count-x(root.width); width: BeatportCols.wide-count-w(root.width); height: parent.height; text: root.lens == "charts" ? @tr("TRACKS") : @tr("SUBS"); horizontal-alignment: right; vertical-alignment: center; }
 }
 
 export component BeatportPage inherits VerticalLayout {
@@ -265,7 +309,7 @@ export component BeatportPage inherits VerticalLayout {
         color: root.signed-in ? Theme.bone-2 : Theme.attention;
     }
 
-    if root.rows.length > 0: HeaderLine { }
+    if root.rows.length > 0: HeaderLine { lens: root.lens; }
     if root.rows.length > 0: ListView {
         accessible-id: "beatport.results"; accessible-role: AccessibleRole.list;
         accessible-item-count: root.rows.length;
