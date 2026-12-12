@@ -1255,8 +1255,8 @@ export component PreferencesWindow inherits Window {
                                 horizontal-stretch: 1;
                                 text: root.beatport-text;
                                 font-family: Theme.family; font-size: Theme.control;
-                                color: root.beatport-state == "signed-in" ? Theme.bone-2
-                                    : root.beatport-state == "failed" ? Theme.fault : Theme.attention;
+                                color: root.beatport-state == "signed-in" ? Theme.live
+                                    : root.beatport-state == "working" ? Theme.attention : Theme.fault;
                                 vertical-alignment: center; overflow: elide;
                             }
                             if root.beatport-signed-in: Button {
@@ -1272,7 +1272,7 @@ export component PreferencesWindow inherits Window {
                                 accessible-id: "prefs.beatport.user";
                                 accessible-role: AccessibleRole.text-input;
                                 accessible-value: self.text;
-                                horizontal-stretch: 1; height: 28px;
+                                width: 240px; height: 28px;
                                 text <=> root.beatport-user;
                                 tone: Theme.w546;
                                 accepted => { root.beatport-sign-in(root.beatport-user, root.beatport-pass); }
@@ -1285,24 +1285,32 @@ export component PreferencesWindow inherits Window {
                                 accessible-role: AccessibleRole.text-input;
                                 accessible-value: self.text == "" ? "" : "••••";
                                 input-type: InputType.password;
-                                horizontal-stretch: 1; height: 28px;
+                                width: 240px; height: 28px;
                                 text <=> root.beatport-pass;
                                 tone: Theme.w546;
                                 accepted => { root.beatport-sign-in(root.beatport-user, root.beatport-pass); }
                             }
-                            if !root.beatport-signed-in: Button {
-                                a11y-label: "prefs.beatport.sign-in";
-                                label: @tr("SIGN IN");
-                                tone: Theme.live;
-                                tooltip: @tr("Sign in to Beatport with your own account");
-                                clicked => { root.beatport-sign-in(root.beatport-user, root.beatport-pass); }
-                            }
-                            if root.beatport-signed-in: Button {
-                                a11y-label: "prefs.beatport.sign-out";
-                                label: @tr("SIGN OUT");
-                                tone: Theme.fault;
-                                tooltip: @tr("Forget the session: the stored token goes");
-                                clicked => { root.beatport-sign-out(); }
+                        }
+                        // The action under the fields, not beside them: a button
+                        // glued to the password box reads as part of it.
+                        Row {
+                            label: "";
+                            HorizontalLayout {
+                                spacing: Theme.s2;
+                                if !root.beatport-signed-in: Button {
+                                    a11y-label: "prefs.beatport.sign-in";
+                                    label: @tr("SIGN IN");
+                                    tone: Theme.live;
+                                    tooltip: @tr("Sign in to Beatport with your own account");
+                                    clicked => { root.beatport-sign-in(root.beatport-user, root.beatport-pass); }
+                                }
+                                if root.beatport-signed-in: Button {
+                                    a11y-label: "prefs.beatport.sign-out";
+                                    label: @tr("SIGN OUT");
+                                    tone: Theme.fault;
+                                    tooltip: @tr("Forget the session: the stored token goes");
+                                    clicked => { root.beatport-sign-out(); }
+                                }
                             }
                         }
                         Heading { text: @tr("Advanced"); }
@@ -1312,7 +1320,7 @@ export component PreferencesWindow inherits Window {
                                 accessible-id: "prefs.beatport.client-id";
                                 accessible-role: AccessibleRole.text-input;
                                 accessible-value: self.text;
-                                horizontal-stretch: 1; height: 28px;
+                                width: 240px; height: 28px;
                                 text: root.beatport-client-id;
                                 tone: Theme.w546;
                                 accepted(t) => { root.beatport-set-client-id(t); }
