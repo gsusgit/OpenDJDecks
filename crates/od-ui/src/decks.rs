@@ -73,6 +73,23 @@ pub(crate) const PERFORM_LAYOUTS: [&str; 3] = ["standard", "vertical", "browse"]
 
 const META_PERFORM_LAYOUT: &str = "ui.perform-layout";
 
+/// The height he left the waveform zone at (0 collapsed, 1, 2 expanded).
+const META_WAVE_SIZE: &str = "ui.wave-size";
+
+/// Sets the waveform zone's height and remembers it: the last adjustment
+/// survives the session, the way the layout does.
+pub(crate) fn set_wave_size(app: &App, size: i32) {
+    let size = size.clamp(0, 2);
+    app.ui
+        .global::<crate::PerformLayout>()
+        .set_wave_size(size);
+    let _ = app
+        .state
+        .borrow_mut()
+        .lib
+        .set_meta(META_WAVE_SIZE, &size.to_string());
+}
+
 /// Sets and remembers the Perform layout.
 pub(crate) fn set_perform_layout(app: &App, layout: &str) {
     let layout = if PERFORM_LAYOUTS.contains(&layout) {
@@ -3287,11 +3304,19 @@ pub(crate) fn wire(app: &Rc<App>) {
     if let Some(l) = layout.filter(|l| PERFORM_LAYOUTS.contains(&l.as_str())) {
         app.ui.global::<crate::PerformLayout>().set_layout(l.into());
     }
+    let wave = app.state.borrow().lib.meta(META_WAVE_SIZE).ok().flatten();
+    if let Some(n) = wave.and_then(|n| n.parse::<i32>().ok()) {
+        app.ui
+            .global::<crate::PerformLayout>()
+            .set_wave_size(n.clamp(0, 2));
+    }
     let count = app.state.borrow().lib.meta(META_DECK_COUNT).ok().flatten();
     if let Some(n) = count.and_then(|n| n.parse::<usize>().ok()) {
         app.decks.borrow_mut().deck_count = n.clamp(2, DECKS);
     }
     let ui = &app.ui;
+    ui.global::<crate::PerformLayout>()
+        .on_wave_size_set(handler!(app, |a, n: i32| set_wave_size(&a, n)));
     ui.on_set_perform_view(handler!(app, |a, v: SharedString| set_perform_view(&a, &v)));
     ui.set_lane_motion(ModelRc::from(app.decks.borrow().motion.clone()));
     // Each lane keeps its own zoom: the keys sit on the deck's waveform, so one

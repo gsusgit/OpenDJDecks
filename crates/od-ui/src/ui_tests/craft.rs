@@ -420,13 +420,15 @@ fn club_keys_wrap_the_jog() {
     }
 }
 
-/// [50] The waveform zone's view keys stand in one column (zoom in, zoom
-/// out, centre, then the two height keys), each whole and inside the
-/// zone's height; the lanes start right after the column. When the zone is
-/// too short (four decks, collapsed) the height keys move behind ⋯. The
-/// GRID badge sits inside the numeral column, clear of its divider.
+/// [50] The waveform zone's view keys stand in three bands, and always in
+/// the same order: the zoom pair (more on the left), the reset on its own,
+/// then the pair that grows or shrinks the zone (more on the left). Each key
+/// whole and inside the zone's height; the lanes start right after the
+/// column. When the zone is too short (four decks, collapsed) the height keys
+/// move behind ⋯. The GRID badge sits inside the numeral column, clear of its
+/// divider.
 #[test]
-fn waveform_view_keys_stand_in_one_column() {
+fn waveform_view_keys_stand_in_bands() {
     let order = ["wave.zoom-in", "wave.zoom-out", "wave.zoom-reset", "wave.collapse", "wave.expand"];
     for (size, decks) in [((1440, 900), 2), ((1280, 800), 2), ((1440, 900), 4), ((1280, 800), 4)] {
         let ui = Ui::open(size);
@@ -444,13 +446,29 @@ fn waveform_view_keys_stand_in_one_column() {
         if shown.len() < 5 {
             assert!(ui.has("wave.more"), "{size:?} x{decks}: the rest behind ⋯");
         }
-        // One column when all five fit, else two columns in the same order.
-        let columns = if shown.len() == 5 && shown.iter().all(|k| (k.x - shown[0].x).abs() < 0.5) { 1 } else { 2 };
+        // With all five on screen the two pairs are rows of their own, more on
+        // the left in each, and the reset sits between them: growing the zone
+        // must not turn them into a column where a minus ends up above its plus.
+        if shown.len() == 5 {
+            let at = |id: &str| Rect::of(&ui.get(id));
+            let (zi, zo, rs, ex, co) = (
+                at("wave.zoom-in"),
+                at("wave.zoom-out"),
+                at("wave.zoom-reset"),
+                at("wave.expand"),
+                at("wave.collapse"),
+            );
+            assert!((zi.y - zo.y).abs() < 0.5, "{size:?} x{decks}: the zoom pair shares a row");
+            assert!(zi.x < zo.x, "{size:?} x{decks}: zoom in on the left of zoom out");
+            assert!((ex.y - co.y).abs() < 0.5, "{size:?} x{decks}: the height pair shares a row");
+            assert!(ex.x < co.x, "{size:?} x{decks}: larger on the left of smaller");
+            assert!(
+                rs.y > zi.y + 0.5 && rs.y < ex.y - 0.5,
+                "{size:?} x{decks}: the reset sits between the pairs"
+            );
+        }
         let right = shown.iter().map(|k| k.right()).fold(0.0f32, f32::max);
         for (i, k) in shown.iter().enumerate() {
-            if columns == 1 {
-                assert!((k.x - shown[0].x).abs() < 0.5, "{size:?} x{decks}: one column");
-            }
             assert!(k.y >= top - 0.5 && k.bottom() <= bottom + 0.5 + 26.0, "{size:?} x{decks}: key {i} inside the zone");
             if i > 0 {
                 assert!(k.y >= shown[i - 1].y - 0.5, "{size:?} x{decks}: in order");
