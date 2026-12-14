@@ -1087,7 +1087,6 @@ export component PreparePlayer inherits Rectangle {
                                 width: 28px;
                                 Menu {
                                     MenuItem { title: @tr("Analyse again"); enabled: root.has-track && !root.read-only; activated => { root.act("menu:analyse"); } }
-                                    MenuItem { title: @tr("Show info"); enabled: root.has-track; activated => { root.act("menu:info"); } }
                                     MenuItem { title: @tr("Show in file manager"); enabled: root.has-track; activated => { root.act("menu:reveal"); } }
                                 }
                                 Rectangle {

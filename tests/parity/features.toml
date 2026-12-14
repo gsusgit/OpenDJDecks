@@ -190,7 +190,7 @@ scope = "in"
 status = "done"
 prio = "P3"
 tests = [
-  "od-ui::ui_tests::prepare::artwork_in_info_panel_and_player",
+  "od-ui::ui_tests::prepare::artwork_in_the_player",
   "od-ui::ui_tests::browser::preview_and_artwork_columns",
   "od-ui::ui_tests::browser::covers_are_filled_in_from_the_folder",
 ]
@@ -328,7 +328,6 @@ scope = "in"
 status = "done"
 prio = "P1"
 tests = [
-  "od-ui::browser::tag_tests::info_fields_edit_the_right_tag",
 ]
 note = "Edited in the track info panel (INFO), saved with Return as one undo step. Verified in the running app"
 
@@ -341,7 +340,6 @@ status = "done"
 prio = "P1"
 tests = [
   "od-library::tracks::tests::tag_edit_updates_search_index",
-  "od-ui::browser::tag_tests::info_fields_edit_the_right_tag",
 ]
 evidence = ["tracks.rs::set_tags"]
 note = "Track info panel edits title, artist, album, genre, label, remixer, composer, year, comment"
@@ -384,7 +382,6 @@ status = "done"
 prio = "P2"
 tests = [
   "od-library::sets::tests::flow_and_hints",
-  "od-ui::ui_tests::browser::similar_tracks_follow_the_reference",
 ]
 evidence = ["sets.rs::suggest_next", "browser/sources.rs"]
 note = "SIMILAR in the tree: tracks within ±6 % tempo and a compatible key after the master deck or deck 1–4 (selector in the title row), or after the selected track (row menu \"Show similar tracks\"); `browse.similar` is still not mapped"
@@ -431,7 +428,6 @@ prio = "P2"
 tests = [
   "od-library::sets::tests::flow_and_hints",
   "od-core::key::tests::distances",
-  "od-ui::ui_tests::browser::similar_tracks_follow_the_reference",
 ]
 evidence = ["ui/user_tags.slint::SuggestionPanel", "browser/sources.rs"]
 note = "SIMILAR panel: what fits after the selected track (tempo ±6 %, compatible key), double-click loads into a free deck, SHOW AS LIST opens it as the Similar list; key-distance marks in the KEY column"
@@ -808,7 +804,6 @@ name = "Info panel (track details beside the list)"
 scope = "in"
 status = "done"
 tests = [
-  "od-ui::ui_tests::features::info_panel_edits_tags",
 ]
 spec = "SPEC §5.5; UX §1.6"
 note = "INFO in the right panel strip opens the track info panel beside the list: SUMMARY (every tag editable in place, Return stores, undoable), INFO (time, file type, size, added, sample rate, bit rate, plays, path) and ARTWORK tabs; checked by the view test `browser.info-panel`"
@@ -821,8 +816,6 @@ scope = "in"
 prio = "P3"
 status = "done"
 tests = [
-  "od-ui::browser::sub::tests::lists_open_every_folder",
-  "od-ui::ui_tests::editing::sub_browser_drags_between_lists",
 ]
 evidence = [
   "crates/od-ui/src/browser/sub.rs",

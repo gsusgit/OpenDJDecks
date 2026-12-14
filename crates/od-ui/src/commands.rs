@@ -350,13 +350,8 @@ pub(crate) fn run(app: &Rc<App>, id: &str) {
         "view.layout.two" => shell::set_prepare_layout(app, "two"),
         "view.layout.dual" => shell::set_prepare_layout(app, "dual"),
         "view.layout.simple" => shell::set_prepare_layout(app, "simple"),
-        "view.panel.info" => ui.set_info_open(!ui.get_info_open()),
         "view.panel.queue" => {
             ui.set_queue_open(!ui.get_queue_open());
-            ui.invoke_panels_changed();
-        }
-        "view.panel.similar" => {
-            ui.set_similar_open(!ui.get_similar_open());
             ui.invoke_panels_changed();
         }
         "view.panel.user-tag" => {
@@ -366,7 +361,6 @@ pub(crate) fn run(app: &Rc<App>, id: &str) {
         "perform.mixer.panel" => shell::toggle_panel(app, "mixer"),
         "perform.mix-preview.panel" => shell::toggle_panel(app, "mix-preview"),
         "view.panel.rec" => shell::toggle_panel(app, "rec"),
-        "view.panel.sub-browser" => browser::sub::toggle(app),
         "browser.duplicates" => browser::open_duplicates(app),
         "browser.stems" => crate::stems_batch::separate_selected(app),
         "browser.stems-list" => crate::stems_batch::separate_list(app),

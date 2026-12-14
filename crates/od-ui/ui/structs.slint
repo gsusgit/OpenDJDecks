@@ -205,13 +205,11 @@ export struct UserTagChip {
     first: bool,
 }
 
-// A track suggested after the selected one (Similar panel).
-export struct SuggestionRow {
-    id: int,
-    title: string,
-    artist: string,
-    bpm: string,
-    key: string,
+// The cover of the track in the Prepare player (a thumbnail decoded from the
+// file's tags, only while a Prepare layout with a player is on screen).
+export struct TrackInfo {
+    has-artwork: bool,
+    artwork: image,
 }
 
 // A playlist / set the row context menu can add tracks to.
@@ -696,7 +694,7 @@ export global DeckGrid {
 
 // EDIT IN PREPARE: from a Perform deck to its track in the Prepare player,
 // with the editor for what you want to fix, and back to where you were.
-// Targets: "phrases", "grid", "cues", "key", "gain", "info", "stems".
+// Targets: "phrases", "grid", "cues", "key", "gain", "stems".
 // Quick fixes in place: "beat-earlier", "beat-later" (the downbeat one
 // beat), "phrase-earlier", "phrase-later" (the phrase boundary under the
 // playhead one bar), "key-alt" (the likely other key).

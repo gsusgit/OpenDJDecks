@@ -1,6 +1,6 @@
 //! Behaviour tests of the browser features of `tests/parity/features.toml`:
 //! column choice / order / secondary sort, the quick filter, Tags, the tag
-//! list, similar tracks, histories, drag and drop into the tree and row /
+//! list, histories, drag and drop into the tree and row /
 //! node reordering. Each drives the real window and asserts the library,
 //! the settings or the list on screen.
 
@@ -169,7 +169,7 @@ fn user_tag_panel_tags_tracks() {
     let ui = Ui::open((1440, 900));
     let (id, title) = ui.fx.tracks[0].clone();
     ui.click_el(&row(&ui, &title));
-    ui.click("browser.panel.user-tag");
+    ui.app.ui.invoke_menu_action("view.panel.user-tag".into());
     assert!(
         ui.wait_until(5.0, |u| u.has("user_tag.add")),
         "Tags panel open"
@@ -262,61 +262,6 @@ fn tag_list_collects_and_saves() {
     let _ = b;
     // The tag list persists in the library.
     assert_eq!(crate::browser::load_tag_list(&lib), [a]);
-}
-
-/// Similar tracks: the list follows the selected track (no deck loaded)
-/// and shows only tracks with a compatible key; the Similar panel lists
-/// the same suggestions.
-#[test]
-fn similar_tracks_follow_the_reference() {
-    let fx = Fixture::new();
-    {
-        let mut lib = fx.lib();
-        for ((id, _), key) in fx.tracks.iter().zip(["8A", "9A", "3B"]) {
-            lib.set_key(*id, od_core::MusicalKey::parse(key)).unwrap();
-            lib.conn()
-                .execute("UPDATE track SET bpm = 120.0 WHERE id = ?1", [id.0])
-                .unwrap();
-        }
-    }
-    let ui = Ui::start(fx, (1440, 900), false);
-    let (a, b) = (ui.fx.tracks[0].1.clone(), ui.fx.tracks[1].1.clone());
-    ui.click_el(&row(&ui, &a));
-    ui.click("browser.panel.similar");
-    assert!(
-        ui.wait_until(5.0, |u| u
-            .app
-            .ui
-            .get_suggestions()
-            .iter()
-            .any(|s| s.title == b.as_str())),
-        "panel suggests {b}"
-    );
-    assert!(
-        ui.app
-            .ui
-            .get_suggestions()
-            .iter()
-            .all(|s| s.title != ui.fx.tracks[2].1.as_str()),
-        "3B does not fit after 8A"
-    );
-    ui.click("similar.open-list");
-    assert_eq!(ui.app.ui.get_node_kind(), "similar");
-    assert!(
-        ui.wait_until(5.0, |u| titles(u) == [b.clone()]),
-        "Similar list: {:?}",
-        titles(&ui)
-    );
-    assert!(
-        ui.has("browser.similar.master") && ui.has("browser.similar.deck4"),
-        "deck source selector"
-    );
-    // The tree row opens the same view.
-    ui.app.ui.invoke_select_node(-1);
-    ui.pump(100);
-    assert_eq!(ui.app.ui.get_node_kind(), "all");
-    ui.click("browser.rail.similar");
-    assert_eq!(ui.app.ui.get_node_kind(), "similar");
 }
 
 /// Histories: every session is a node; opening it lists the plays in order.
@@ -799,10 +744,10 @@ fn cues_like_my_others_from_the_row_menu() {
     assert!(ui.fx.lib().cues(delta).unwrap().is_empty(), "one undo step");
 }
 
-/// With a moved file (n MOVED in the list header) and the info
-/// panel open, the laptop window still holds every panel.
+/// With a moved file (n MOVED in the list header) the laptop window still
+/// offers it.
 #[test]
-fn info_panel_fits_with_moved_files_on_a_laptop() {
+fn moved_files_are_offered_on_a_laptop() {
     let fx = Fixture::new();
     let id = fx.tracks[0].0;
     fx.lib().set_track_path(id, std::path::Path::new("/gone/away/track.wav")).unwrap();
@@ -812,41 +757,9 @@ fn info_panel_fits_with_moved_files_on_a_laptop() {
     w.invoke_select_node(-1);
     ui.pump(100);
     w.invoke_row_clicked(0, false, false);
-    w.set_info_open(true);
     ui.pump(200);
     assert!(ui.wait_until(5.0, |u| u.has("browser.find-moved")), "moved files offered");
-    let r = Rect::of(&ui.get("info.panel"));
-    assert!(r.right() <= 1280.0 + 0.5, "info panel inside the window: {r:?}");
+    let r = Rect::of(&ui.get("browser.find-moved"));
+    assert!(r.right() <= 1280.0 + 0.5, "the button inside the window: {r:?}");
 }
 
-/// A very long file path (deep Windows profile folders) wraps inside the
-/// info panel instead of pushing it past the window.
-#[test]
-fn info_panel_keeps_long_paths_inside_the_window() {
-    let fx = Fixture::new();
-    let id = fx.tracks[0].0;
-    // A real file deep down a long folder chain.
-    let old = fx.lib().track(id).unwrap().path;
-    let mut dir = old.parent().unwrap().to_path_buf();
-    for _ in 0..6 {
-        dir.push("AVeryLongFolderNameWithoutAnySpacesInIt");
-    }
-    std::fs::create_dir_all(&dir).unwrap();
-    let long = dir.join("track-with-a-rather-long-file-name-without-any-spaces.wav");
-    std::fs::copy(&old, &long).unwrap();
-    fx.lib().set_track_path(id, &long).unwrap();
-    let ui = Ui::start(fx, (1280, 800), false);
-    let w = &ui.app.ui;
-    w.invoke_select_node(-1);
-    ui.pump(100);
-    let row = ui.app.ui.get_tracks().iter().position(|r| r.id as i64 == id.0).unwrap();
-    w.invoke_row_clicked(row as i32, false, false);
-    w.set_info_open(true);
-    ui.pump(200);
-    ui.click("info.tab.info");
-    assert!(ui.wait_until(2.0, |u| u.has("info.path")));
-    for f in ["info.time", "info.path"] {
-        let r = Rect::of(&ui.get(f));
-        assert!(r.right() <= 1280.0 + 0.5, "{f} inside the window: {r:?}");
-    }
-}

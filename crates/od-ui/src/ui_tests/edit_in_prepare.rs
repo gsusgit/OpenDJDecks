@@ -154,8 +154,7 @@ fn back_to_perform_by_key_shortcut_controller_and_tab() {
 }
 
 /// The deck's right-click menu opens Prepare with the editor asked for:
-/// grid (EDIT GRID), cues, key and gain (INFO), track info (info panel),
-/// stems.
+/// grid (EDIT GRID), cues, key and gain (INFO), stems.
 #[test]
 fn deck_menu_opens_each_editor() {
     let fx = Fixture::new();
@@ -191,10 +190,6 @@ fn deck_menu_opens_each_editor() {
     }), "GAIN with its keys in INFO");
     menu(&ui, "Edit stems…");
     assert_eq!(tabs(&ui).0, "stems");
-    menu(&ui, "Edit track info…");
-    assert!(ui.app.ui.get_info_open(), "the info panel");
-    ui.key(Key::Escape);
-    assert!(!ui.app.ui.get_info_open(), "closed again on the way back");
     menu(&ui, "Edit phrases…");
     assert_eq!(tabs(&ui).0, "phrase");
     assert!(plays_on(&ui));

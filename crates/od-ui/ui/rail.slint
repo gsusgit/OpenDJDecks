@@ -152,7 +152,14 @@ export component TreeItem inherits Rectangle {
         }
     }
     // Tracks dropped on a list; nodes dropped on a folder (into it) or a
-    // list (before it).
+    // list (before it). Before the row's buttons, so the + and the x stay
+    // clickable.
+    DropZone {
+        width: parent.width; height: parent.height;
+        id: DragTargets.tree + root.item.id;
+        accepts: "any";
+        enabled: root.labelled && (DragState.kind == "tracks" ? root.takes-tracks : root.item.id >= 0 && DragState.source != root.item.id);
+    }
     if root.can-add && touch.has-hover && (root.item.kind == "playlist" || root.item.kind == "set"): Rectangle {
         accessible-id: root.labelled ? root.a11y + ".add" : ""; accessible-role: button;
         accessible-label: TooltipState.name-for(self.accessible-id, "", @tr("Add the selected tracks to this list"));

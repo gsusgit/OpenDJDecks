@@ -7,7 +7,6 @@ export { DragState }
 export { LaneDrag } from "wave.slint";
 export { PopupPlace }
 export { DeckLive, DeckLiveView, DeckTime, GridEdit, DeckGrid, DeckGridView, DeckMix, AnalysisSure, EditInPrepare, PlayerTabs } from "structs.slint";
-import { InfoPanel, TrackInfo } from "info.slint";
 import { Caps, PlateButton, Field, LineToggle, Splitter, TooltipState, PopupPlace, FirstStart, GuideMark, ControllerSetup, KeyFocus, FocusRing, PageTitle } from "controls.slint";
 import { FirstStartBar } from "first_start.slint";
 import { ControllerSetupBar } from "controller_setup.slint";
@@ -30,9 +29,9 @@ export { Gig }
 import { PreparePlayer } from "player.slint";
 import { TrackTable, TableStyle } from "table.slint";
 export { TableStyle }
-import { UserTagPanel, SuggestionPanel } from "user_tags.slint";
-import { ColumnView, ColumnChoice, FilterView, FilterChip, UserTagChip, SuggestionRow, SoulseekRow, SoulseekTransfer, BeatportRow, BeatportChip } from "structs.slint";
-export { ColumnView, ColumnChoice, FilterView, FilterChip, UserTagChip, SuggestionRow }
+import { UserTagPanel } from "user_tags.slint";
+import { ColumnView, ColumnChoice, FilterView, FilterChip, UserTagChip, TrackInfo, SoulseekRow, SoulseekTransfer, BeatportRow, BeatportChip } from "structs.slint";
+export { ColumnView, ColumnChoice, FilterView, FilterChip, UserTagChip }
 import { FilterChips } from "filter.slint";
 import { DeviceLine, StickCheck, StickCheckRow, StickCheckPanel, Emergency, EmergencyKey, EmergencyBand, FormatBadges } from "devices.slint";
 export { Emergency }
@@ -58,8 +57,6 @@ export { MixPreview, MixPreviewDeck }
 export { Rec, RecTrack }
 export { Mic }
 import { CueEdit, MiniPlayer, MiniView, PhraseEdit, TrackEdit, LightCueLane, LightCueMark, PlayerStems } from "player.slint";
-import { SubBrowser, SubBrowserPane, SubTrackRow } from "subbrowser.slint";
-export { SubBrowser, SubTrackRow }
 export { MiniView }
 export { CueEdit, PhraseEdit, TrackEdit, LightCueLane, LightCueMark, PlayerStems }
 import { FxSlots } from "fx.slint";
@@ -125,10 +122,10 @@ export component AppWindow inherits Window {
     // The list header's keys shorten when a panel takes the room (small window).
     // [31] The hot cue panel of a deck in CUE EDIT (Perform).
     property <bool> cue-edit-open: CueEditPerform.deck > 0 && root.mode == "perform";
-    property <bool> list-tight: root.width < 1100px || (root.width < 1500px && (root.info-open || root.user-tag-open || root.similar-open || root.queue-open || root.cue-edit-open));
+    property <bool> list-tight: root.width < 1100px || (root.width < 1500px && (root.user-tag-open || root.queue-open || root.cue-edit-open));
     // The list header cannot hold the search as well: it gets a line of its own.
     // Too narrow for the lists, the list and a panel beside it.
-    property <bool> lists-yield: !root.kiosk && root.width < 1100px && (root.info-open || root.user-tag-open || root.similar-open || root.queue-open || root.cue-edit-open) && root.section == "library";
+    property <bool> lists-yield: !root.kiosk && root.width < 1100px && (root.user-tag-open || root.queue-open || root.cue-edit-open) && root.section == "library";
     property <bool> search-row: !root.kiosk && root.width < 1180px;
     in-out property <string> mode: "prepare";
     in-out property <string> section: "library";
@@ -484,15 +481,11 @@ export component AppWindow inherits Window {
     in property <[MenuTarget]> menu-playlists;
     // Lists added to last: inline in the row menu.
     in property <[MenuTarget]> menu-recent;
-    // Sub-browser under the list (View > Sub Browser, SUB in the list header).
-    in-out property <bool> sub-browser-open;
-    callback toggle-sub-browser();
-    // Track info panel (right of the browser).
-    in-out property <bool> info-open;
+    // The cover of the track in the Prepare player (only filled while a
+    // Prepare layout with a player is shown).
     in property <TrackInfo> track-info;
-    callback info-edit(string, string);
     // Browser: columns (choice, order, secondary sort), quick filter, row
-    // reorder, Tags, tag list, similar tracks, histories, tree drag.
+    // reorder, Tags, tag list, histories, tree drag.
     in property <[ColumnView]> columns;
     in property <[ColumnChoice]> column-choices;
     in property <string> key-sort: "circle";
@@ -504,18 +497,12 @@ export component AppWindow inherits Window {
     // AUTO SORT groups and lists (sidebar).
     in property <[TreeRow]> auto-sort;
     in property <int> tag-list-count;
-    in property <int> similar-count;
     // [76] Tracks rendered from CREATE (the CREATED list).
     in property <int> created-count;
-    // Similar tracks list: "master" or the deck number it follows.
-    in property <string> similar-source: "master";
     in-out property <bool> user-tag-open;
     in property <[UserTagChip]> user-tag-chips;
-    in-out property <bool> similar-open;
     // [29] The queue panel beside the list.
     in-out property <bool> queue-open;
-    in property <[SuggestionRow]> suggestions;
-    in property <string> suggestion-reference;
     callback sort-then(string);
     callback toggle-column(string);
     callback set-key-sort(string);
@@ -529,11 +516,8 @@ export component AppWindow inherits Window {
     callback node-dropped(int, int);
     callback add-to-tag-list();
     callback tag-list-action(string);
-    callback similar-source-set(string);
     callback user-tag-toggle(string, string);
     callback user-tag-add(string);
-    callback suggestion-activated(int);
-    callback suggestion-open();
     callback panels-changed();
     callback import-folder();
     callback explorer-select(int);
@@ -690,11 +674,8 @@ export component AppWindow inherits Window {
             }
             MenuSeparator { }
             MenuItem { title: @tr("Tags"); checkable: true; checked: root.user-tag-open; activated => { root.menu-action("view.panel.user-tag"); } }
-            MenuItem { title: @tr("Similar Tracks"); checkable: true; checked: root.similar-open; activated => { root.menu-action("view.panel.similar"); } }
             MenuItem { title: @tr("Queue"); checkable: true; checked: root.queue-open; activated => { root.menu-action("view.panel.queue"); } }
-            MenuItem { title: @tr("Info Panel"); checkable: true; checked: root.info-open; activated => { root.menu-action("view.panel.info"); } }
             MenuItem { title: @tr("Filter Bar"); checkable: true; checked: root.filter-open; activated => { root.menu-action("browser.filter"); } }
-            MenuItem { title: @tr("Sub Browser"); checkable: true; checked: root.sub-browser-open; activated => { root.menu-action("view.panel.sub-browser"); } }
             MenuSeparator { }
             MenuItem { title: @tr("Library"); activated => { root.select-section("library"); } }
             MenuItem { title: @tr("USB Sticks"); activated => { root.select-section("devices"); } }
@@ -1006,8 +987,7 @@ export component AppWindow inherits Window {
                 }
                 if !(root.mode == "perform" && Lighting.panel) && root.mode != "create" && (!root.kiosk || root.browser-open || (root.mode == "perform" && PerformLayout.layout == "browse")): Rectangle {
                     vertical-stretch: 1;
-                    // The source rail needs its nine sources at the 24 px minimum;
-                    // an open sub browser needs its own room as well.
+                    // The source rail needs its seven sources at the 24 px minimum.
                     min-height: max(root.kiosk ? 180px : 218px, browser-row.min-height);
                     browser-row := HorizontalLayout {
                     lists := Sidebar {
@@ -1026,11 +1006,6 @@ export component AppWindow inherits Window {
                         selected-node: root.selected-node;
                         section: root.section;
                         can-add: root.has-selection;
-                        devices: root.devices;
-                        volumes: root.volumes;
-                        register-target: root.register-target;
-                        device-selected: root.device-selected;
-                        recordings-count: root.recordings.length;
                         explorer: root.explorer;
                         explorer-selected: root.explorer-selected;
                         explorer-select(i) => { root.explorer-select(i); }
@@ -1044,12 +1019,7 @@ export component AppWindow inherits Window {
                         add-to-node(id) => { root.add-to-node(id); }
                         create-node(k) => { root.create-node(k); }
                         select-section(s) => { root.select-section(s); }
-                        open-device(id) => { root.open-device(id); }
-                        sync-device(id) => { root.sync-device(id); }
-                        sync-all-devices => { root.sync-all-devices(); }
                         tree-filter(t) => { root.tree-filter(t); }
-                        eject-device(id) => { root.eject-device(id); }
-                        register-volume(i) => { root.register-volume(i); }
                         import-folder => { root.import-folder(); }
                         histories: root.histories;
                         auto-sort: root.auto-sort;
@@ -1057,7 +1027,6 @@ export component AppWindow inherits Window {
                         history-year-count: root.history-year-count;
                         history-year-step(d) => { root.history-year-step(d); }
                         tag-list-count: root.tag-list-count;
-                        similar-count: root.similar-count;
                         created-count: root.created-count;
                         add-to-tag-list => { root.add-to-tag-list(); }
                         node-dropped(s, t) => { root.node-dropped(s, t); }
@@ -1107,7 +1076,7 @@ export component AppWindow inherits Window {
                                 accessible-value: self.text; accessible-read-only: self.read-only;
                                 width: parent.width; height: parent.height;
                                 text: root.node-title;
-                                read-only: root.node-kind == "all" || root.node-kind == "explorer" || root.node-kind == "similar" || root.node-kind == "history" || root.node-kind == "taglist" || root.node-kind == "auto" || root.read-only;
+                                read-only: root.node-kind == "all" || root.node-kind == "explorer" || root.node-kind == "history" || root.node-kind == "taglist" || root.node-kind == "auto" || root.read-only;
                                 font-family: Theme.family; font-size: Theme.heading; font-weight: Theme.weight-semi;
                                 color: Theme.bone;
                                 vertical-alignment: center;
@@ -1132,28 +1101,12 @@ export component AppWindow inherits Window {
                                     toggled(v) => { root.explorer-set-recursive(v); }
                                 }
                             }
-                            if root.node-kind == "similar" && !root.kiosk: HorizontalLayout {
-                                spacing: Theme.s1;
-                                // Each key centred on the 32 px header row.
-                                for d[i] in ["master", "1", "2", "3", "4"]: VerticalLayout {
-                                    alignment: center;
-                                    PlateButton {
-                                        accessible-id: i == 0 ? "browser.similar.master" : "browser.similar.deck\{i}"; accessible-role: button;
-                                        accessible-checkable: true; accessible-checked: root.similar-source == d;
-                                        horizontal-stretch: 0; compact: true;
-                                        label: i == 0 ? @tr("MASTER") : d;
-                                        selected: root.similar-source == d;
-                                        tooltip: i == 0 ? @tr("Tracks that fit after the master deck") : @tr("Tracks that fit after deck {}", d);
-                                        clicked => { root.similar-source-set(d); }
-                                    }
-                                }
-                            }
                             if root.node-kind == "duplicates" && !root.kiosk: Caps { accessible-id: "browser.duplicates.groups"; accessible-role: text; accessible-value: root.duplicate-groups; text: @tr("{} GROUPS", root.duplicate-groups); vertical-alignment: center; }
                             if root.node-kind == "duplicates" && !root.kiosk && root.has-selection: VerticalLayout { horizontal-stretch: 0; alignment: center; PlateButton { accessible-id: "browser.duplicates.remove"; accessible-role: button; horizontal-stretch: 0; compact: true; label: @tr("REMOVE SELECTED"); tone: Theme.fault; tooltip: @tr("Remove the selected tracks from the collection (the files stay on disk)"); clicked => { root.duplicates-action("remove-selected"); } } }
                             if root.node-kind == "duplicates" && !root.kiosk && root.duplicate-groups > 0: VerticalLayout { horizontal-stretch: 0; alignment: center; PlateButton { accessible-id: "browser.duplicates.keep-first"; accessible-role: button; horizontal-stretch: 0; compact: true; label: @tr("KEEP ONE OF EACH"); tone: Theme.fault; tooltip: @tr("Remove every copy but the oldest of each group from the collection (the files stay on disk)"); clicked => { root.duplicates-action("keep-first"); } } }
                             if root.node-kind == "taglist" && !root.kiosk: VerticalLayout { horizontal-stretch: 0; alignment: center; PlateButton { accessible-id: "browser.tag-list.save"; accessible-role: button; horizontal-stretch: 0; compact: true; label: @tr("SAVE AS PLAYLIST"); tone: Theme.live; tooltip: @tr("Make a playlist of the tag list"); clicked => { root.tag-list-action("save"); } } }
                             if root.node-kind == "taglist" && !root.kiosk: VerticalLayout { horizontal-stretch: 0; alignment: center; PlateButton { accessible-id: "browser.tag-list.clear"; accessible-role: button; horizontal-stretch: 0; compact: true; label: @tr("CLEAR"); tone: Theme.fault; tooltip: @tr("Empty the tag list"); clicked => { root.tag-list-action("clear"); } } }
-                            if root.node-kind != "all" && root.node-kind != "stick" && root.node-kind != "explorer" && root.node-kind != "similar" && root.node-kind != "history" && root.node-kind != "taglist" && root.node-kind != "auto" && !root.read-only && !root.kiosk: VerticalLayout { horizontal-stretch: 0; alignment: center; PlateButton { accessible-id: "browser.delete-list"; accessible-role: button; horizontal-stretch: 0; compact: true; label: @tr("DELETE"); tone: Theme.fault; enabled: !PerformLock.locked; tooltip: PerformLock.locked ? @tr("Locked for the set: nothing is deleted") : @tr("Delete the open list"); command: "browser.delete.list"; clicked => { root.delete-node(); } } }
+                            if root.node-kind != "all" && root.node-kind != "stick" && root.node-kind != "explorer" && root.node-kind != "history" && root.node-kind != "taglist" && root.node-kind != "auto" && !root.read-only && !root.kiosk: VerticalLayout { horizontal-stretch: 0; alignment: center; PlateButton { accessible-id: "browser.delete-list"; accessible-role: button; horizontal-stretch: 0; compact: true; label: @tr("DELETE"); tone: Theme.fault; enabled: !PerformLock.locked; tooltip: PerformLock.locked ? @tr("Locked for the set: nothing is deleted") : @tr("Delete the open list"); command: "browser.delete.list"; clicked => { root.delete-node(); } } }
                             // Load target of a double-click (Perform): the free deck or a fixed one.
                             VerticalLayout { horizontal-stretch: 0; alignment: center; PlateButton {
                                 accessible-id: "browser.target"; accessible-role: button;
@@ -1227,21 +1180,6 @@ export component AppWindow inherits Window {
                             chips := FilterChips {
                                 filter: root.filter;
                                 edit(f, v) => { root.filter-edit(f, v); }
-                            }
-                        }
-                        // Kiosk: the deck the similar list follows, on its own line.
-                        if root.section == "library" && root.node-kind == "similar" && root.kiosk: HorizontalLayout {
-                            spacing: Theme.s1;
-                            height: 44px;
-                            alignment: start;
-                            for d[i] in ["master", "1", "2", "3", "4"]: PlateButton {
-                                accessible-id: i == 0 ? "browser.similar.master" : "browser.similar.deck\{i}"; accessible-role: button;
-                                accessible-checkable: true; accessible-checked: root.similar-source == d;
-                                horizontal-stretch: 0; tall: true;
-                                label: i == 0 ? @tr("MASTER") : d;
-                                selected: root.similar-source == d;
-                                tooltip: i == 0 ? @tr("Tracks that fit after the master deck") : @tr("Tracks that fit after deck {}", d);
-                                clicked => { root.similar-source-set(d); }
                             }
                         }
                         if root.section == "library" && root.node-kind == "smart": VerticalLayout {
@@ -1339,8 +1277,6 @@ export component AppWindow inherits Window {
                                 ? @tr("Your library is empty. Use ADD MUSIC to add a folder, or import a library XML file.")
                                 : root.node-kind == "explorer"
                                 ? @tr("No audio files in this folder.")
-                                : root.node-kind == "similar"
-                                ? @tr("Nothing fits yet: load an analysed track on a deck (or select one) and open this list again.")
                                 : root.node-kind == "taglist"
                                 ? @tr("The tag list is empty. Collect tracks here with + next to TAG LIST or the row menu.")
                                 : root.node-kind == "duplicates"
@@ -1381,10 +1317,6 @@ export component AppWindow inherits Window {
                         // Focused: a 2 px bone line along the list's left edge
                         // (the focus colour, used for nothing else).
                         if list-keys.has-focus && root.section == "library": Rectangle { x: 0; y: 0; width: 2px; height: parent.height; background: Theme.focus; }
-                        }
-                        if root.section == "library" && root.sub-browser-open: SubBrowserPane {
-                            height: 210px;
-                            tree-width: min(root.sidebar-width, 240px);
                         }
                         if root.section == "library" && root.node-kind == "all" && root.tracks.length == 0 && root.search-text == "" && !root.filter.active: HorizontalLayout {
                             alignment: center;
@@ -1439,6 +1371,24 @@ export component AppWindow inherits Window {
                                     eject => { root.eject-device(d.id); }
                                     open => { root.open-device(d.id); }
                                     check => { root.open-device(d.id); StickCheck.run(d.id); }
+                                }
+                                // New sticks: register them with the selected playlist (was in the sidebar).
+                                for v[i] in root.volumes: Rectangle {
+                                    height: 64px;
+                                    Text {
+                                        x: 18px; y: 8px; width: parent.width - 18px;
+                                        text: @tr("New stick: {}", v.name);
+                                        font-family: Theme.family; font-size: Theme.body; font-weight: Theme.weight-semi; color: Theme.bone; overflow: elide;
+                                    }
+                                    PlateButton {
+                                        accessible-id: "devices.volume\{i}.register"; accessible-role: button;
+                                        x: 18px; y: 34px; compact: true;
+                                        enabled: root.register-target != "";
+                                        label: root.register-target == "" ? @tr("SELECT A PLAYLIST FIRST") : @tr("REGISTER WITH {}", root.register-target);
+                                        tone: Theme.live;
+                                        tooltip: @tr("Keep this stick in sync with the selected playlist");
+                                        clicked => { root.register-volume(v.index); }
+                                    }
                                 }
                                 Rectangle { vertical-stretch: 1; }
                             }
@@ -1559,69 +1509,17 @@ export component AppWindow inherits Window {
                     }
                     if root.queue-open && root.section == "library": QueuePanel { }
                     if root.cue-edit-open && root.section == "library": CueEditPanel { narrow: root.width < 1600px; }
-                    if root.similar-open && root.section == "library": SuggestionPanel {
-                        rows: root.suggestions;
-                        reference: root.suggestion-reference;
-                        activated(id) => { root.suggestion-activated(id); }
-                        open-list => { root.suggestion-open(); }
-                    }
-                    if root.info-open && root.section == "library": InfoPanel {
-                        accessible-id: "info.panel"; accessible-role: groupbox;
-                        info: root.track-info;
-                        edit(f, v) => { root.info-edit(f, v); }
-                    }
-                    // Right panel strip: the panels beside the list.
-                    Rectangle {
+                    // Kiosk browse screen: back to the decks (the only key left of
+                    // the old right-hand strip).
+                    if root.kiosk && root.browser-open && PerformLayout.layout != "browse": Rectangle {
                         background: Theme.ground-band; border-radius: Theme.r-panel;
                         horizontal-stretch: 0;
-                        width: rail-col.width;
-                        rail-col := VerticalLayout {
-                            width: root.kiosk || root.list-tight ? 44px : Theme.rail;
-                            padding-top: root.kiosk ? 0px : Theme.s2;
-                            spacing: 0px;
-                            // Kiosk browse screen: back to the decks.
-                            if root.kiosk && root.browser-open && PerformLayout.layout != "browse": RailItem {
+                        width: 44px;
+                        VerticalLayout {
+                            RailItem {
                                 accessible-id: "browser.decks"; label: @tr("DECKS"); icon: "decks"; iconic: true; tone: Theme.w486;
                                 tooltip: @tr("Back to the decks");
                                 clicked => { root.browser-open = false; }
-                            }
-                            RailItem {
-                                accessible-id: "browser.panel.user-tag"; label: @tr("TAGS"); icon: "tag"; iconic: root.kiosk || root.list-tight; tone: Theme.w436;
-                                current: root.user-tag-open;
-                                tooltip: @tr("Tags: tag the selected tracks with your own categories");
-                                clicked => { root.user-tag-open = !root.user-tag-open; root.panels-changed(); }
-                            }
-                            RailItem {
-                                accessible-id: "browser.panel.similar"; label: @tr("SIMILAR"); icon: "similar"; iconic: root.kiosk || root.list-tight; tone: Theme.w546;
-                                current: root.similar-open;
-                                tooltip: @tr("Similar: tracks that fit after the selected one");
-                                clicked => { root.similar-open = !root.similar-open; root.panels-changed(); }
-                            }
-                            RailItem {
-                                accessible-id: "browser.panel.queue"; label: @tr("QUEUE"); icon: "list"; iconic: root.kiosk || root.list-tight; tone: Theme.attention;
-                                current: root.queue-open;
-                                tooltip: @tr("Queue: what plays next, requests and auto-play");
-                                clicked => { root.queue-open = !root.queue-open; root.panels-changed(); }
-                            }
-                            RailItem {
-                                accessible-id: "browser.panel.sampler"; label: @tr("SAMPLER"); icon: "pads"; iconic: root.kiosk || root.list-tight; tone: Theme.w656;
-                                current: root.sampler-panel && root.mode == "perform";
-                                enabled: root.mode == "perform";
-                                tooltip: root.mode == "perform" ? @tr("Show or hide the sampler panel") : @tr("The sampler panel is part of Perform");
-                                clicked => { root.toggle-sampler-panel(); }
-                            }
-                            RailItem {
-                                accessible-id: "browser.panel.info"; label: "INFO"; icon: "info"; iconic: root.kiosk || root.list-tight; tone: Theme.w486;
-                                current: root.info-open;
-                                tooltip: @tr("Info: the tags and file details of the selected track");
-                                clicked => { root.info-open = !root.info-open; }
-                            }
-                            RailItem {
-                                accessible-id: "browser.panel.sub-browser"; label: @tr("SUB BROWSER"); icon: "split"; iconic: root.kiosk || root.list-tight; tone: Theme.attention;
-                                current: root.sub-browser-open;
-                                tooltip: @tr("Sub browser: a second tree and list under this one, to drag tracks between lists");
-                                command: "view.panel.sub-browser";
-                                clicked => { root.toggle-sub-browser(); }
                             }
                             Rectangle { vertical-stretch: 1; min-height: 0px; }
                         }

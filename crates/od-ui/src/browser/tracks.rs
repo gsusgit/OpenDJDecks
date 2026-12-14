@@ -327,7 +327,6 @@ impl AppState {
                 &self.lib,
                 sp,
                 &b.tag_list,
-                b.similar_track,
                 &b.auto.lists,
             ),
             (None, None) => self
@@ -427,7 +426,6 @@ impl AppState {
                 &self.lib,
                 sp,
                 &b.tag_list,
-                b.similar_track,
                 &b.auto.lists,
             ),
             (None, None) => self
@@ -1110,7 +1108,6 @@ fn refresh_list(app: &App) {
     ui.set_selection_count(b.selection.len() as i32);
     let special = b.special.as_ref().map(|sp| match sp {
         super::Special::TagList => (od_i18n::tr("Tag list").to_string(), "taglist"),
-        super::Special::Similar => (similar_title(&st), "similar"),
         super::Special::History(name) => (name.clone(), "history"),
         super::Special::Duplicates => (od_i18n::tr("Duplicate tracks").to_string(), "duplicates"),
         super::Special::Auto(key) => (super::auto::list_name(&b.auto.lists, key), "auto"),
@@ -1220,14 +1217,6 @@ fn refresh_list(app: &App) {
             .and_then(|m| m.planned_start)
             .unwrap_or_default();
         ui.set_set_planned_start(start.into());
-    }
-}
-
-/// Title of the Similar list: the track it follows.
-fn similar_title(st: &AppState) -> String {
-    match st.browser.similar_track.and_then(|t| st.lib.track(t).ok()) {
-        Some(t) => od_i18n::trf("Fits after {}", &[&t.tags.title]),
-        None => od_i18n::tr("Similar tracks").to_string(),
     }
 }
 

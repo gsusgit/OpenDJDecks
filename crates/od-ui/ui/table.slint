@@ -264,7 +264,6 @@ component TrackLine inherits Rectangle {
             MenuItem { title: @tr("Sort hot cues by time"); enabled: !root.explorer; activated => { root.menu("sort-hot"); } }
             MenuItem { title: @tr("Set cues like my others"); enabled: !root.explorer; activated => { root.menu("cues-like"); } }
             MenuSeparator { }
-            MenuItem { title: @tr("Show similar tracks"); activated => { root.menu("similar"); } }
             Menu {
                 title: @tr("Colour");
                 MenuItem { title: @tr("Pink"); activated => { root.menu("color:1"); } }
@@ -288,7 +287,6 @@ component TrackLine inherits Rectangle {
             }
             MenuSeparator { }
             MenuItem { title: @tr("Remove from this list"); activated => { root.menu("remove"); } }
-            MenuItem { title: @tr("Show info"); activated => { root.menu("info"); } }
             MenuItem { title: @tr("Show in file manager"); activated => { root.menu("reveal"); } }
         }
         touch := TouchArea {

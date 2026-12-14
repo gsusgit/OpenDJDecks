@@ -753,24 +753,6 @@ fn build() -> Vec<Action> {
         &["Alt+8"],
     );
     b.add_split(
-        "view.panel.info",
-        "Show / hide the info panel",
-        None,
-        g,
-        Global,
-        &["Mod+Alt+I"],
-        &["Alt+I"],
-    );
-    b.add_split(
-        "view.panel.similar",
-        "Show / hide similar tracks",
-        None,
-        g,
-        Global,
-        &["Mod+Alt+E"],
-        &["Alt+E"],
-    );
-    b.add_split(
         "view.panel.user-tag",
         "Show / hide Tags",
         None,
@@ -787,15 +769,6 @@ fn build() -> Vec<Action> {
         Global,
         &["Mod+Alt+Shift+R"],
         &["Alt+Shift+R"],
-    );
-    b.add_split(
-        "view.panel.sub-browser",
-        "Show / hide the sub-browser",
-        None,
-        g,
-        Global,
-        &["Mod+Alt+W"],
-        &["Alt+W"],
     );
     b.add_split(
         "perform.mixer.panel",

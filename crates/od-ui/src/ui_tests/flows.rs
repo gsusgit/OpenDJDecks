@@ -231,17 +231,22 @@ fn sync_stick() {
     std::fs::create_dir_all(&stick).unwrap();
     let ui = Ui::start(fx, (1440, 900), false);
     // Start state: the stick is registered (with the playlist) and synced.
+    // New sticks are registered on the USB screen (the sidebar no longer
+    // lists them).
+    ui.app.ui.invoke_select_section("devices".into());
+    ui.pump(200);
     assert!(
         ui.wait_until(20.0, |u| u
-            .with_prefix("browser.tree.volume")
+            .with_prefix("devices.volume")
             .iter()
             .any(|(l, _, _)| l.ends_with(".register"))),
         "the stick shows up"
     );
     // Registration takes the selected list onto the stick.
     ui.click(&format!("browser.tree.node{}", ui.fx.playlist.0));
+    ui.pump(200);
     let register = ui
-        .with_prefix("browser.tree.volume")
+        .with_prefix("devices.volume")
         .into_iter()
         .find(|(l, _, _)| l.ends_with(".register"))
         .unwrap()
@@ -277,11 +282,10 @@ fn sync_stick() {
     }
     ui.steps.set(0);
     let reached = ui.wait_until(40.0, |_| on_stick(Some(3.25)));
-    // Status is visible: the stick row in the sidebar.
-    let status_visible = ui
-        .with_prefix("browser.tree.device")
-        .iter()
-        .any(|(l, _, _)| !l.contains('.') || l.matches('.').count() == 2);
+    // Status is visible: the stick row on the USB screen.
+    ui.app.ui.invoke_select_section("devices".into());
+    ui.pump(200);
+    let status_visible = !ui.with_prefix("devices.state").is_empty();
     let _ = std::fs::remove_dir_all(&stick);
     assert!(
         reached,
@@ -291,7 +295,7 @@ fn sync_stick() {
         id: "sync-stick",
         steps: ui.steps.get(),
         achieved: reached && status_visible,
-        note: "automatic sync after the edit; stick row with its sync state in the sidebar".into(),
+        note: "automatic sync after the edit; stick row with its sync state on the USB screen".into(),
     });
 }
 

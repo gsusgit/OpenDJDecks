@@ -41,15 +41,11 @@ pub(crate) const MENU_ITEMS: &[(&str, &str)] = &[
     ("ctx.row.memory-to-hot-cues", "Memory cues to hot cues"),
     ("ctx.row.sort-hot-cues", "Sort hot cues by time"),
     ("ctx.row.remove", "Remove from this list"),
-    ("ctx.row.show-info", "Show info"),
     ("ctx.row.show-in-finder", "Show in file manager"),
     ("ctx.header.columns", "PREVIEW"),
     ("menu.view.full-screen", "Full Screen"),
     ("menu.view.layouts", "Prepare Layout"),
     ("menu.view.user-tag", "Tags"),
-    ("menu.view.similar", "Similar Tracks"),
-    ("menu.view.info", "Info Panel"),
-    ("menu.view.sub-browser", "Sub Browser"),
 ];
 
 pub(crate) fn workspace_root() -> PathBuf {
@@ -352,10 +348,6 @@ pub(crate) fn open_view(ui: &Ui, view: &View, kiosk: bool) -> Result<(), String>
             prepare_library();
             w.invoke_select_node(ui.fx.playlist.0 as i32);
         }
-        "browser.similar" => {
-            prepare_library();
-            w.invoke_select_node(-4);
-        }
         "browser.explorer" => {
             prepare_library();
             w.invoke_explorer_select(0);
@@ -376,30 +368,11 @@ pub(crate) fn open_view(ui: &Ui, view: &View, kiosk: bool) -> Result<(), String>
             ui.app.refresh_library();
             w.invoke_select_node(set.0 as i32);
         }
-        "browser.devices" => {
-            // The Devices source of the rail: the tree shows the sticks, the
-            // list keeps the open list.
-            prepare_library();
-            ui.pump(200);
-            click_if("browser.rail.devices");
-        }
-        "browser.recordings" => {
-            // The rail's REC source: the recordings page, the tree at its row.
-            prepare_library();
-            ui.pump(200);
-            click_if("browser.rail.recordings");
-            if w.get_section() != "recordings" {
-                w.invoke_select_section("recordings".into());
-            }
-        }
-        "browser.info-panel" => {
-            prepare_library();
-            w.invoke_select_node(-1);
-            w.invoke_row_clicked(0, false, false);
-            w.set_info_open(true);
-            ui.pump(200);
-            // The file details of the INFO tab.
-            click_if("info.tab.info");
+        // Library cleanup: the sidebar no longer has USB or Recordings, and the
+        // right-hand column (Similar, Info, Sub browser) is gone.
+        "browser.similar" | "browser.devices" | "browser.recordings" | "browser.info-panel"
+        | "browser.sub-browser" => {
+            return Err("removed from the browser in the library cleanup".into());
         }
         "ctx.track-row" => {
             prepare_library();
@@ -469,13 +442,6 @@ pub(crate) fn open_view(ui: &Ui, view: &View, kiosk: bool) -> Result<(), String>
             click_if("browser.rail.tag-list");
             if w.get_selected_node() != -3 {
                 w.invoke_select_node(-3);
-            }
-        }
-        "browser.sub-browser" => {
-            prepare_library();
-            w.invoke_select_node(-1);
-            if !w.get_sub_browser_open() {
-                w.invoke_toggle_sub_browser();
             }
         }
         "browser.sampler" => {

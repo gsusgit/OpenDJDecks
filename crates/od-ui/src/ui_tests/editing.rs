@@ -1,7 +1,6 @@
 //! Behaviour tests of the Prepare editing features of
 //! `tests/parity/features.toml`: phrase display options, phrase editing
-//! (PHRASE tab), edit mode (EDIT tab: a region rendered into a new file)
-//! and the sub-browser.
+//! (PHRASE tab) and edit mode (EDIT tab: a region rendered into a new file).
 
 use super::harness::*;
 use i_slint_backend_testing::ElementHandle;
@@ -402,88 +401,6 @@ fn edit_mode_cut_and_repeat_lengths() {
         before,
         "the original track is unchanged"
     );
-}
-
-/// The sub-browser (SUB in the list header, View > Sub Browser): a second
-/// tree and list; main-list rows dropped on one of its lists are added
-/// there, its rows dropped on a list in the main tree are added there.
-#[test]
-fn sub_browser_drags_between_lists() {
-    let fx = Fixture::new();
-    let peak = fx
-        .lib()
-        .create_node(None, od_library::NodeKind::Playlist, "Peak")
-        .unwrap();
-    let ui = Ui::start(fx, (1440, 900), false);
-    let pl = ui.fx.playlist;
-    assert!(!ui.has("browser.sub"));
-    ui.click("browser.panel.sub-browser");
-    assert!(
-        ui.has("browser.sub") && ui.has("browser.sub.tree"),
-        "the sub-browser opens under the list"
-    );
-    ui.click(&format!("browser.sub.node{}", pl.0));
-    assert_eq!(ui.value("browser.sub.title"), "Warm-up");
-    assert!(
-        ui.has("browser.sub.row0") && !ui.has("browser.sub.row1"),
-        "its one track"
-    );
-    // A main-list row onto the sub-browser's list.
-    let (b, tb) = ui.fx.tracks[1].clone();
-    let main_row = ui.by_value("browser.row", &tb).expect("row").1;
-    let target = Rect::of(&ui.get(&format!("browser.sub.node{}", pl.0))).centre();
-    ui.drag_el(&main_row, target);
-    assert!(
-        ui.wait_until(5.0, |u| u.fx.lib().entries(pl).unwrap().len() == 2),
-        "added to the sub-browser's list"
-    );
-    assert!(
-        ui.wait_until(5.0, |u| u.has("browser.sub.row1")),
-        "the sub list shows it"
-    );
-    // A sub-browser row onto a list in the main tree.
-    let to = Rect::of(&ui.get(&format!("browser.tree.node{}", peak.0))).centre();
-    ui.drag_el(&ui.get("browser.sub.row1"), to);
-    assert!(
-        ui.wait_until(5.0, |u| u
-            .fx
-            .lib()
-            .entries(peak)
-            .unwrap()
-            .iter()
-            .map(|e| e.track)
-            .collect::<Vec<_>>()
-            == [b]),
-        "added to Peak"
-    );
-    assert!(!ui.app.ui.global::<crate::DragState>().get_active());
-    // Onto its own list: nothing happens.
-    let own = Rect::of(&ui.get(&format!("browser.sub.node{}", pl.0))).centre();
-    ui.drag_el(&ui.get("browser.sub.row0"), own);
-    assert_eq!(ui.fx.lib().entries(pl).unwrap().len(), 2);
-    // View > Sub Browser closes it again; its shortcut opens it.
-    ui.app
-        .ui
-        .invoke_menu_action("view.panel.sub-browser".into());
-    ui.pump(100);
-    assert!(!ui.has("browser.sub") && !ui.app.ui.get_sub_browser_open());
-    let chord = ui
-        .app
-        .state
-        .borrow()
-        .keymap
-        .bindings("view.panel.sub-browser")[0]
-        .clone();
-    let m = chord.mods;
-    assert!(ui.app.ui.invoke_key_pressed(
-        chord.key.to_lowercase().into(),
-        m.primary,
-        m.secondary,
-        m.alt,
-        m.shift
-    ));
-    ui.pump(100);
-    assert!(ui.has("browser.sub"), "the shortcut toggles it");
 }
 
 /// Phrases edit in place on the strip under the overview: a click on a

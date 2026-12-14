@@ -15,7 +15,6 @@ export component DeckEditMenu inherits ContextMenuArea {
         MenuItem { title: @tr("Edit cues…"); activated => { EditInPrepare.open(root.deck.deck, "cues"); } }
         MenuItem { title: @tr("Edit key…"); activated => { EditInPrepare.open(root.deck.deck, "key"); } }
         MenuItem { title: @tr("Edit gain…"); activated => { EditInPrepare.open(root.deck.deck, "gain"); } }
-        MenuItem { title: @tr("Edit track info…"); activated => { EditInPrepare.open(root.deck.deck, "info"); } }
         MenuItem { title: @tr("Edit stems…"); activated => { EditInPrepare.open(root.deck.deck, "stems"); } }
         MenuSeparator { }
         MenuItem { title: @tr("Downbeat one beat earlier"); enabled: !root.deck.grid-locked; activated => { EditInPrepare.quick(root.deck.deck, "beat-earlier"); } }

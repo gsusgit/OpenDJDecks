@@ -1,11 +1,10 @@
-// Right-hand browser panels: Tags (tag the selected tracks with your own
-// categories and values) and Similar (tracks that fit after the selected
-// one by tempo and key).
+// Tags panel beside the list: tag the selected tracks with your own
+// categories and values.
 
 import { Theme } from "tokens.slint";
 import { VLine, HLine } from "lines.slint";
 import { Caps, Field, PlateButton, TipArea, KeyFocus, TooltipState } from "controls.slint";
-import { UserTagChip, SuggestionRow } from "structs.slint";
+import { UserTagChip } from "structs.slint";
 
 export component UserTagPanel inherits Rectangle {
     in property <[UserTagChip]> chips;
@@ -71,73 +70,6 @@ export component UserTagPanel inherits Rectangle {
                     }
                 }
             }
-        }
-    }
-}
-
-export component SuggestionPanel inherits Rectangle {
-    in property <[SuggestionRow]> rows;
-    // The track the suggestions follow ("" = none selected).
-    in property <string> reference;
-    // Double-click: load into a free deck.
-    callback activated(int);
-    // Open the suggestions as the Similar tracks list.
-    callback open-list();
-    accessible-id: "similar.panel"; accessible-role: groupbox;
-    background: Theme.ground-band; border-radius: Theme.r-panel;
-    width: 280px;
-    VerticalLayout {
-        x: 1px; width: parent.width - 1px;
-        padding: Theme.s4;
-        spacing: Theme.s2;
-        Caps { text: @tr("FITS AFTER"); color: Theme.bone-2; }
-        Text {
-            text: root.reference == "" ? @tr("Select a track to see what fits after it.") : root.reference;
-            font-family: Theme.family; font-size: Theme.control; font-weight: Theme.weight-semi; color: Theme.bone; wrap: word-wrap;
-        }
-        if root.reference != "" && root.rows.length == 0: Text {
-            text: @tr("No analysed track within ±6 % tempo and a compatible key.");
-            font-family: Theme.family; font-size: Theme.control; color: Theme.bone-3; wrap: word-wrap;
-        }
-        Flickable {
-            vertical-stretch: 1;
-            VerticalLayout {
-                alignment: start;
-                for r[i] in root.rows: Rectangle {
-                    accessible-id: "similar.row\{i}"; accessible-role: list-item; accessible-value: r.title;
-                    height: 40px;
-                    background: t.has-hover ? Theme.plate : transparent;
-                    VLine { x: 2px; y: 8px; height: parent.height - 16px; weight: 1px; tone: Theme.w546; }
-                    Text {
-                        x: 14px; y: 4px; width: parent.width - 90px;
-                        text: r.title; overflow: elide;
-                        font-family: Theme.family; font-size: Theme.control; color: Theme.bone;
-                    }
-                    Text {
-                        x: 14px; y: 21px; width: parent.width - 90px;
-                        text: r.artist; overflow: elide;
-                        font-family: Theme.family; font-size: Theme.label; color: Theme.bone-3;
-                    }
-                    Text {
-                        x: parent.width - 72px; width: 68px; height: parent.height;
-                        text: r.bpm + "  " + r.key; horizontal-alignment: right;
-                        font-family: Theme.family; font-size: Theme.control; color: Theme.bone-2;
-                        vertical-alignment: center;
-                    }
-                    t := TipArea {
-                        tooltip: @tr("Double-click to load into a free deck");
-                        double-clicked => { root.activated(r.id); }
-                    }
-                }
-            }
-        }
-        if root.reference != "": PlateButton {
-            accessible-id: "similar.open-list"; accessible-role: button;
-            compact: true;
-            label: @tr("SHOW AS LIST");
-            tone: Theme.w546;
-            tooltip: @tr("Open these tracks as the Similar tracks list");
-            clicked => { root.open-list(); }
         }
     }
 }

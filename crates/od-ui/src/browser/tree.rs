@@ -126,7 +126,6 @@ pub(crate) fn refresh_tree(app: &App) {
     refresh_menu_targets(app);
     super::auto::check(app);
     super::auto::refresh_rows(app);
-    super::sub::refresh(app);
     let years = super::sources::history_years(&app.state.borrow().lib);
     let year =
         super::sources::history_year(&years, app.state.borrow().browser.history_year.as_deref());
@@ -199,7 +198,6 @@ pub(crate) fn refresh_tree(app: &App) {
     } else if let Some(sp) = &b.special {
         match sp {
             super::Special::TagList => super::sources::TAG_LIST,
-            super::Special::Similar => super::sources::SIMILAR,
             super::Special::Duplicates => super::sources::DUPLICATES,
             super::Special::Created => super::sources::CREATED,
             super::Special::Auto(key) => {
