@@ -182,6 +182,9 @@ pub(crate) struct ExplorerState {
     /// The folder shown in the track list, if any.
     pub open: Option<PathBuf>,
     pub files: Vec<ExplorerFile>,
+    /// Files of the open folder that the search box hides (they come back
+    /// when the search changes); see [`ExplorerState::filter`].
+    pub hidden: Vec<ExplorerFile>,
     /// Bumped whenever another folder opens; stale tag results are dropped.
     generation: u64,
 }
@@ -306,7 +309,51 @@ impl ExplorerState {
     pub fn close(&mut self) {
         self.open = None;
         self.files.clear();
+        self.hidden.clear();
         self.generation += 1;
+    }
+
+    /// Applies the search box to the open folder: `files` keeps the files
+    /// that match (the lists' fuzzy matching over title, artist, album,
+    /// genre, label, comment and file name), the others wait in `hidden`.
+    /// The selection stays on the same files; the caller sorts afterwards.
+    /// Without a search and without hidden files there is nothing to do.
+    pub fn filter(&mut self, query: &str, selection: &mut BTreeSet<usize>) {
+        use crate::browser::fuzzy::{Folded, Query, score_folded};
+        let q = Query::new(query);
+        if q.is_empty() && self.hidden.is_empty() {
+            return;
+        }
+        let selected: HashSet<PathBuf> = selection
+            .iter()
+            .filter_map(|&i| self.files.get(i))
+            .map(|f| f.path.clone())
+            .collect();
+        let mut all = std::mem::take(&mut self.files);
+        all.append(&mut self.hidden);
+        for f in all {
+            let shown = q.is_empty() || {
+                let name = f
+                    .path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                let rest = format!("{} {} {} {}", f.genre, f.label, f.comment, name);
+                score_folded(&q, &Folded::of_parts(&f.title, &f.artist, &f.album, &rest)).is_some()
+            };
+            if shown {
+                self.files.push(f);
+            } else {
+                self.hidden.push(f);
+            }
+        }
+        *selection = self
+            .files
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| selected.contains(&f.path))
+            .map(|(i, _)| i)
+            .collect();
     }
 
     pub fn track_at(&self, i: usize) -> Option<TrackId> {
@@ -606,67 +653,24 @@ pub(crate) fn file_rows(
         .enumerate()
         .map(|(i, f)| {
             let (preview, artwork) = f.track.map(&images).unwrap_or_default();
-            let row = TrackRow {
+            // What the library knows about the file (empty until it is
+            // in the collection): the row already carries it — no query per
+            // file and per refresh.
+            crate::browser::TrackRowView {
                 preview,
                 artwork,
                 id: f.track.map(|t| t.0 as i32).unwrap_or(-1 - i as i32),
                 position: i as i32 + 1,
-                title: f.title.clone().into(),
-                artist: f.artist.clone().into(),
-                bpm: f.bpm.map(|b| format!("{b:.1}")).unwrap_or_default().into(),
                 key: f.key.map(|k| k.format(notation)).unwrap_or_default().into(),
                 key_distance: browser::key_distance(current_key, f.key),
-                match_score: -1,
-                time: if f.duration > 0.0 {
-                    format::time(f.duration)
-                } else {
-                    String::new()
-                }
-                .into(),
-                analysed: f.analysed,
                 selected: selection.contains(&i),
                 deck: f
                     .track
                     .and_then(|t| loaded.iter().find(|(id, _)| *id == t))
                     .map(|(_, d)| *d as i32 + 1)
                     .unwrap_or(0),
-                ..Default::default()
-            };
-            // What the library knows about the file (empty until it is in
-            // the collection). The row already carries it — no query per
-            // file and per refresh.
-            TrackRow {
-                album: f.album.clone().into(),
-                genre: f.genre.clone().into(),
-                rating: f.rating as i32,
-                tag_color: f
-                    .color
-                    .map(|c| slint::Color::from_rgb_u8(c.r, c.g, c.b))
-                    .unwrap_or(slint::Color::from_argb_u8(0, 0, 0, 0)),
-                label: f.label.clone().into(),
-                comment: f.comment.clone().into(),
-                year: if f.year > 0 {
-                    f.year.to_string()
-                } else {
-                    String::new()
-                }
-                .into(),
-                date_added: f.date_added.get(..10).unwrap_or(&f.date_added).into(),
-                plays: if f.plays > 0 {
-                    f.plays.to_string()
-                } else {
-                    String::new()
-                }
-                .into(),
-                bitrate: if f.bitrate > 0 {
-                    format!("{}k", (f.bitrate + 500) / 1000)
-                } else {
-                    String::new()
-                }
-                .into(),
-                missing: f.missing,
-                ..row
             }
+            .explorer(f)
         })
         .collect()
 }
@@ -1042,10 +1046,11 @@ pub(crate) fn poll(app: &App) {
         let mut st = app.state.borrow_mut();
         let generation = st.explorer.generation;
         for t in tags.into_iter().filter(|t| t.generation == generation) {
-            if let Some(f) = st
-                .explorer
+            let ex = &mut st.explorer;
+            if let Some(f) = ex
                 .files
                 .iter_mut()
+                .chain(ex.hidden.iter_mut())
                 .find(|f| f.path == t.path && !f.tagged)
             {
                 f.title = t.title;
@@ -1056,10 +1061,13 @@ pub(crate) fn poll(app: &App) {
                 changed = true;
             }
         }
-        if changed && browser::sort_key_known(&st.browser.sort) {
+        // New tags can change what a search matches, or the sort order.
+        if changed && (browser::sort_key_known(&st.browser.sort) || !st.browser.search.trim().is_empty()) {
             let (col, desc) = (st.browser.sort.clone(), st.browser.descending);
             let st = &mut *st;
+            let search = st.browser.search.clone();
             let key_order = st.settings.key_order();
+            st.explorer.filter(&search, &mut st.browser.selection);
             st.explorer.sort(&col, desc, &mut st.browser.selection, key_order);
         }
     }
@@ -1070,8 +1078,9 @@ pub(crate) fn poll(app: &App) {
                 let title = {
                     let mut st = app.state.borrow_mut();
                     let record = st.lib.track(id).ok();
+                    let ex = &mut st.explorer;
                     if let (Some(f), Some(t)) = (
-                        st.explorer.files.iter_mut().find(|f| f.path == im.path),
+                        ex.files.iter_mut().chain(ex.hidden.iter_mut()).find(|f| f.path == im.path),
                         record.as_ref(),
                     ) {
                         *f = ExplorerFile::from_record(im.path.clone(), t);
@@ -1108,26 +1117,24 @@ pub(crate) fn refresh_library_data(app: &App) {
     if st.explorer.open.is_none() {
         return;
     }
-    let pending: Vec<(usize, PathBuf)> = st
-        .explorer
-        .files
-        .iter()
-        .enumerate()
-        .map(|(i, f)| (i, f.path.clone()))
-        .collect();
-    let updates: Vec<(usize, od_library::TrackRecord)> = pending
-        .into_iter()
-        .filter_map(|(i, path)| {
-            let looked = match st.explorer.files[i].track {
-                Some(id) => st.lib.track(id).ok(),
-                None => st.lib.track_by_path(&path).ok().flatten(),
-            };
-            looked.map(|t| (i, t))
-        })
-        .collect();
-    for (i, t) in updates {
-        let path = st.explorer.files[i].path.clone();
-        st.explorer.files[i] = ExplorerFile::from_record(path, &t);
+    let st = &mut *st;
+    // The files the search hides are kept up to date too.
+    for files in [&mut st.explorer.files, &mut st.explorer.hidden] {
+        let updates: Vec<(usize, od_library::TrackRecord)> = files
+            .iter()
+            .enumerate()
+            .filter_map(|(i, f)| {
+                let looked = match f.track {
+                    Some(id) => st.lib.track(id).ok(),
+                    None => st.lib.track_by_path(&f.path).ok().flatten(),
+                };
+                looked.map(|t| (i, t))
+            })
+            .collect();
+        for (i, t) in updates {
+            let path = files[i].path.clone();
+            files[i] = ExplorerFile::from_record(path, &t);
+        }
     }
 }
 

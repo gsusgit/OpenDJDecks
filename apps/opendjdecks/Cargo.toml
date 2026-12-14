@@ -25,6 +25,10 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 slint = "1.18"
 
+# Ignores SIGXCPU at start-up (see main.rs).
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
 [package.metadata.deb]
 name = "opendjdecks"
 maintainer = "OpenDJDecks contributors"

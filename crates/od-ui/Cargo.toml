@@ -72,6 +72,10 @@ windows-sys = { version = "0.61", features = ["Win32_System_Power"] }
 # ALSA plugin names. If PipeWire is not running, cpal stays on ALSA.
 [target.'cfg(target_os = "linux")'.dependencies]
 od-audio-io = { workspace = true, features = ["pipewire", "realtime"] }
+# Idle CPU and I/O priority for the start-up folder scan.
+libc = "0.2"
+# Live folder watcher (inotify only; no macOS backend features needed).
+notify = { version = "8.2", default-features = false }
 
 [dev-dependencies]
 tempfile.workspace = true

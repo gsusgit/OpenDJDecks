@@ -18,7 +18,7 @@ use od_soulseek::{
 };
 use slint::SharedString;
 use std::collections::HashSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -230,6 +230,31 @@ fn transfer_state(status: &DownloadStatus, queue_position: Option<u32>) -> Trans
             od_i18n::tr("The daemon reported a state this app does not know.").to_string(),
         ),
     }
+}
+
+/// Where the daemon leaves a finished download: its download folder plus the
+/// file name without the peer's folders (none when either is unknown).
+fn downloaded_path(directory: &str, remote_name: &str) -> Option<PathBuf> {
+    let base = remote_name.rsplit(['\\', '/']).next().unwrap_or(remote_name);
+    if directory.is_empty() || base.is_empty() {
+        return None;
+    }
+    Some(Path::new(directory).join(base).components().collect())
+}
+
+/// Adds the finished downloads to the library in the background (audio files
+/// not yet in it); the change shows through the library's change log.
+fn import_finished(app: &App, paths: Vec<PathBuf>) {
+    if paths.is_empty() {
+        return;
+    }
+    let library_path = app.state.borrow().config.library_path.clone();
+    crate::workers::spawn_import_downloads(
+        library_path,
+        paths,
+        app.worker_tx.clone(),
+        app.analysis.wake.clone(),
+    );
 }
 
 /// One line of the downloads list.
@@ -928,6 +953,8 @@ fn apply(app: &App, msg: Msg) -> bool {
             };
             let mut changed = false;
             let mut listed: HashSet<(String, String)> = HashSet::new();
+            // Transfers that reached DONE in this answer.
+            let mut finished: Vec<PathBuf> = Vec::new();
             for d in list {
                 let key = (d.username.clone(), d.filename.clone());
                 if !rt.mine.contains(&key) {
@@ -952,13 +979,21 @@ fn apply(app: &App, msg: Msg) -> bool {
                     Some(t) => {
                         t.listed = true;
                         changed |= t.state != state;
+                        let just_done =
+                            state == TransferState::Done && t.state != TransferState::Done;
                         t.state = state;
                         if !d.download_directory.is_empty() && t.directory != d.download_directory {
                             t.directory = d.download_directory.clone();
                             changed = true;
                         }
+                        if just_done {
+                            finished.extend(downloaded_path(&t.directory, &t.filename));
+                        }
                     }
                     None => {
+                        if state == TransferState::Done {
+                            finished.extend(downloaded_path(&d.download_directory, &d.filename));
+                        }
                         rt.transfers.push(Transfer {
                             username: d.username.clone(),
                             filename: d.filename.clone(),
@@ -976,6 +1011,8 @@ fn apply(app: &App, msg: Msg) -> bool {
                 let rt = &mut *rt;
                 changed |= prune_gone(&mut rt.transfers, &mut rt.mine, &listed);
             }
+            drop(rt);
+            import_finished(app, finished);
             changed
         }
         Msg::Dir(result) => {
@@ -1363,6 +1400,16 @@ mod tests {
         assert!(search_text(&rt).contains('1'));
         rt.error = "boom".into();
         assert_eq!(search_text(&rt), "boom");
+    }
+
+    #[test]
+    fn a_finished_download_is_in_the_download_folder_under_its_file_name() {
+        assert_eq!(
+            downloaded_path("/m/Soulseek", "H:\\Top 100\\Techno\\A - B.mp3"),
+            Some(PathBuf::from("/m/Soulseek/A - B.mp3"))
+        );
+        assert_eq!(downloaded_path("/m/Soulseek/", "x/y.flac"), Some(PathBuf::from("/m/Soulseek/y.flac")));
+        assert_eq!(downloaded_path("", "y.flac"), None);
     }
 
     #[test]

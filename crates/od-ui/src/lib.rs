@@ -90,6 +90,7 @@ mod touch;
 mod track_edit;
 mod transients;
 mod update;
+mod folder_watch;
 mod workers;
 
 #[cfg(test)]

@@ -253,6 +253,23 @@ pub(crate) fn sort_rows_with<T: SortFields>(
 }
 
 impl AppState {
+    /// [Block 2] Whether an edit of single tracks keeps the list's members
+    /// and order, so their rows can be patched in place: the library or a
+    /// plain playlist, by date added or by position, unsearched and
+    /// unfiltered. Anything else reloads in full.
+    pub fn patchable(&self) -> bool {
+        let b = &self.browser;
+        self.explorer.open.is_none()
+            && !self.read_only()
+            && b.special.is_none()
+            && b.search.trim().is_empty()
+            && !b.filter.active()
+            && !b.filter.unplayed
+            && matches!(b.sort.as_str(), "date_added" | "position")
+            && self.settings.browser.sort_then.is_empty()
+            && !matches!(self.node_kind(), Some(NodeKind::Smart | NodeKind::Set))
+    }
+
     pub fn node_kind(&self) -> Option<NodeKind> {
         self.browser
             .node
@@ -396,6 +413,9 @@ impl AppState {
         if self.explorer.open.is_some() {
             let (col, desc) = (self.browser.sort.clone(), self.browser.descending);
             let key_order = self.settings.key_order();
+            // The search box filters the open folder too.
+            let search = self.browser.search.clone();
+            self.explorer.filter(&search, &mut self.browser.selection);
             self.explorer.sort(&col, desc, &mut self.browser.selection, key_order);
             return;
         }
@@ -496,6 +516,165 @@ pub(crate) fn same_row(a: &TrackRow, b: &TrackRow) -> bool {
         && a.stems_text == b.stems_text
         && a.preview.size() == b.preview.size()
         && a.artwork.size() == b.artwork.size()
+}
+
+/// What the view decides for one table row, whatever its source (the
+/// library list or a folder in the explorer).
+pub(crate) struct TrackRowView {
+    pub preview: slint::Image,
+    pub artwork: slint::Image,
+    pub id: i32,
+    pub position: i32,
+    /// The KEY column text, in the chosen notation.
+    pub key: SharedString,
+    pub key_distance: i32,
+    pub selected: bool,
+    /// Deck (1-based) the track is loaded on, 0 if none.
+    pub deck: i32,
+}
+
+impl TrackRowView {
+    /// A row of the library list.
+    pub(crate) fn library(self, t: &TrackRecord, user_tags: &[od_library::UserTag]) -> TrackRow {
+        self.build(
+            t.tags.title.clone(),
+            t.tags.artist.clone(),
+            t.tags.album.clone(),
+            t.tags.genre.clone(),
+            t.bpm.map(|b| format!("{b:.1}")).unwrap_or_default(),
+            format::time(t.duration),
+            t.tags.rating as i32,
+            t.analysis_version >= od_analysis::ANALYSIS_VERSION,
+            t.missing,
+            t.tags.color,
+            t.tags.label.clone(),
+            t.tags.comment.clone(),
+            t.tags.year.map(|y| y.to_string()).unwrap_or_default(),
+            t.date_added.get(..10).unwrap_or(&t.date_added).to_string(),
+            count_text(t.play_count),
+            t.bit_rate
+                .filter(|b| *b > 0)
+                .map(bitrate_text)
+                .unwrap_or_default(),
+            user_tags.iter().any(od_library::UserTag::is_do_not_play),
+            user_tags
+                .iter()
+                .map(|m| m.value.as_str())
+                .collect::<Vec<_>>()
+                .join(", "),
+        )
+    }
+
+    /// A row of a folder in the explorer (Carpetas): library data once the
+    /// file is in the collection, otherwise what the file itself gives.
+    pub(crate) fn explorer(self, f: &crate::explorer::ExplorerFile) -> TrackRow {
+        self.build(
+            f.title.clone(),
+            f.artist.clone(),
+            f.album.clone(),
+            f.genre.clone(),
+            f.bpm.map(|b| format!("{b:.1}")).unwrap_or_default(),
+            if f.duration > 0.0 {
+                format::time(f.duration)
+            } else {
+                String::new()
+            },
+            f.rating as i32,
+            f.analysed,
+            f.missing,
+            f.color,
+            f.label.clone(),
+            f.comment.clone(),
+            if f.year > 0 {
+                f.year.to_string()
+            } else {
+                String::new()
+            },
+            f.date_added.get(..10).unwrap_or(&f.date_added).to_string(),
+            count_text(f.plays),
+            if f.bitrate > 0 {
+                bitrate_text(f.bitrate)
+            } else {
+                String::new()
+            },
+            // Folders carry no user tags: never "do not play", empty tag.
+            false,
+            String::new(),
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn build(
+        self,
+        title: String,
+        artist: String,
+        album: String,
+        genre: String,
+        bpm: String,
+        time: String,
+        rating: i32,
+        analysed: bool,
+        missing: bool,
+        color: Option<od_core::CueColor>,
+        label: String,
+        comment: String,
+        year: String,
+        date_added: String,
+        plays: String,
+        bitrate: String,
+        dnp: bool,
+        user_tag: String,
+    ) -> TrackRow {
+        TrackRow {
+            preview: self.preview,
+            artwork: self.artwork,
+            id: self.id,
+            position: self.position,
+            title: title.into(),
+            artist: artist.into(),
+            album: album.into(),
+            genre: genre.into(),
+            bpm: bpm.into(),
+            key: self.key,
+            key_distance: self.key_distance,
+            // List-only columns (MATCH, STEMS, played tonight); the caller
+            // fills them for the list, folders keep the defaults.
+            match_score: -1,
+            time: time.into(),
+            rating,
+            analysed,
+            missing,
+            selected: self.selected,
+            note: SharedString::new(),
+            deck: self.deck,
+            dnp,
+            tag_color: color
+                .map(|c| slint::Color::from_rgb_u8(c.r, c.g, c.b))
+                .unwrap_or(slint::Color::from_argb_u8(0, 0, 0, 0)),
+            label: label.into(),
+            comment: comment.into(),
+            year: year.into(),
+            date_added: date_added.into(),
+            plays: plays.into(),
+            bitrate: bitrate.into(),
+            user_tag: user_tag.into(),
+            ..Default::default()
+        }
+    }
+}
+
+/// The PLAYS column: the count, empty when never played.
+fn count_text(plays: u32) -> String {
+    if plays > 0 {
+        plays.to_string()
+    } else {
+        String::new()
+    }
+}
+
+/// The BITRATE column, rounded to kbit/s ("320k").
+fn bitrate_text(bitrate: u32) -> String {
+    format!("{}k", (bitrate + 500) / 1000)
 }
 
 /// Camelot distance between two keys, -1 if either is unknown.
@@ -716,6 +895,65 @@ pub(crate) fn refresh_deck_marks(app: &App) {
     }
 }
 
+/// [Block 2] A new selection in the list: writes only the rows whose
+/// selection mark or key distance (it follows the selected track) changed,
+/// and the selection counters. A folder, a set (its flow follows the
+/// selection) or a new match reference take the full projection.
+pub(crate) fn refresh_selection(app: &App) {
+    let full = {
+        let st = app.state.borrow();
+        st.explorer.open.is_some()
+            || st.node_kind() == Some(NodeKind::Set)
+            || app.browser.tracks.len() != st.browser.rows.len()
+    };
+    if full || super::sources::refresh_match_reference(app) {
+        refresh_tracks(app);
+        return;
+    }
+    let in_step = {
+        let st = app.state.borrow();
+        let b = &st.browser;
+        let current_key = st
+            .player
+            .current
+            .and_then(|id| b.rows.iter().find(|t| t.id == id))
+            .and_then(|t| t.key);
+        let rows = &app.browser.tracks;
+        let mut in_step = true;
+        for (i, t) in b.rows.iter().enumerate() {
+            let Some(mut row) = rows.get(i) else { break };
+            if row.id != t.id.0 as i32 {
+                in_step = false;
+                break;
+            }
+            let selected = b.selection.contains(&i);
+            let distance = key_distance(current_key, t.key);
+            if row.selected != selected || row.key_distance != distance {
+                row.selected = selected;
+                row.key_distance = distance;
+                rows.set(i, row);
+            }
+        }
+        if in_step {
+            let ui = &app.ui;
+            ui.set_has_selection(!b.selection.is_empty());
+            ui.set_selection_count(b.selection.len() as i32);
+            let total: f64 = b.rows.iter().map(|t| t.duration).sum();
+            let size: u64 = b.rows.iter().map(|t| t.file_size).sum();
+            ui.set_list_summary(
+                crate::shell::list_summary(b.rows.len(), total, size, b.selection.len()).into(),
+            );
+        }
+        in_step
+    };
+    if !in_step {
+        // The table no longer matches the rows: project them in full.
+        refresh_tracks(app);
+        return;
+    }
+    super::sources::refresh(app);
+}
+
 /// Projects the current list into the table, header and set flow.
 pub(crate) fn refresh_tracks(app: &App) {
     super::columns::refresh(app);
@@ -805,97 +1043,54 @@ fn refresh_list(app: &App) {
         .rows
         .iter()
         .enumerate()
-        .map(|(i, t)| TrackRow {
-            preview: b
-                .previews
-                .get(&(st.read_only(), t.id))
-                .cloned()
-                .unwrap_or_default(),
-            artwork: b
-                .artworks
-                .get(&(st.read_only(), t.id))
-                .cloned()
-                .flatten()
-                .unwrap_or_default(),
-            id: t.id.0 as i32,
-            position: i as i32 + 1,
-            title: t.tags.title.clone().into(),
-            artist: t.tags.artist.clone().into(),
-            album: t.tags.album.clone().into(),
-            genre: if kind == Some(NodeKind::Set) {
-                entries
+        .map(|(i, t)| {
+            let user_tags = b
+                .user_tags
+                .get(&t.id)
+                .map(Vec::as_slice)
+                .unwrap_or_default();
+            let mut row = TrackRowView {
+                preview: b
+                    .previews
+                    .get(&(st.read_only(), t.id))
+                    .cloned()
+                    .unwrap_or_default(),
+                artwork: b
+                    .artworks
+                    .get(&(st.read_only(), t.id))
+                    .cloned()
+                    .flatten()
+                    .unwrap_or_default(),
+                id: t.id.0 as i32,
+                position: i as i32 + 1,
+                key: st.key_text(t).into(),
+                key_distance: key_distance(current_key, t.key),
+                selected: b.selection.contains(&i),
+                deck: loaded
+                    .iter()
+                    .find(|(id, _)| *id == t.id)
+                    .map(|(_, d)| *d as i32 + 1)
+                    .unwrap_or(0),
+            }
+            .library(t, user_tags);
+            if kind == Some(NodeKind::Set) {
+                row.genre = entries
                     .get(i)
                     .map(|e| e.note.clone())
                     .unwrap_or_default()
-                    .into()
-            } else {
-                t.tags.genre.clone().into()
-            },
-            bpm: t.bpm.map(|b| format!("{b:.1}")).unwrap_or_default().into(),
-            key: st.key_text(t).into(),
-            key_distance: key_distance(current_key, t.key),
-            match_score: matches[i].score,
-            match_tip: matches[i].tip(b.match_ref.as_ref()).into(),
-            stems: stems[i].0.into(),
-            stems_text: stems[i].1.clone().into(),
-            time: format::time(t.duration).into(),
-            rating: t.tags.rating as i32,
-            analysed: t.analysis_version >= od_analysis::ANALYSIS_VERSION,
-            missing: t.missing,
-            selected: b.selection.contains(&i),
-            note: SharedString::new(),
-            deck: loaded
-                .iter()
-                .find(|(id, _)| *id == t.id)
-                .map(|(_, d)| *d as i32 + 1)
-                .unwrap_or(0),
-            played: !st.read_only() && played.contains(&t.id),
-            played_at: if st.read_only() {
+                    .into();
+            }
+            row.match_score = matches[i].score;
+            row.match_tip = matches[i].tip(b.match_ref.as_ref()).into();
+            row.stems = stems[i].0.into();
+            row.stems_text = stems[i].1.clone().into();
+            row.played = !st.read_only() && played.contains(&t.id);
+            row.played_at = if st.read_only() {
                 SharedString::new()
             } else {
                 played_at.get(&t.id).cloned().unwrap_or_default().into()
-            },
-            dnp: b
-                .user_tags
-                .get(&t.id)
-                .is_some_and(|v| v.iter().any(od_library::UserTag::is_do_not_play)),
-            tag_color: t
-                .tags
-                .color
-                .map(|c| slint::Color::from_rgb_u8(c.r, c.g, c.b))
-                .unwrap_or(slint::Color::from_argb_u8(0, 0, 0, 0)),
-            label: t.tags.label.clone().into(),
-            comment: t.tags.comment.clone().into(),
-            year: t
-                .tags
-                .year
-                .map(|y| y.to_string())
-                .unwrap_or_default()
-                .into(),
-            date_added: t.date_added.get(..10).unwrap_or(&t.date_added).into(),
-            plays: if t.play_count > 0 {
-                t.play_count.to_string()
-            } else {
-                String::new()
-            }
-            .into(),
-            bitrate: t
-                .bit_rate
-                .filter(|b| *b > 0)
-                .map(|b| format!("{}k", (b + 500) / 1000))
-                .unwrap_or_default()
-                .into(),
-            user_tag: b
-                .user_tags
-                .get(&t.id)
-                .map(|v| {
-                    v.iter()
-                        .map(|m| m.value.as_str())
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                })
-                .unwrap_or_default()
-                .into(),
+            };
+            row
         })
         .collect();
     let total: f64 = b.rows.iter().map(|t| t.duration).sum();

@@ -190,6 +190,19 @@ impl Folded {
     }
 }
 
+impl Folded {
+    /// The same from loose fields (a file in the Explorer); `rest` is the
+    /// text that counts when typed as it is (genre, label, comment, name).
+    pub fn of_parts(title: &str, artist: &str, album: &str, rest: &str) -> Self {
+        Self {
+            title: Field::new(title),
+            artist: Field::new(artist),
+            album: Field::new(album),
+            rest: fold(rest),
+        }
+    }
+}
+
 /// How well one query word matches one field (0 = not at all).
 fn word_score(q: &str, qc: &[char], qm: u64, field: &Field) -> u32 {
     let max = typos(qc.len());

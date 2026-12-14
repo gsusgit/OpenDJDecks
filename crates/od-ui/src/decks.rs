@@ -987,13 +987,32 @@ pub(crate) fn receive_prepared(app: &App) {
     for pr in prepared {
         let (deck, play_from) = (pr.deck, pr.play_from);
         if let Some(track) = pr.failed {
-            let title = {
+            let gone = {
                 let mut d = app.decks.borrow_mut();
-                let gone = d.pending[deck].take_if(|m| m.id == track);
-                gone.map(|m| m.title).unwrap_or_default()
+                d.pending[deck].take_if(|m| m.id == track)
             };
+            let title = gone.as_ref().map(|m| m.title.clone()).unwrap_or_default();
             engine::show_message(app);
-            app.status(format!("Could not load {title}"));
+            // A file that is not there: say whether its disk is missing.
+            let missing = gone
+                .as_ref()
+                .filter(|m| !m.source.path.exists())
+                .map(|m| m.source.path.clone());
+            match missing {
+                Some(path) => {
+                    let roots = crate::workers::load_roots(&app.state.borrow().lib);
+                    let disk = roots
+                        .iter()
+                        .filter(|r| path.starts_with(r))
+                        .max_by_key(|r| r.as_os_str().len())
+                        .filter(|r| !r.is_dir());
+                    app.status(match disk {
+                        Some(r) => format!("Disk not connected: {}", r.display()),
+                        None => format!("File not found: {}", path.display()),
+                    });
+                }
+                None => app.status(format!("Could not load {title}")),
+            }
             continue;
         }
         if pr.swap.is_some() && app.decks.borrow().loaded_id(deck) == Some(pr.data.id) {

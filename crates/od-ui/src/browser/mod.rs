@@ -19,6 +19,7 @@ pub(crate) use sources::load_tag_list;
 pub(crate) use tracks::{
     SortFields, art_px, art_sender, colour_index, default_descending, key_distance, list_images,
     poll_artworks, refresh_deck_marks, refresh_tracks, same_row, sort_key_known, sort_rows, KeyOrder,
+    TrackRowView,
 };
 pub(crate) use tree::{refresh_tree, stick_root_id};
 pub(crate) use sources::CREATED;
@@ -109,6 +110,9 @@ pub(crate) struct BrowserState {
     /// [63] Tracks on air long enough tonight to count as played (the
     /// NOT PLAYED TONIGHT filter).
     pub played_tonight: HashSet<TrackId>,
+    /// The change log entry the rows on screen reflect (0: not known yet),
+    /// so an edit of single tracks can patch just their rows.
+    pub seen_change: i64,
 }
 
 /// The rows a search runs over, with their folded text.
@@ -181,6 +185,7 @@ impl Default for BrowserState {
             auto: auto::AutoState::default(),
             search_base: None,
             played_tonight: HashSet::new(),
+            seen_change: 0,
         }
     }
 }
@@ -281,7 +286,7 @@ pub(crate) fn select_row(app: &App, i: usize, toggle: bool, range: bool) {
             st.browser.flow_selected = Some(i);
         }
     }
-    refresh_tracks(app);
+    tracks::refresh_selection(app);
     player::refresh_detail(app);
 }
 
