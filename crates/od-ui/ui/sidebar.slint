@@ -8,7 +8,7 @@ import { Theme } from "tokens.slint";
 import { HLine } from "lines.slint";
 import { Caps, Toggle, PlateButton, Glyph, TipArea, TooltipState, Stepper, Disclosure, KeyFocus } from "controls.slint";
 import { TreeItem } from "rail.slint";
-import { TreeRow, ExplorerRow } from "structs.slint";
+import { TreeRow, ExplorerRow, SpotifyNode } from "structs.slint";
 
 component Heading inherits Rectangle {
     in property <string> label;
@@ -99,6 +99,56 @@ component ExplorerItem inherits Rectangle {
         font-weight: root.item.root ? 600 : 400;
         color: root.selected ? Theme.bone : Theme.bone-2;
         vertical-alignment: center;
+    }
+}
+
+// A node of the Spotify tree: a heading (Liked Songs, Albums, Playlists) or
+// an album or a playlist under one, with how many it holds.
+component SpotifyItem inherits Rectangle {
+    in property <SpotifyNode> item;
+    in property <bool> selected;
+    property <string> a11y: "spotify.tree." + (root.item.depth == 0 ? root.item.kind : root.item.kind + "\{root.item.id}");
+    accessible-id: root.a11y;
+    accessible-role: list-item;
+    accessible-value: root.item.name;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.selected;
+    accessible-expandable: root.item.has-children;
+    accessible-expanded: root.item.expanded;
+    callback clicked();
+    callback toggled();
+    height: Theme.touch ? 44px : 26px;
+    background: touch.has-hover ? Theme.plate : transparent;
+    if root.selected: Rectangle {
+        x: 0; y: parent.height / 2 - 1px; width: 8px; height: 2px;
+        background: Theme.attention;
+    }
+    property <length> indent: 24px + root.item.depth * 14px;
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    if root.item.has-children: Rectangle {
+        accessible-id: root.a11y + ".expand"; accessible-role: button;
+        accessible-label: root.item.expanded ? @tr("FOLD {}", root.item.name) : @tr("UNFOLD {}", root.item.name);
+        accessible-checkable: true; accessible-checked: root.item.expanded;
+        x: root.indent - 16px; y: (parent.height - 12px) / 2; width: 12px; height: 12px;
+        Disclosure { open: root.item.expanded; }
+        TouchArea { clicked => { root.toggled(); } }
+    }
+    Text {
+        x: root.indent;
+        width: parent.width - root.indent - 48px;
+        height: parent.height;
+        text: root.item.name;
+        overflow: elide;
+        font-family: Theme.family;
+        font-size: Theme.body;
+        font-weight: root.item.depth == 0 ? 600 : 400;
+        color: root.selected ? Theme.bone : Theme.bone-2;
+        vertical-alignment: center;
+    }
+    if root.item.count > 0: Caps {
+        x: parent.width - 44px; width: 36px; height: parent.height;
+        horizontal-alignment: right; vertical-alignment: center;
+        text: "\{root.item.count}"; color: Theme.bone-3;
     }
 }
 
@@ -251,6 +301,12 @@ export component Sidebar inherits Rectangle {
     // lens switch, moved here from the page's header.
     in property <string> beatport-lens;
     callback beatport-load(string);
+    // SPOTIFY: his library's tree (Liked Songs, Albums, Playlists) and the
+    // node on screen.
+    in property <[SpotifyNode]> spotify-tree;
+    in property <int> spotify-node: -1;
+    callback spotify-select-node(int);
+    callback spotify-toggle-node(int);
     // Source rail: the kind of the open list and the sampler source.
     in property <string> node-kind;
     // A controller's browse encoder moves through the tree.
@@ -282,6 +338,7 @@ export component Sidebar inherits Rectangle {
         { a11y: "browser.rail.histories", label: @tr("HISTORY"), icon: "clock", tone: Theme.bone-2, tip: @tr("Histories: every session you played") },
         { a11y: "browser.rail.soulseek", label: "SOULSEEK", icon: "search", tone: Theme.w546, tip: @tr("Soulseek: search the network and download by hand") },
         { a11y: "browser.rail.beatport", label: "BEATPORT", icon: "bag", tone: Theme.live, tip: @tr("Beatport: charts, genres and search of the catalogue") },
+        { a11y: "browser.rail.spotify", label: "SPOTIFY", icon: "play", tone: Theme.w436, tip: @tr("Spotify: your liked songs, albums and playlists, to find in Soulseek") },
     ];
     // The middle panel's section: "all", "lists", "files" or "history".
     // A click on the rail picks it; opening a list, a folder, a session or
@@ -302,6 +359,7 @@ export component Sidebar inherits Rectangle {
     function rail-current(i: int) -> bool {
         if (i == 4) { return root.section == "soulseek"; }
         if (i == 5) { return root.section == "beatport"; }
+        if (i == 6) { return root.section == "spotify"; }
         if (root.section != "library") { return false; }
         if (i == 0) { return root.view == "all"; }
         if (i == 1) { return root.view == "lists"; }
@@ -333,6 +391,7 @@ export component Sidebar inherits Rectangle {
         }
         if (i == 4) { root.select-section("soulseek"); }
         if (i == 5) { root.select-section("beatport"); }
+        if (i == 6) { root.select-section("spotify"); }
     }
 
     property <length> tree-row: Theme.touch ? 44px : 26px;
@@ -413,6 +472,7 @@ export component Sidebar inherits Rectangle {
                 overflow: elide;
                 text: root.section == "soulseek" ? "SOULSEEK"
                     : root.section == "beatport" ? "BEATPORT"
+                    : root.section == "spotify" ? "SPOTIFY"
                     : root.view == "lists" ? @tr("LISTS")
                     : root.view == "files" ? @tr("FILES")
                     : root.view == "history" ? @tr("HISTORY")
@@ -546,6 +606,18 @@ export component Sidebar inherits Rectangle {
                         label: @tr("Lists");
                         selected: root.beatport-lens == "lists";
                         clicked => { root.beatport-load("lists"); }
+                    }
+                }
+                // SPOTIFY: Liked Songs, the saved albums and the playlists.
+                if root.section == "spotify": VerticalLayout {
+                    alignment: start;
+                    accessible-role: list;
+                    accessible-id: "spotify.nav";
+                    for n in root.spotify-tree: SpotifyItem {
+                        item: n;
+                        selected: root.spotify-node == n.id;
+                        clicked => { root.spotify-select-node(n.id); }
+                        toggled => { root.spotify-toggle-node(n.id); }
                     }
                 }
                 // SOULSEEK: the search and the downloads, each its own view.

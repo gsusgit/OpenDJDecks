@@ -59,6 +59,30 @@ export struct BeatportChip {
     active: bool,
 }
 
+// A node of the Spotify tree in the middle panel: Liked Songs, the Albums
+// and Playlists headings, and each saved album or playlist under them.
+export struct SpotifyNode {
+    id: int,
+    name: string,
+    // "liked" | "albums" | "playlists" | "album" | "playlist"
+    kind: string,
+    depth: int,
+    count: int,
+    has-children: bool,
+    expanded: bool,
+}
+
+// One track of the Spotify page: its own row, never the library's TrackRow.
+export struct SpotifyRow {
+    title: string,
+    artist: string,
+    album: string,
+    length: string,
+    // What to look for in Soulseek: "artist - title (mix)".
+    search: string,
+    selected: bool,
+}
+
 // One file a Soulseek peer offers (a line of the Soulseek results).
 export struct SoulseekRow {
     title: string,

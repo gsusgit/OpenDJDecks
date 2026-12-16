@@ -425,6 +425,19 @@ pub(crate) fn refresh_beatport(app: &App) {
     });
 }
 
+/// The Spotify page's state and Client ID, pushed while the window is open.
+pub(crate) fn refresh_spotify(app: &App) {
+    let p = crate::spotify::prefs(app);
+    with_window(app, |w| {
+        w.set_spotify_state(p.state.into());
+        w.set_spotify_text(p.text.into());
+        w.set_spotify_client_id(p.client_id.into());
+        w.set_spotify_busy(p.busy);
+        w.set_spotify_signed_in(p.signed_in);
+        w.set_spotify_redirect(od_spotify::REDIRECT_URI.into());
+    });
+}
+
 /// Runs `f` on the Preferences window's theme, if the window exists.
 pub(crate) fn with_theme(app: &App, f: impl FnOnce(&crate::Theme<'_>)) {
     with_window(app, |w| f(&w.global::<crate::Theme>()));
@@ -456,6 +469,7 @@ fn strings(v: Vec<String>) -> slint::ModelRc<SharedString> {
 pub(crate) fn refresh(app: &App) {
     refresh_soulseek(app);
     refresh_beatport(app);
+    refresh_spotify(app);
     let devices: Vec<String> = od_audio_io::list_devices(od_audio_io::Backend::Default)
         .map(|d| {
             d.into_iter()
@@ -1169,7 +1183,7 @@ fn start_recording(app: &App, id: &str) {
     set_message(app, od_i18n::trf("Press the new keys for {}", &[&title]));
 }
 
-pub(crate) const PAGES: [&str; 9] = [
+pub(crate) const PAGES: [&str; 10] = [
     "audio",
     "view",
     "analysis",
@@ -1179,6 +1193,7 @@ pub(crate) const PAGES: [&str; 9] = [
     "advanced",
     "soulseek",
     "beatport",
+    "spotify",
 ];
 
 /// Words that find each page in the preferences search (English and
@@ -1353,6 +1368,7 @@ const PAGE_TERMS: &[(&str, &[&str])] = &[
             "token",
         ],
     ),
+    ("spotify", &["spotify", "liked", "client id"]),
 ];
 
 /// The page a search text points to (first match in page order).
@@ -1390,6 +1406,10 @@ fn select_page(app: &App, page: &str) {
     // session that expired is found out.
     if page == "beatport" {
         crate::beatport::opened(app);
+    }
+    // The Spotify page picks up a stored session, to show whose it is.
+    if page == "spotify" {
+        crate::spotify::resume(app);
     }
 }
 
@@ -2121,6 +2141,13 @@ fn wire_window(app: &Rc<App>, w: &PreferencesWindow) {
     w.on_beatport_check(handler!(app, |a| crate::beatport::check(&a)));
     w.on_beatport_set_client_id(handler!(app, |a, t: SharedString| {
         crate::beatport::set_client_id(&a, t.as_str())
+    }));
+    w.on_spotify_connect(handler!(app, |a, t: SharedString| {
+        crate::spotify::connect(&a, t.as_str())
+    }));
+    w.on_spotify_disconnect(handler!(app, |a| crate::spotify::disconnect(&a)));
+    w.on_spotify_set_client_id(handler!(app, |a, t: SharedString| {
+        crate::spotify::set_client_id(&a, t.as_str())
     }));
     w.on_soulseek_check(handler!(app, |a| crate::soulseek::connect(&a, true)));
     w.on_soulseek_set_socket(handler!(app, |a, t: SharedString| {

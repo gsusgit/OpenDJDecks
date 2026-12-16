@@ -20,6 +20,7 @@ mod audio_health;
 mod appearance;
 mod arrange;
 mod beatport;
+mod spotify;
 mod booth;
 mod browser;
 mod club;

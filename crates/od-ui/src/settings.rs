@@ -34,6 +34,9 @@ pub struct Settings {
     pub soulseek: SoulseekSettings,
     /// Beatport: the catalogue's account. Only the token is kept.
     pub beatport: BeatportSettings,
+    /// Spotify: the Client ID of his own app. The session is kept apart, in
+    /// a private file (never in the library).
+    pub spotify: SpotifySettings,
 }
 
 /// The queue in Perform ([29]).
@@ -88,6 +91,14 @@ pub struct BeatportSettings {
     pub refresh_token: String,
     /// The account the token belongs to, for the line in Preferences.
     pub account: String,
+}
+
+/// Spotify: only the Client ID of the DJ's app in Spotify's developer
+/// dashboard. The tokens live in `spotify/credentials.json` in the data folder.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SpotifySettings {
+    pub client_id: String,
 }
 
 /// "Sync all sticks" (Devices).
@@ -559,6 +570,7 @@ impl Default for Settings {
             mixer: MixerSettings::default(),
             soulseek: SoulseekSettings::default(),
             beatport: BeatportSettings::default(),
+            spotify: SpotifySettings::default(),
         }
     }
 }

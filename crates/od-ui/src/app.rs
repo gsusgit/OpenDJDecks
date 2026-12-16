@@ -64,6 +64,8 @@ pub struct App {
     pub(crate) soulseek: RefCell<crate::soulseek::Runtime>,
     /// Beatport: the catalogue's account and, from block `BP-02`, its page.
     pub(crate) beatport: RefCell<crate::beatport::Runtime>,
+    /// Spotify: his library, read to find its music in Soulseek.
+    pub(crate) spotify: RefCell<crate::spotify::Runtime>,
     pub(crate) device_manager: DeviceManager,
     pub(crate) analysis: AnalysisWorker,
     pub(crate) worker_tx: Sender<WorkerEvent>,
@@ -154,6 +156,7 @@ impl App {
             explorer: explorer::ExplorerRuntime::default(),
             soulseek: RefCell::new(Default::default()),
             beatport: RefCell::new(Default::default()),
+            spotify: RefCell::new(Default::default()),
             device_manager,
             analysis,
             worker_tx: wtx,
@@ -167,6 +170,7 @@ impl App {
         explorer::wire(&app);
         crate::soulseek::wire(&app);
         crate::beatport::wire(&app);
+        crate::spotify::wire(&app);
         player::wire(&app);
         devices::wire(&app);
         crate::emergency::wire(&app);
@@ -263,6 +267,8 @@ impl App {
             .set_soulseek_rows(self.soulseek.borrow().rows.handle());
         self.ui
             .set_beatport_rows(self.beatport.borrow().rows.handle());
+        self.ui
+            .set_spotify_rows(self.spotify.borrow().rows.handle());
         self.ui.set_columns(self.browser.columns.handle());
         self.ui.set_channels(self.mixer.channels.handle());
         let d = self.decks.borrow();

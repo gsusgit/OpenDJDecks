@@ -30,7 +30,7 @@ import { PreparePlayer } from "player.slint";
 import { TrackTable, TableStyle } from "table.slint";
 export { TableStyle }
 import { UserTagPanel } from "user_tags.slint";
-import { ColumnView, ColumnChoice, FilterView, FilterChip, UserTagChip, TrackInfo, SoulseekRow, SoulseekTransfer, BeatportRow, BeatportChip } from "structs.slint";
+import { ColumnView, ColumnChoice, FilterView, FilterChip, UserTagChip, TrackInfo, SoulseekRow, SoulseekTransfer, BeatportRow, BeatportChip, SpotifyRow, SpotifyNode } from "structs.slint";
 export { ColumnView, ColumnChoice, FilterView, FilterChip, UserTagChip }
 import { FilterChips } from "filter.slint";
 import { DeviceLine, StickCheck, StickCheckRow, StickCheckPanel, Emergency, EmergencyKey, EmergencyBand, FormatBadges } from "devices.slint";
@@ -51,6 +51,7 @@ export { Queue, QueueRow }
 import { Rec, RecTrack, RecBar, RecordingRow, RecordingsPage, RecEdit, RecEditRow } from "rec.slint";
 import { SoulseekPage, SoulseekDownloads } from "soulseek.slint";
 import { BeatportPage } from "beatport.slint";
+import { SpotifyPage } from "spotify.slint";
 export { RecordingRow, RecEdit, RecEditRow }
 import { MixPreview, MixPreviewDeck, MixPreviewPanel } from "mix_preview.slint";
 export { MixPreview, MixPreviewDeck }
@@ -195,6 +196,20 @@ export component AppWindow inherits Window {
     callback beatport-back();
     callback beatport-select-row(int);
     callback beatport-handoff(int);
+    // Spotify: the library's tree in the middle panel, the list on screen and
+    // its tracks. Nothing plays: a line's button hands its search to Soulseek.
+    in property <[SpotifyNode]> spotify-tree;
+    in property <int> spotify-node: -1;
+    in property <[SpotifyRow]> spotify-rows;
+    in property <string> spotify-title;
+    in property <string> spotify-line;
+    in property <bool> spotify-busy;
+    in property <bool> spotify-signed-in;
+    callback spotify-select-node(int);
+    callback spotify-toggle-node(int);
+    callback spotify-select-row(int);
+    callback spotify-handoff(int);
+    callback spotify-reload();
     // The table says which rows it is showing (previews and covers for those).
     callback rows-visible(int, int);
     // Selected track.
@@ -1035,6 +1050,10 @@ export component AppWindow inherits Window {
                         soulseek-show(v) => { root.soulseek-view = v; }
                         beatport-lens: root.beatport-lens;
                         beatport-load(l) => { root.beatport-load(l); }
+                        spotify-tree: root.spotify-tree;
+                        spotify-node: root.spotify-node;
+                        spotify-select-node(id) => { root.spotify-select-node(id); }
+                        spotify-toggle-node(id) => { root.spotify-toggle-node(id); }
                     }
                     if !root.lists-yield && !root.lists-collapsed && !Theme.touch-mode: Splitter {
                         accessible-id: "browser.splitter"; accessible-role: slider;
@@ -1474,6 +1493,18 @@ export component AppWindow inherits Window {
                             select-row(i) => { root.beatport-select-row(i); }
                             handoff(i) => { root.beatport-handoff(i); }
                             chip(id) => { root.beatport-chip(id); }
+                        }
+                        // ── Spotify section ──
+                        if root.section == "spotify": SpotifyPage {
+                            vertical-stretch: 1;
+                            title: root.spotify-title;
+                            line: root.spotify-line;
+                            busy: root.spotify-busy;
+                            signed-in: root.spotify-signed-in;
+                            rows: root.spotify-rows;
+                            select-row(i) => { root.spotify-select-row(i); }
+                            handoff(i) => { root.spotify-handoff(i); }
+                            reload => { root.spotify-reload(); }
                         }
                         // ── Soulseek section ──
                         if root.section == "soulseek" && root.soulseek-view != "downloads": SoulseekPage {

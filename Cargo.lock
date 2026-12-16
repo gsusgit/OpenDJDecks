@@ -4668,6 +4668,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "od-spotify"
+version = "0.10.1"
+dependencies = [
+ "getrandom 0.3.4",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 2.0.21",
+ "ureq",
+]
+
+[[package]]
 name = "od-stems"
 version = "0.10.1"
 dependencies = [
@@ -4718,6 +4731,7 @@ dependencies = [
  "od-parity",
  "od-recorder",
  "od-soulseek",
+ "od-spotify",
  "od-stems",
  "od-update",
  "rayon",

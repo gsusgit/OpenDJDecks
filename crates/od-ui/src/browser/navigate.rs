@@ -94,19 +94,21 @@ fn node(r: &crate::TreeRow) -> Entry {
 
 /// The sources of the rail at the left edge of the lists column, in the
 /// order they are drawn (`ui/sidebar.slint`, `rail-items`): all tracks,
-/// playlists, the Explorer, histories, Soulseek and Beatport.
+/// playlists, the Explorer, histories, Soulseek, Beatport and Spotify.
 /// The sampler is not one of them — it is a panel of Perform and the navbar
 /// toggles it.
-pub(crate) const RAIL: [&str; 6] = [
+pub(crate) const RAIL: [&str; 7] = [
     "All tracks",
     "Playlists",
     "Explorer",
     "Histories",
     "Soulseek",
     "Beatport",
+    "Spotify",
 ];
 const RAIL_SOULSEEK: usize = 4;
 const RAIL_BEATPORT: usize = 5;
+const RAIL_SPOTIFY: usize = 6;
 
 /// Everything in the lists column, in the order it is drawn
 /// (`ui/sidebar.slint`), in groups with the source of the rail each belongs
@@ -367,6 +369,10 @@ fn enter_source(app: &App, r: usize) {
         app.ui.invoke_select_section("beatport".into());
         return;
     }
+    if r == RAIL_SPOTIFY {
+        app.ui.invoke_select_section("spotify".into());
+        return;
+    }
     if let Some(i) = first_of(&sizes(app), r) {
         go(app, &entries(app), i);
     }
@@ -586,6 +592,7 @@ mod tests {
         assert_eq!(first_of(&groups, 0), Some(0));
         assert_eq!(first_of(&groups, 3), Some(3));
         assert_eq!(first_of(&groups, 2), None, "no Explorer roots");
-        assert_eq!(RAIL.len(), 6, "one per source of the rail");
+        assert_eq!(RAIL.len(), 7, "one per source of the rail");
+        assert_eq!(RAIL[RAIL_SPOTIFY], "Spotify", "the last source, as sidebar.slint draws it");
     }
 }
