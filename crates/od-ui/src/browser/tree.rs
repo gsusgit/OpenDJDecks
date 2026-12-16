@@ -60,16 +60,6 @@ fn row(id: i32, name: impl Into<SharedString>, kind: &str, depth: i32, count: i3
 }
 
 /// Library nodes below `parent`, depth first, expanded folders opened.
-/// Whether `n` or a node below it matches the tree filter (lower case).
-pub(crate) fn filter_matches(all: &[od_library::Node], n: &od_library::Node, filter: &str) -> bool {
-    filter.is_empty()
-        || n.name.to_lowercase().contains(filter)
-        || all
-            .iter()
-            .filter(|c| c.parent == Some(n.id))
-            .any(|c| filter_matches(all, c, filter))
-}
-
 fn walk(
     st: &AppState,
     all: &[od_library::Node],
@@ -79,11 +69,7 @@ fn walk(
     longest: &mut f64,
     device_nodes: &HashSet<NodeId>,
 ) {
-    let filter = st.browser.tree_filter.as_str();
-    for n in all
-        .iter()
-        .filter(|n| n.parent == parent && filter_matches(all, n, filter))
-    {
+    for n in all.iter().filter(|n| n.parent == parent) {
         let has_children = all.iter().any(|c| c.parent == Some(n.id));
         let (count, duration) = if n.kind == NodeKind::Folder {
             (0, 0.0)
@@ -92,8 +78,7 @@ fn walk(
             (t.len(), t.iter().map(|t| t.duration).sum())
         };
         *longest = longest.max(duration);
-        // A filter opens the folders that hold a match.
-        let expanded = st.browser.expanded.contains(&n.id) || (!filter.is_empty() && has_children);
+        let expanded = st.browser.expanded.contains(&n.id);
         out.push(TreeRow {
             length_frac: duration as f32,
             duration: format::time(duration).into(),

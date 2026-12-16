@@ -1,9 +1,12 @@
-// Browser sidebar (the tree DJs know): collection, playlists, the Explorer,
-// histories, the tag list — and the actions to create lists.
+// Browser sidebar: the source rail only navigates, and the middle panel
+// shows one section at a time — the collection (ALL), the playlists (LISTS),
+// the Explorer (FILES) or the histories (HISTORY). SOULSEEK and BEATPORT
+// have their own middle panel too: BEATPORT its
+// lenses, SOULSEEK its two views (Search and Downloads).
 
 import { Theme } from "tokens.slint";
-import { VLine, HLine } from "lines.slint";
-import { Caps, Toggle, PlateButton, Glyph, TipArea, TooltipState, Stepper, Field, Disclosure, KeyFocus } from "controls.slint";
+import { HLine } from "lines.slint";
+import { Caps, Toggle, PlateButton, Glyph, TipArea, TooltipState, Stepper, Disclosure, KeyFocus } from "controls.slint";
 import { TreeItem } from "rail.slint";
 import { TreeRow, ExplorerRow } from "structs.slint";
 
@@ -206,6 +209,32 @@ export component RailItem inherits Rectangle {
     KeyFocus { enabled: root.enabled; activate => { root.clicked(); } }
 }
 
+// One row of the middle panel's BEATPORT navigation: the rhythm of the
+// tree rows, a rail tick when it is the lens on screen.
+component NavRow inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected;
+    callback clicked();
+    accessible-role: list-item;
+    accessible-value: root.label;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.selected;
+    height: Theme.touch ? 44px : 26px;
+    background: touch.has-hover ? Theme.plate : transparent;
+    if root.selected: Rectangle {
+        x: 0; y: parent.height / 2 - 1px; width: 8px; height: 2px;
+        background: Theme.attention;
+    }
+    Text {
+        x: 24px; width: parent.width - 36px; height: parent.height;
+        text: root.label; overflow: elide;
+        font-family: Theme.family; font-size: Theme.body;
+        color: root.selected ? Theme.bone : Theme.bone-2;
+        vertical-alignment: center;
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
 export component Sidebar inherits Rectangle {
     in property <[TreeRow]> tree;
     in property <int> selected-node;
@@ -225,7 +254,6 @@ export component Sidebar inherits Rectangle {
     callback remove-node(int);
     callback create-node(string);
     callback select-section(string);
-    callback tree-filter(string);
     callback import-folder();
     // Histories (play history sessions), the tag list and the drop of a
     // dragged tree node (source id, DragState.target).
@@ -241,6 +269,14 @@ export component Sidebar inherits Rectangle {
     in property <[TreeRow]> auto-sort;
     callback add-to-tag-list();
     callback node-dropped(int, int);
+    // SOULSEEK: the view on screen, "search" or "downloads"; choosing one
+    // shows it in the page.
+    in property <string> soulseek-view;
+    callback soulseek-show(string);
+    // BEATPORT: the lens on screen (charts, genres, lists, tracks…) and the
+    // lens switch, moved here from the page's header.
+    in property <string> beatport-lens;
+    callback beatport-load(string);
     // Source rail: the kind of the open list and the sampler source.
     in property <string> node-kind;
     // A controller's browse encoder moves through the tree.
@@ -270,44 +306,65 @@ export component Sidebar inherits Rectangle {
         { a11y: "browser.rail.playlists", label: @tr("LISTS"), icon: "list", tone: Theme.attention, tip: @tr("Playlists, sets and smart lists") },
         { a11y: "browser.rail.explorer", label: @tr("FILES"), icon: "folder", tone: Theme.bone-2, tip: @tr("Explorer: folders on disk") },
         { a11y: "browser.rail.histories", label: @tr("HISTORY"), icon: "clock", tone: Theme.bone-2, tip: @tr("Histories: every session you played") },
-        { a11y: "browser.rail.tag-list", label: @tr("TAG LIST"), icon: "bookmark", tone: Theme.attention, tip: @tr("Tag list: tracks collected for later") },
         { a11y: "browser.rail.soulseek", label: "SOULSEEK", icon: "search", tone: Theme.w546, tip: @tr("Soulseek: search the network and download by hand") },
         { a11y: "browser.rail.beatport", label: "BEATPORT", icon: "bag", tone: Theme.live, tip: @tr("Beatport: charts, genres and search of the catalogue") },
     ];
-    // The open source of the rail.
+    // The middle panel's section: "all", "lists", "files" or "history".
+    // A click on the rail picks it; opening a list, a folder, a session or
+    // the collection from anywhere else (a click, the controller) follows it.
+    property <string> view: "all";
+    property <bool> middle-hidden: root.collapsed;
+    function follow-open() {
+        if (root.section != "library") { return; }
+        if (root.node-kind == "explorer") { root.view = "files"; }
+        else if (root.node-kind == "history") { root.view = "history"; }
+        else if (root.node-kind == "all") { root.view = "all"; }
+        else if (root.selected-node >= 0) { root.view = "lists"; }
+    }
+    changed node-kind => { root.follow-open(); }
+    changed selected-node => { root.follow-open(); }
+    changed section => { root.follow-open(); }
+    // The section the rail lights: the selected one, never the scroll.
     function rail-current(i: int) -> bool {
-        if (i == 0) { return root.section == "library" && root.selected-node == -1 && root.node-kind == "all"; }
-        if (i == 1) { return root.section == "library" && root.selected-node >= 0; }
-        if (i == 2) { return root.section == "library" && root.node-kind == "explorer"; }
-        if (i == 3) { return root.section == "library" && root.node-kind == "history"; }
-        if (i == 4) { return root.section == "library" && root.selected-node == -3; }
-        if (i == 5) { return root.section == "soulseek"; }
-        if (i == 6) { return root.section == "beatport"; }
+        if (i == 4) { return root.section == "soulseek"; }
+        if (i == 5) { return root.section == "beatport"; }
+        if (root.section != "library") { return false; }
+        if (i == 0) { return root.view == "all"; }
+        if (i == 1) { return root.view == "lists"; }
+        if (i == 2) { return root.view == "files"; }
+        if (i == 3) { return root.view == "history"; }
         return false;
     }
-    // A source of the rail: opens it or scrolls the tree to it.
+    // A source of the rail: the middle panel shows that section only.
     function rail-click(i: int) {
         // Every source opens its lists (a folded column unfolds).
         if (root.collapsed) { root.toggle-collapsed(); }
-        if (i == 0) { root.reveal(coll-h.y); root.select-node(-1); }
-        if (i == 1) { root.reveal(pl-h.y); }
-        if (i == 2) { root.explorer-open-roots(); root.reveal(ex-h.y); }
-        if (i == 3) { root.reveal(hist-h.y); }
-        if (i == 4) { root.reveal(tag-h.y); root.select-node(-3); }
-        if (i == 5) { root.select-section("soulseek"); }
-        if (i == 6) { root.select-section("beatport"); }
+        if (i == 0) {
+            root.view = "all";
+            root.select-node(-1);
+            root.view = "all";
+        }
+        if (i == 1) {
+            if (root.section != "library") { root.select-section("library"); }
+            root.view = "lists";
+        }
+        if (i == 2) {
+            if (root.section != "library") { root.select-section("library"); }
+            root.explorer-open-roots();
+            root.view = "files";
+        }
+        if (i == 3) {
+            if (root.section != "library") { root.select-section("library"); }
+            root.view = "history";
+        }
+        if (i == 4) { root.select-section("soulseek"); }
+        if (i == 5) { root.select-section("beatport"); }
     }
 
-    // Scrolls the tree so that `y` (a heading's position) is at the top.
     property <length> tree-row: Theme.touch ? 44px : 26px;
-    function reveal(y: length) {
-        tree.content-y = -max(0px, min(y, tree.content-height - tree.height));
-    }
-    // A source selected elsewhere (controller, menu, view switch) scrolls
-    // into view by no more than needed: above the pane it lands at the top
-    // edge, below it at the bottom edge (one encoder step = one row). A part
-    // taller than the pane shows its top; selecting in the visible tree never
-    // moves it.
+    // A row selected anywhere (the encoder, the menu) at window position
+    // top and h high comes into view; rows hidden by a filter do not move
+    // the tree.
     function show(y: length, end: length) {
         let top = -tree.content-y;
         if (y < top) {
@@ -316,26 +373,10 @@ export component Sidebar inherits Rectangle {
             tree.content-y = -max(0px, min(min(y, end - tree.height), tree.content-height - tree.height));
         }
     }
-    // A row selected anywhere (the encoder, the menu) at window position
-    // `top` and `h` high comes into view; rows hidden by a filter do not move
-    // the tree.
     function show-row(top: length, h: length) {
         if (h > 0) {
             root.show(top - tree-rows.absolute-position.y, top - tree-rows.absolute-position.y + h);
         }
-    }
-    // The encoder steps through the rail: the tree scrolls to that source.
-    changed rail-focus => {
-        if (self.rail-focus == 0) { root.show(coll-h.y, coll-h.y + 2 * root.tree-row); }
-        if (self.rail-focus == 1) { root.show(pl-h.y, pl-h.y + 2 * root.tree-row); }
-        if (self.rail-focus == 2) { root.show(ex-h.y, ex-h.y + 2 * root.tree-row); }
-        if (self.rail-focus == 3) { root.show(hist-h.y, hist-h.y + 2 * root.tree-row); }
-        if (self.rail-focus == 4) { root.show(tag-h.y, tag-h.y + 2 * root.tree-row); }
-    }
-    changed selected-node => {
-        if (self.selected-node == -1) { root.show(coll-h.y, coll-h.y + 2 * root.tree-row); }
-        if (self.selected-node == -3) { root.show(tag-h.y, tag-h.y + 2 * root.tree-row); }
-        if (self.selected-node == -6) { root.show(cre-h.y, cre-h.y + 2 * root.tree-row); }
     }
 
     VerticalLayout {
@@ -383,19 +424,28 @@ export component Sidebar inherits Rectangle {
       }
       VerticalLayout {
         // Collapsed: only the source rail stays (more room for the list).
-        visible: !root.collapsed;
+        visible: !root.middle-hidden;
         if root.browse-focus: Rectangle { height: 2px; background: Theme.attention; }
-        // Filter the lists by name (folders that hold a match stay open).
+        // The section's title (ALL, LISTS, FILES or HISTORY), and the key
+        // that folds the lists away.
         HorizontalLayout {
             padding: Theme.s2; padding-bottom: Theme.key-gap;
             spacing: Theme.key-gap;
-            Field {
-                accessible-id: "browser.tree.filter"; accessible-role: text-input;
-                accessible-value: self.text; accessible-placeholder-text: self.placeholder;
-                height: Theme.touch ? 44px : 26px;
-                placeholder: @tr("FILTER LISTS");
-                tone: Theme.attention;
-                edited(t) => { root.tree-filter(t); }
+            Caps {
+                accessible-id: "browser.lists.title";
+                accessible-role: text;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                overflow: elide;
+                text: root.section == "soulseek" ? "SOULSEEK"
+                    : root.section == "beatport" ? "BEATPORT"
+                    : root.view == "lists" ? @tr("LISTS")
+                    : root.view == "files" ? @tr("FILES")
+                    : root.view == "history" ? @tr("HISTORY")
+                    : @tr("ALL");
+                font-size: Theme.control;
+                font-weight: Theme.weight-semi;
+                color: Theme.bone;
             }
             // Folds the lists away to the rail.
             if !root.collapsed && !Theme.touch: RailItem {
@@ -420,23 +470,23 @@ export component Sidebar inherits Rectangle {
             tree-rows := VerticalLayout {
                 width: tree.width;
                 alignment: start;
-                coll-h := Heading { action-label: "browser.tree.add-music"; label: @tr("COLLECTION"); action: "plus"; tooltip: @tr("Add a music folder"); command: "browser.add.music"; act => { root.import-folder(); } }
+                if root.section == "library" && root.view == "all": coll-h := Heading { action-label: "browser.tree.add-music"; label: @tr("COLLECTION"); action: "plus"; tooltip: @tr("Add a music folder"); command: "browser.add.music"; act => { root.import-folder(); } }
                 for r in root.tree: TreeItem {
                     label: "browser.tree.all";
                     labelled: r.kind == "all";
-                    visible: r.kind == "all";
-                    height: r.kind == "all" ? root.tree-row : 0px;
+                    visible: root.section == "library" && root.view == "all" && r.kind == "all";
+                    height: root.section == "library" && root.view == "all" && r.kind == "all" ? root.tree-row : 0px;
                     item: r;
                     selected: root.selected-node == r.id && root.section == "library";
                     changed selected => { if (self.selected) { root.show-row(self.absolute-position.y, self.height); } }
                     can-add: false;
                     clicked => { root.select-node(r.id); }
                 }
-                pl-h := Heading { heading-label: "browser.tree.playlists"; action-label: "browser.tree.add"; label: @tr("PLAYLISTS"); action: "plus"; tooltip: @tr("New playlist"); command: "browser.new.playlist"; act => { root.create-node("playlist"); } }
+                if root.section == "library" && root.view == "lists": pl-h := Heading { heading-label: "browser.tree.playlists"; action-label: "browser.tree.add"; label: @tr("PLAYLISTS"); action: "plus"; tooltip: @tr("New playlist"); command: "browser.new.playlist"; act => { root.create-node("playlist"); } }
                 for r in root.tree: TreeItem {
                     labelled: r.kind != "all" && r.kind != "stick" && r.id > -100;
-                    visible: r.kind != "all" && r.kind != "stick" && r.id > -100;
-                    height: r.kind != "all" && r.kind != "stick" && r.id > -100 ? root.tree-row : 0px;
+                    visible: root.section == "library" && root.view == "lists" && r.kind != "all" && r.kind != "stick" && r.id > -100;
+                    height: root.section == "library" && root.view == "lists" && r.kind != "all" && r.kind != "stick" && r.id > -100 ? root.tree-row : 0px;
                     item: r;
                     selected: root.selected-node == r.id && root.section == "library";
                     changed selected => { if (self.selected) { root.show-row(self.absolute-position.y, self.height); } }
@@ -447,112 +497,115 @@ export component Sidebar inherits Rectangle {
                     remove => { root.remove-node(r.id); }
                     dropped(t) => { root.node-dropped(r.id, t); }
                 }
-                ex-h := Heading {
-                    action-label: "browser.tree.add-explorer"; label: @tr("EXPLORER");
-                    action: "plus"; tooltip: @tr("Add a folder to browse");
-                    act => { root.explorer-add-root(); }
-                    // A plain button for taking a folder out again: the x on
-                    // the row is small, and this one is always in the same
-                    // place.
-                    action2: "close"; action2-label: "browser.tree.remove-explorer";
-                    action2-enabled: root.explorer-selected >= 0;
-                    action2-tooltip: @tr("Remove the selected folder from the Explorer");
-                    act2 => { root.explorer-remove-root(root.explorer-selected); }
-                }
-                if root.explorer.length == 0: Text {
-                    x: 12px; width: root.width - 24px;
-                    text: @tr("Add a folder with + to browse its files here.");
-                    font-family: Theme.family; font-size: Theme.control; color: Theme.bone-3; wrap: word-wrap;
-                }
-                for f[i] in root.explorer: ExplorerItem {
-                    index: i;
-                    item: f;
-                    selected: root.explorer-selected == f.id && root.section == "library";
-                    // Opened elsewhere: the folder scrolls into view.
-                    changed selected => { if (self.selected) { root.show(self.y, self.y + self.height); } }
-                    clicked => { root.explorer-select(f.id); }
-                    toggled => { root.explorer-toggle(f.id); }
-                    remove => { root.explorer-remove-root(f.id); }
-                }
-                hist-h := Heading { label: @tr("HISTORIES"); }
-                if root.histories.length == 0: HorizontalLayout {
-                    padding-left: Theme.s3; padding-right: Theme.s3;
-                    // Wraps to the tree's width, never wider.
-                    Text {
-                        min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
-                        text: @tr("Every session you play is listed here.");
+                if root.section == "library" && root.view == "files": VerticalLayout {
+                    alignment: start;
+                    ex-h := Heading {
+                        action-label: "browser.tree.add-explorer"; label: @tr("EXPLORER");
+                        action: "plus"; tooltip: @tr("Add a folder to browse");
+                        act => { root.explorer-add-root(); }
+                    }
+                    if root.explorer.length == 0: Text {
+                        x: 12px; width: root.width - 24px;
+                        text: @tr("Add a folder with + to browse its files here.");
                         font-family: Theme.family; font-size: Theme.control; color: Theme.bone-3; wrap: word-wrap;
                     }
-                }
-                // Year, then the sessions played in it (newest first).
-                HorizontalLayout {
-                    padding-left: Theme.s3; padding-right: Theme.s3;
-                    Stepper {
-                        accessible-role: spinbox;
-                        accessible-id: "browser.tree.years";
-                        accessible-value: root.history-year;
-                        size: Theme.target; font-size: Theme.control; template: "0000";
-                        value: root.history-year == "" ? "—" : root.history-year;
-                        enabled: root.history-year-count > 1;
-                        tooltip: @tr("Year of the sessions shown: earlier / later");
-                        step(d) => { root.history-year-step(d); }
-                    }
-                    Rectangle { horizontal-stretch: 1; }
-                }
-                VerticalLayout {
-                    accessible-role: list;
-                    accessible-id: "browser.tree.sessions";
-                    accessible-item-count: root.histories.length;
-                    for h[i] in root.histories: TreeItem {
-                        label: "browser.tree.history\{i}";
-                        item: h;
-                        selected: root.selected-node == h.id && root.section == "library";
-                        changed selected => { if (self.selected) { root.show-row(self.absolute-position.y, self.height); } }
-                        clicked => { root.select-node(h.id); }
+                    for f[i] in root.explorer: ExplorerItem {
+                        index: i;
+                        item: f;
+                        selected: root.explorer-selected == f.id && root.section == "library";
+                        // Opened elsewhere: the folder scrolls into view.
+                        changed selected => { if (self.selected) { root.show(self.y, self.y + self.height); } }
+                        clicked => { root.explorer-select(f.id); }
+                        toggled => { root.explorer-toggle(f.id); }
+                        remove => { root.explorer-remove-root(f.id); }
                     }
                 }
-                tag-h := Heading { action-label: "browser.tree.tag-list.add"; label: @tr("TAG LIST"); action: "plus"; tooltip: @tr("Add the selected tracks to the tag list"); command: "browser.taglist.add"; act => { root.add-to-tag-list(); } }
-                TreeItem {
-                    label: "browser.tree.tag-list";
-                    item: { id: -3, name: @tr("Tag list"), kind: "taglist", count: root.tag-list-count };
-                    selected: root.selected-node == -3 && root.section == "library";
-                    clicked => { root.select-node(-3); }
+                if root.section == "library" && root.view == "history": VerticalLayout {
+                    alignment: start;
+                    hist-h := Heading { label: @tr("HISTORIES"); }
+                    if root.histories.length == 0: HorizontalLayout {
+                        padding-left: Theme.s3; padding-right: Theme.s3;
+                        // Wraps to the tree's width, never wider.
+                        Text {
+                            min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+                            text: @tr("Every session you play is listed here.");
+                            font-family: Theme.family; font-size: Theme.control; color: Theme.bone-3; wrap: word-wrap;
+                        }
+                    }
+                    // Year, then the sessions played in it (newest first).
+                    HorizontalLayout {
+                        padding-left: Theme.s3; padding-right: Theme.s3;
+                        Stepper {
+                            accessible-role: spinbox;
+                            accessible-id: "browser.tree.years";
+                            accessible-value: root.history-year;
+                            size: Theme.target; font-size: Theme.control; template: "0000";
+                            value: root.history-year == "" ? "—" : root.history-year;
+                            enabled: root.history-year-count > 1;
+                            tooltip: @tr("Year of the sessions shown: earlier / later");
+                            step(d) => { root.history-year-step(d); }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+                    VerticalLayout {
+                        accessible-role: list;
+                        accessible-id: "browser.tree.sessions";
+                        accessible-item-count: root.histories.length;
+                        for h[i] in root.histories: TreeItem {
+                            label: "browser.tree.history\{i}";
+                            item: h;
+                            selected: root.selected-node == h.id && root.section == "library";
+                            changed selected => { if (self.selected) { root.show-row(self.absolute-position.y, self.height); } }
+                            clicked => { root.select-node(h.id); }
+                        }
+                    }
                 }
-                // [76] CREATED: every track rendered from CREATE, newest
-                // first (marked in the library when it is rendered).
-                cre-h := Heading { label: @tr("CREATED"); }
-                TreeItem {
-                    label: "browser.tree.created";
-                    item: { id: -6, name: @tr("Created"), kind: "created", count: root.created-count };
-                    selected: root.selected-node == -6 && root.section == "library";
-                    clicked => { root.select-node(-6); }
-                }
-                // AUTO SORT: the collection sorted by its analysis — tempo,
-                // energy, mood, character and genre; a group opens on click.
-                Heading { heading-label: "browser.tree.auto-sort"; label: @tr("AUTO SORT"); }
-                if root.auto-sort.length == 0: Text {
-                    x: 12px; width: root.width - 24px;
-                    text: @tr("Analysed tracks are sorted here by tempo, energy, mood, character and genre.");
-                    font-family: Theme.family; font-size: Theme.control; color: Theme.bone-3; wrap: word-wrap;
-                }
-                VerticalLayout {
+                // BEATPORT: the lenses the page's header used to switch.
+                if root.section == "beatport": VerticalLayout {
+                    alignment: start;
                     accessible-role: list;
-                    accessible-id: "browser.tree.auto";
-                    accessible-item-count: root.auto-sort.length;
-                    for r[i] in root.auto-sort: TreeItem {
-                        label: "browser.tree.auto\{i}";
-                        item: r;
-                        selected: root.selected-node == r.id && root.section == "library";
-                        changed selected => { if (self.selected) { root.show-row(self.absolute-position.y, self.height); } }
-                        can-add: false;
-                        clicked => { root.select-node(r.id); }
-                        toggled => { root.toggle-node(r.id); }
+                    accessible-id: "beatport.nav";
+                    NavRow {
+                        accessible-id: "beatport.lens.charts";
+                        label: @tr("Charts");
+                        selected: root.beatport-lens == "charts";
+                        clicked => { root.beatport-load("charts"); }
+                    }
+                    NavRow {
+                        accessible-id: "beatport.lens.genres";
+                        label: @tr("Genres");
+                        selected: root.beatport-lens == "genres";
+                        clicked => { root.beatport-load("genres"); }
+                    }
+                    NavRow {
+                        accessible-id: "beatport.lens.lists";
+                        label: @tr("Lists");
+                        selected: root.beatport-lens == "lists";
+                        clicked => { root.beatport-load("lists"); }
+                    }
+                }
+                // SOULSEEK: the search and the downloads, each its own view.
+                if root.section == "soulseek": VerticalLayout {
+                    alignment: start;
+                    accessible-role: list;
+                    accessible-id: "soulseek.nav";
+                    NavRow {
+                        accessible-id: "soulseek.view.search";
+                        label: @tr("Search");
+                        selected: root.soulseek-view == "search";
+                        clicked => { root.soulseek-show("search"); }
+                    }
+                    NavRow {
+                        accessible-id: "soulseek.view.downloads";
+                        label: @tr("Downloads");
+                        selected: root.soulseek-view == "downloads";
+                        clicked => { root.soulseek-show("downloads"); }
                     }
                 }
             }
         }
-        if !Theme.touch: HLine { tone: Theme.rule; }
-        if !Theme.touch: footer := HorizontalLayout {
+        if !Theme.touch && root.section == "library" && root.view == "lists": HLine { tone: Theme.rule; }
+        if !Theme.touch && root.section == "library" && root.view == "lists": footer := HorizontalLayout {
             padding: Theme.s2;
             spacing: Theme.s1;
             // Reports its smallest width to the column (content-min).

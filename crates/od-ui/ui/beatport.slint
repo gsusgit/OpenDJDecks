@@ -336,30 +336,6 @@ export component BeatportPage inherits VerticalLayout {
             tooltip: @tr("Back to the charts or the genres");
             clicked => { root.back(); }
         }
-        PlateButton {
-            accessible-id: "beatport.lens.charts"; accessible-role: AccessibleRole.button;
-            horizontal-stretch: 0;
-            label: @tr("CHARTS");
-            tone: root.lens == "charts" ? Theme.live : Theme.bone-3;
-            tooltip: @tr("The charts Beatport publishes");
-            clicked => { root.load("charts"); }
-        }
-        PlateButton {
-            accessible-id: "beatport.lens.genres"; accessible-role: AccessibleRole.button;
-            horizontal-stretch: 0;
-            label: @tr("GENRES");
-            tone: root.lens == "genres" ? Theme.live : Theme.bone-3;
-            tooltip: @tr("Every genre, with its top 100");
-            clicked => { root.load("genres"); }
-        }
-        PlateButton {
-            accessible-id: "beatport.lens.lists"; accessible-role: AccessibleRole.button;
-            horizontal-stretch: 0;
-            label: @tr("LISTS");
-            tone: root.lens == "lists" ? Theme.live : Theme.bone-3;
-            tooltip: @tr("Your own lists in Beatport");
-            clicked => { root.load("lists"); }
-        }
         Rectangle { horizontal-stretch: 1; }
         Field {
             accessible-id: "beatport.query"; accessible-role: AccessibleRole.text-input;

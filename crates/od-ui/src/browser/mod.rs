@@ -55,9 +55,6 @@ pub(crate) struct BrowserState {
     pub selection: BTreeSet<usize>,
     pub anchor: Option<usize>,
     pub expanded: HashSet<NodeId>,
-    /// Tree filter: only lists whose name contains it (lower case) and the
-    /// folders above them.
-    pub tree_filter: String,
     /// Selected position in a set's flow.
     pub flow_selected: Option<usize>,
     /// Selected transition of a set's flow (from position `i` to `i + 1`).
@@ -172,7 +169,6 @@ impl Default for BrowserState {
             user_tags: HashMap::new(),
             histories: Vec::new(),
             history_year: None,
-            tree_filter: String::new(),
             focus_tree: false,
             focus_rail: None,
             auto: auto::AutoState::default(),
@@ -864,10 +860,6 @@ pub(crate) fn wire(app: &Rc<App>) {
     ui.on_toggle_full_screen(handler!(app, |a| {
         let w = a.ui.window();
         w.set_fullscreen(!w.is_fullscreen());
-    }));
-    ui.on_tree_filter(handler!(app, |a, t: SharedString| {
-        a.state.borrow_mut().browser.tree_filter = t.trim().to_lowercase();
-        refresh_tree(&a);
     }));
     ui.on_history_year_step(handler!(app, |a, d: i32| {
         let years = sources::history_years(&a.state.borrow().lib);

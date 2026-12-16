@@ -755,6 +755,61 @@ pub(crate) fn clear(app: &App, row: i32) {
     refresh(app);
 }
 
+/// Takes the finished, failed and cancelled lines off the list (the files
+/// stay where they landed); downloads under way or queued stay.
+pub(crate) fn clear_completed(app: &App) {
+    {
+        let mut rt = app.soulseek.borrow_mut();
+        let rt = &mut *rt;
+        let gone: Vec<(String, String)> = rt
+            .transfers
+            .iter()
+            .filter(|t| !t.state.active())
+            .map(|t| (t.username.clone(), t.filename.clone()))
+            .collect();
+        rt.transfers.retain(|t| t.state.active());
+        for key in gone {
+            rt.mine.remove(&key);
+        }
+    }
+    refresh(app);
+}
+
+/// Empties the download list: every download under way or queued is stopped
+/// through the daemon (as its CANCEL does; the partial file is deleted), and
+/// every finished, failed or cancelled line is taken off the list. A stopped
+/// download leaves the list by itself once the daemon reports it cancelled.
+pub(crate) fn clear_all(app: &App) {
+    let active: Vec<(String, String)> = app
+        .soulseek
+        .borrow()
+        .transfers
+        .iter()
+        .filter(|t| t.state.active())
+        .map(|t| (t.username.clone(), t.filename.clone()))
+        .collect();
+    clear_completed(app);
+    if active.is_empty() {
+        return;
+    }
+    let socket = socket(app);
+    let tx = app.soulseek.borrow().tx.clone();
+    for key in active {
+        let tx = tx.clone();
+        let socket = socket.clone();
+        let (username, filename) = key.clone();
+        if let Err(e) = spawn("od-soulseek-cancel", move || {
+            let result = Client::from_setting(&socket)
+                .cancel_download(&username, &filename)
+                .map_err(|e| e.to_string());
+            let _ = tx.send(Msg::Cancelled { key, result });
+        }) {
+            fail(app, e.to_string());
+        }
+    }
+    app.soulseek.borrow_mut().transfers_polled = None;
+}
+
 /// Sets a transfer's state by its key.
 fn set_transfer_state(app: &App, key: &(String, String), state: TransferState) {
     if let Some(t) = app
@@ -1238,6 +1293,8 @@ pub(crate) fn wire(app: &Rc<App>) {
     ui.on_soulseek_download(handler!(app, |a| download(&a)));
     ui.on_soulseek_cancel(handler!(app, |a, row: i32| cancel(&a, row)));
     ui.on_soulseek_clear(handler!(app, |a, row: i32| clear(&a, row)));
+    ui.on_soulseek_clear_completed(handler!(app, |a| clear_completed(&a)));
+    ui.on_soulseek_clear_all(handler!(app, |a| clear_all(&a)));
 }
 
 #[cfg(test)]

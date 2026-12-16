@@ -49,7 +49,7 @@ import { Mic } from "mic.slint";
 import { Queue, QueueRow, QueuePanel, SetAlertBar } from "queue.slint";
 export { Queue, QueueRow }
 import { Rec, RecTrack, RecBar, RecordingRow, RecordingsPage, RecEdit, RecEditRow } from "rec.slint";
-import { SoulseekPage } from "soulseek.slint";
+import { SoulseekPage, SoulseekDownloads } from "soulseek.slint";
 import { BeatportPage } from "beatport.slint";
 export { RecordingRow, RecEdit, RecEditRow }
 import { MixPreview, MixPreviewDeck, MixPreviewPanel } from "mix_preview.slint";
@@ -173,6 +173,10 @@ export component AppWindow inherits Window {
     callback soulseek-download();
     callback soulseek-cancel(int);
     callback soulseek-clear(int);
+    callback soulseek-clear-completed();
+    callback soulseek-clear-all();
+    // Soulseek view on screen: "search" or "downloads" (the middle panel picks).
+    in-out property <string> soulseek-view: "search";
 
     // Beatport: the catalogue page (its own section).
     in-out property <string> beatport-query;
@@ -355,7 +359,6 @@ export component AppWindow inherits Window {
     // Histories: the year shown ("" = none yet) and how many years exist.
     in property <string> history-year;
     in property <int> history-year-count;
-    callback tree-filter(string);
     // Window shorter than 860 px (set from the frame tick, like small-screen).
     in property <bool> short-screen;
     // Perform when the window is too short for decks, waveforms and the open
@@ -1019,7 +1022,6 @@ export component AppWindow inherits Window {
                         add-to-node(id) => { root.add-to-node(id); }
                         create-node(k) => { root.create-node(k); }
                         select-section(s) => { root.select-section(s); }
-                        tree-filter(t) => { root.tree-filter(t); }
                         import-folder => { root.import-folder(); }
                         histories: root.histories;
                         auto-sort: root.auto-sort;
@@ -1033,6 +1035,10 @@ export component AppWindow inherits Window {
                         node-kind: root.node-kind;
                         browse-focus: root.browse-focus == "tree";
                         rail-focus: root.browse-focus == "rail" ? root.browse-rail : -1;
+                        soulseek-view: root.soulseek-view;
+                        soulseek-show(v) => { root.soulseek-view = v; }
+                        beatport-lens: root.beatport-lens;
+                        beatport-load(l) => { root.beatport-load(l); }
                     }
                     if !root.lists-yield && !root.lists-collapsed && !Theme.touch-mode: Splitter {
                         accessible-id: "browser.splitter"; accessible-role: slider;
@@ -1474,7 +1480,7 @@ export component AppWindow inherits Window {
                             chip(id) => { root.beatport-chip(id); }
                         }
                         // ── Soulseek section ──
-                        if root.section == "soulseek": SoulseekPage {
+                        if root.section == "soulseek" && root.soulseek-view != "downloads": SoulseekPage {
                             vertical-stretch: 1;
                             query <=> root.soulseek-query;
                             search-text: root.soulseek-search-text;
@@ -1482,13 +1488,18 @@ export component AppWindow inherits Window {
                             rows: root.soulseek-rows;
                             flac: root.soulseek-flac;
                             kbps: root.soulseek-kbps;
-                            transfers: root.soulseek-transfers;
                             search => { root.soulseek-search(); }
                             set-filter(f, v) => { root.soulseek-set-filter(f, v); }
                             select-row(i) => { root.soulseek-select-row(i); }
                             download => { root.soulseek-download(); }
+                        }
+                        if root.section == "soulseek" && root.soulseek-view == "downloads": SoulseekDownloads {
+                            vertical-stretch: 1;
+                            transfers: root.soulseek-transfers;
                             cancel(i) => { root.soulseek-cancel(i); }
                             clear(i) => { root.soulseek-clear(i); }
+                            clear-completed => { root.soulseek-clear-completed(); }
+                            clear-all => { root.soulseek-clear-all(); }
                         }
                     }
                     // [29] Dead air or a do-not-play track: over the foot of the

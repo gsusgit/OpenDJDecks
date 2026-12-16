@@ -92,45 +92,30 @@ fn node(r: &crate::TreeRow) -> Entry {
     }
 }
 
-fn special(id: i32, name: &str) -> Entry {
-    Entry::Node {
-        id,
-        name: od_i18n::tr(name).to_string(),
-        depth: 0,
-        has_children: false,
-        expanded: false,
-    }
-}
-
 /// The sources of the rail at the left edge of the lists column, in the
 /// order they are drawn (`ui/sidebar.slint`, `rail-items`): all tracks,
-/// playlists, the Explorer, histories, the tag list, Soulseek and Beatport.
+/// playlists, the Explorer, histories, Soulseek and Beatport.
 /// The sampler is not one of them — it is a panel of Perform and the navbar
 /// toggles it.
-pub(crate) const RAIL: [&str; 7] = [
+pub(crate) const RAIL: [&str; 6] = [
     "All tracks",
     "Playlists",
     "Explorer",
     "Histories",
-    "Tag list",
     "Soulseek",
     "Beatport",
 ];
-const RAIL_SOULSEEK: usize = 5;
-const RAIL_BEATPORT: usize = 6;
+const RAIL_SOULSEEK: usize = 4;
+const RAIL_BEATPORT: usize = 5;
 
 /// Everything in the lists column, in the order it is drawn
 /// (`ui/sidebar.slint`), in groups with the source of the rail each belongs
-/// to (created tracks and AUTO SORT, which have none, go with the tag list).
+/// to. The tag list, created tracks and AUTO SORT are no longer in the
+/// sidebar, so the encoder skips them.
 fn groups(app: &App) -> Vec<(usize, Vec<Entry>)> {
     let tree: Vec<crate::TreeRow> = app.ui.get_tree().iter().collect();
     // Browsable stick libraries are not part of the lists column any more.
     let stick = |r: &crate::TreeRow| r.kind == "stick" || r.id <= -1_000_000;
-    let mut more = vec![
-        special(super::sources::TAG_LIST, "Tag list"),
-        special(super::sources::CREATED, "Created"),
-    ];
-    more.extend(app.ui.get_auto_sort().iter().map(|r| node(&r)));
     vec![
         (0, tree.iter().filter(|r| r.kind == "all").map(node).collect()),
         (
@@ -155,7 +140,6 @@ fn groups(app: &App) -> Vec<(usize, Vec<Entry>)> {
                 .collect(),
         ),
         (3, app.ui.get_histories().iter().map(|r| node(&r)).collect()),
-        (4, more),
     ]
 }
 
@@ -594,18 +578,14 @@ mod tests {
 
     #[test]
     fn every_entry_has_its_source_in_the_rail() {
-        // All tracks, two playlists, no Explorer roots, one history, the tag
-        // list with created tracks.
-        let groups = [(0, 1), (1, 2), (2, 0), (3, 1), (4, 2)];
+        // All tracks, two playlists, no Explorer roots, one history.
+        let groups = [(0, 1), (1, 2), (2, 0), (3, 1)];
         assert_eq!(rail_of(&groups, 0), 0);
         assert_eq!(rail_of(&groups, 2), 1);
         assert_eq!(rail_of(&groups, 3), 3, "the history after the empty Explorer");
-        assert_eq!(rail_of(&groups, 4), 4);
-        assert_eq!(rail_of(&groups, 5), 4, "created goes with the tag list");
         assert_eq!(first_of(&groups, 0), Some(0));
         assert_eq!(first_of(&groups, 3), Some(3));
-        assert_eq!(first_of(&groups, 4), Some(4));
         assert_eq!(first_of(&groups, 2), None, "no Explorer roots");
-        assert_eq!(RAIL.len(), 7, "one per source of the rail");
+        assert_eq!(RAIL.len(), 6, "one per source of the rail");
     }
 }

@@ -273,7 +273,6 @@ fn source_rail_switches_sources() {
         "playlists",
         "explorer",
         "histories",
-        "tag-list",
     ];
     let rects: Vec<Rect> = order
         .iter()
@@ -290,8 +289,10 @@ fn source_rail_switches_sources() {
             .all(|r| r.right() <= tree.x + 0.5 && r.w <= 80.0),
         "the rail sits left of the tree, 38 px wide"
     );
-    ui.click("browser.rail.tag-list");
-    assert_eq!(ui.app.ui.get_node_kind(), "taglist");
+    ui.click("browser.rail.histories");
+    ui.pump(200);
+    assert!(ui.find("browser.tree.sessions").is_some(), "HISTORY shows the sessions");
+    assert!(ui.find("browser.tree.all").is_none(), "and not the collection");
     // The two pages of their own, at the foot of the rail: the click is a
     // Slint function with one branch per index, so an index added to
     // `rail-items` and forgotten there does nothing at all (it happened).
@@ -310,10 +311,11 @@ fn source_rail_switches_sources() {
         Some(true),
         "the open source is marked"
     );
-    // Perform: the tree pane is short; EXPLORER scrolls it to the folders.
+    // Perform: the tree pane is short; FILES shows the Explorer's folders.
+    // Clicking FILES lights FILES, not the section of the open list.
     ui.app.ui.invoke_set_mode("perform".into());
     ui.pump(300);
-    ui.click("browser.rail.tag-list");
+    ui.click("browser.rail.playlists");
     ui.pump(200);
     ui.click("browser.rail.explorer");
     ui.pump(200);
@@ -323,6 +325,12 @@ fn source_rail_switches_sources() {
         home.y >= tree.y - 0.5 && home.bottom() <= tree.bottom() + 0.5,
         "Explorer roots scrolled into view: {home:?} in {tree:?}"
     );
+    assert_eq!(
+        ui.get("browser.rail.explorer").accessible_checked(),
+        Some(true),
+        "FILES is the marked source"
+    );
+    assert_eq!(ui.get("browser.rail.playlists").accessible_checked(), Some(false));
     // The sampler is a panel of Perform (the navbar toggles it): its command
     // still switches there and opens it from any view.
     ui.app.ui.invoke_set_mode("prepare".into());
@@ -686,19 +694,16 @@ fn controller_reaches_every_list_and_goes_in_and_out() {
         "deck 1: {}",
         deck_title(&ui, 1)
     );
-    // Further down: the tag list is an entry too.
+    // The tag list is no longer in the sidebar: past the Explorer the
+    // encoder stays on its last folder.
     go(B::Back);
-    for _ in 0..30 {
-        if ui.app.ui.get_node_kind() == "taglist" {
-            break;
-        }
-        go(one.clone());
-    }
-    assert_eq!(ui.app.ui.get_node_kind(), "taglist", "the encoder reaches the tag list");
-    // BACK on the top level: on to the rail, at the tag list's source.
+    go(one.clone());
+    go(one.clone());
+    assert_eq!(ui.app.ui.get_node_kind(), "explorer", "clamped at the last folder");
+    // BACK on the top level: on to the rail, at the Explorer's source.
     go(B::Back);
     assert_eq!(ui.app.ui.get_browse_focus(), "rail");
-    assert_eq!(ui.value("browser.rail.tag-list"), "controller");
+    assert_eq!(ui.value("browser.rail.explorer"), "controller");
     // A track picked with the mouse: LOAD loads it, not into the lists.
     go(B::Rotate {
         delta: -9,
@@ -769,10 +774,12 @@ fn controller_back_reaches_the_rail_of_sources() {
     turn(-5);
     assert_eq!(ui.value("browser.rail.collection"), "controller");
     turn(20);
-    assert_eq!(ui.app.ui.get_browse_rail(), 6);
+    assert_eq!(ui.app.ui.get_browse_rail(), 5);
     assert_eq!(ui.value("browser.rail.beatport"), "controller");
     turn(-2);
-    assert_eq!(ui.value("browser.rail.tag-list"), "controller");
+    assert_eq!(ui.value("browser.rail.histories"), "controller");
+    turn(-2);
+    assert_eq!(ui.value("browser.rail.playlists"), "controller");
     // LOAD goes in at the source's first entry.
     crate::controller::handle_action(
         &ui.app,
@@ -782,9 +789,9 @@ fn controller_back_reaches_the_rail_of_sources() {
         },
     );
     ui.pump(100);
-    assert_eq!(ui.app.ui.get_node_kind(), "taglist");
+    assert_eq!(ui.app.ui.get_selected_node(), folder, "the first playlist entry, the folder");
     assert_eq!(ui.app.ui.get_browse_focus(), "tree");
-    assert_eq!(ui.value("browser.rail.tag-list"), "", "the rail mark goes");
+    assert_eq!(ui.value("browser.rail.playlists"), "", "the rail mark goes");
     // In the lists, turning reaches the first entry, All tracks.
     turn(-20);
     assert_eq!(ui.app.ui.get_node_kind(), "all");

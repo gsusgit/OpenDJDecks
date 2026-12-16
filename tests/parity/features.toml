@@ -397,7 +397,7 @@ tests = [
   "od-library::autosort::tests::classifies_the_collection",
   "od-library::autosort::tests::tempo_bands_and_genre_families",
   "od-library::autosort::tests::profiles_come_from_the_analysis",
-  "od-ui::browser::auto::tests::rows_open_groups_and_follow_the_filter",
+  "od-ui::browser::auto::tests::rows_open_groups",
   "od-ui::ui_tests::browser::auto_sort_lists_open_in_the_table",
 ]
 evidence = ["autosort.rs::classify", "browser/auto.rs", "ui/sidebar.slint"]

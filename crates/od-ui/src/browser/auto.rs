@@ -207,7 +207,6 @@ pub(crate) fn refresh_rows(app: &App) {
     app.ui.set_auto_sort(crate::models::model(rows(
         &b.auto.lists,
         &b.auto.expanded,
-        &b.tree_filter,
     )));
     if let (Some(Special::Auto(key)), None) = (&b.special, st.explorer.open.as_ref()) {
         if let Some(id) = list_id(&b.auto.lists, key) {
@@ -235,11 +234,10 @@ pub(crate) fn list_name(lists: &[AutoList], key: &str) -> String {
 }
 
 /// Sidebar rows: each group with lists (a folder row), its lists below
-/// when it is open or a tree filter matches them (pure).
+/// when it is open (pure).
 pub(crate) fn rows(
     lists: &[AutoList],
     expanded: &HashSet<AutoGroup>,
-    filter: &str,
 ) -> Vec<TreeRow> {
     let longest = lists
         .iter()
@@ -255,14 +253,11 @@ pub(crate) fn rows(
             .take((STRIDE - 1) as usize)
             .enumerate()
             .map(|(i, l)| (group_id(g) - 1 - i as i32, l))
-            .filter(|(_, l)| {
-                filter.is_empty() || od_i18n::tr(&l.name).to_lowercase().contains(filter)
-            })
             .collect();
         if mine.is_empty() {
             continue;
         }
-        let open = expanded.contains(&g) || !filter.is_empty();
+        let open = expanded.contains(&g);
         out.push(TreeRow {
             id: group_id(g),
             name: od_i18n::tr(g.title()).into(),
@@ -339,27 +334,24 @@ mod tests {
     }
 
     #[test]
-    fn rows_open_groups_and_follow_the_filter() {
+    fn rows_open_groups() {
         let lists = vec![
             list(AutoGroup::Tempo, "tempo:124-130", 4),
             list(AutoGroup::Energy, "energy:high", 2),
         ];
-        let closed = rows(&lists, &HashSet::new(), "");
+        let closed = rows(&lists, &HashSet::new());
         assert_eq!(closed.len(), 2, "two groups, closed");
         assert!(
             closed
                 .iter()
                 .all(|r| r.kind == "folder" && r.has_children && !r.expanded)
         );
-        let open = rows(&lists, &[AutoGroup::Tempo].into(), "");
+        let open = rows(&lists, &[AutoGroup::Tempo].into());
         assert_eq!(open.len(), 3);
         assert_eq!(
             (open[1].kind.as_str(), open[1].count, open[1].depth),
             ("auto", 4, 1)
         );
         assert_eq!(open[1].length_frac, 1.0);
-        let filtered = rows(&lists, &HashSet::new(), "energy");
-        assert_eq!(filtered.len(), 2, "only the matching group, opened");
-        assert!(filtered[0].expanded);
     }
 }

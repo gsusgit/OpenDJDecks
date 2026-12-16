@@ -9,17 +9,28 @@
 use crate::Error;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use serde::Deserializer;
+
+/// A field the API may send as `null` (seen on charts, 2026-12-15, `TECH-05`):
+/// read it as its default instead of failing the whole page.
+fn nullable<'de, D, T>(d: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Default + Deserialize<'de>,
+{
+    Ok(Option::<T>::deserialize(d)?.unwrap_or_default())
+}
 
 /// One name with its slug (labels, genres, sub-genres).
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 pub struct Named {
     /// Present on sub-genres and labels; the `{name, slug}` references inside a
     /// track leave it out, hence the default.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "nullable")]
     pub id: i64,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "nullable")]
     pub name: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "nullable")]
     pub slug: String,
 }
 
@@ -182,26 +193,26 @@ impl Track {
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 pub struct Person {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "nullable")]
     pub owner_name: String,
 }
 
 /// A chart: Beatport's own or a DJ's.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 pub struct Chart {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "nullable")]
     pub id: i64,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "nullable")]
     pub name: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "nullable")]
     pub track_count: u32,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "nullable")]
     pub publish_date: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "nullable")]
     pub slug: String,
     #[serde(default)]
     pub person: Option<Person>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "nullable")]
     pub genres: Vec<Named>,
 }
 
