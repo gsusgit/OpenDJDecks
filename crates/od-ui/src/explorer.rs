@@ -1,7 +1,10 @@
 //! Explorer: browse folders on disk and play directly.
 //!
-//! Root folders are user-chosen and kept in the library meta
-//! (`explorer.roots`, a JSON list; `~/Music` until the user changes it).
+//! The roots are the machine's: the home folder, the music folder (when it
+//! exists), the file system root `/` and every mounted removable or external
+//! volume (USB sticks, SD cards, external disks; small boot partitions such
+//! as VTOYEFI are left out). The old user-chosen roots (`explorer.roots` in
+//! the library meta) are no longer read.
 //! Every root is a tree of its sub-folders, to any depth. Folders are listed
 //! lazily: a folder's sub-folders are read when it is expanded (or selected),
 //! and each listed sub-folder is probed once for whether it has sub-folders
@@ -28,7 +31,6 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-const META_ROOTS: &str = "explorer.roots";
 const META_RECURSIVE: &str = "explorer.recursive";
 /// Recursive listing stops at this folder depth below the opened folder.
 pub(crate) const MAX_DEPTH: usize = 32;
@@ -170,6 +172,8 @@ impl SortFields for ExplorerFile {
 #[derive(Default)]
 pub(crate) struct ExplorerState {
     pub roots: Vec<PathBuf>,
+    /// Display names of the roots that are not their folder name (Home, `/`).
+    root_names: HashMap<PathBuf, String>,
     pub expanded: HashSet<PathBuf>,
     /// Sub-folders of listed folders.
     children: HashMap<PathBuf, Vec<PathBuf>>,
@@ -189,18 +193,78 @@ pub(crate) struct ExplorerState {
     generation: u64,
 }
 
-/// Roots from the stored meta value; `None` (never set) means `default`.
-pub(crate) fn parse_roots(stored: Option<&str>, default: Option<PathBuf>) -> Vec<PathBuf> {
-    match stored {
-        Some(v) => serde_json::from_str::<Vec<PathBuf>>(v).unwrap_or_default(),
-        None => default.into_iter().collect(),
+/// The home folder: the user's, or in tests the fixture's stand-in.
+fn home_dir() -> Option<PathBuf> {
+    #[cfg(test)]
+    if let Some(h) = test_home::get() {
+        return Some(h);
+    }
+    std::env::home_dir()
+}
+
+/// Tests run in parallel in one process, so each test thread can point the
+/// home root at its own fixture folder.
+#[cfg(test)]
+pub(crate) mod test_home {
+    use std::cell::RefCell;
+    use std::path::PathBuf;
+
+    thread_local! {
+        static HOME: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+    }
+
+    pub(crate) fn set(home: PathBuf) {
+        HOME.with(|h| *h.borrow_mut() = Some(home));
+    }
+
+    pub(super) fn get() -> Option<PathBuf> {
+        HOME.with(|h| h.borrow().clone())
     }
 }
 
-fn default_root() -> Option<PathBuf> {
-    std::env::home_dir()
-        .map(|h| h.join("Music"))
-        .filter(|p| p.is_dir())
+/// Volumes smaller than this are boot partitions (VTOYEFI and the like).
+const SMALL_VOLUME: u64 = 256 * 1024 * 1024;
+
+/// A mounted volume the tree leaves out: a small boot partition, or one
+/// named like one (VTOYEFI, EFI, ESP).
+pub(crate) fn boot_volume(name: &str, total_bytes: u64) -> bool {
+    let upper = name.to_ascii_uppercase();
+    (total_bytes > 0 && total_bytes < SMALL_VOLUME)
+        || upper == "VTOYEFI"
+        || upper == "EFI"
+        || upper == "ESP"
+        || upper.ends_with("EFI")
+}
+
+/// The roots of the machine tree, in order: Home, Music (when it exists),
+/// `/`, then the mounted volumes by name, without the boot partitions and
+/// without a volume already listed.
+pub(crate) fn machine_roots(
+    home: Option<PathBuf>,
+    volumes: Vec<od_devices::Volume>,
+) -> (Vec<PathBuf>, HashMap<PathBuf, String>) {
+    let mut roots: Vec<PathBuf> = Vec::new();
+    let mut names = HashMap::new();
+    if let Some(home) = home.filter(|h| h.is_dir()) {
+        let music = home.join("Music");
+        roots.push(home.clone());
+        names.insert(home, od_i18n::tr("Home").to_string());
+        if music.is_dir() {
+            roots.push(music);
+        }
+    }
+    names.insert(PathBuf::from("/"), "/".to_string());
+    roots.push(PathBuf::from("/"));
+    let mut volumes = volumes;
+    volumes.sort_by_key(|v| v.name.to_lowercase());
+    for v in volumes {
+        if boot_volume(&v.name, v.total_bytes) || roots.contains(&v.mount_point) {
+            continue;
+        }
+        names.insert(v.mount_point.clone(), v.name.clone());
+        roots.push(v.mount_point);
+    }
+    (roots, names)
 }
 
 /// Folders the Explorer does not show: hidden ones.
@@ -214,7 +278,24 @@ fn name_key(p: &Path) -> String {
         .unwrap_or_default()
 }
 
+/// Kernel folders the tree does not show.
+fn system_dir(p: &Path) -> bool {
+    p == Path::new("/proc") || p == Path::new("/sys")
+}
+
+/// Whether the folder `child`, listed inside `dir`, is a link (or leads)
+/// back to `dir` or one of its parents: following it would loop.
+fn loops_back(dir: &Path, child: &Path) -> bool {
+    let Ok(real) = std::fs::canonicalize(child) else {
+        return false;
+    };
+    let here = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    here.starts_with(&real)
+}
+
 /// Sub-folders and supported audio files of `dir`, each sorted by name.
+/// Hidden folders, `/proc`, `/sys` and links back to `dir` or a parent are
+/// left out. A folder that cannot be read (no permission) lists nothing.
 pub(crate) fn list_dir(dir: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
     let (mut dirs, mut files) = (Vec::new(), Vec::new());
     if let Ok(read) = std::fs::read_dir(dir) {
@@ -226,7 +307,7 @@ pub(crate) fn list_dir(dir: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
                 continue;
             };
             if meta.is_dir() {
-                if !hidden_dir(&name) {
+                if !hidden_dir(&name) && !system_dir(&p) && !loops_back(dir, &p) {
                     dirs.push(p);
                 }
             } else if meta.is_file()
@@ -242,16 +323,9 @@ pub(crate) fn list_dir(dir: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
     (dirs, files)
 }
 
-/// Whether `dir` has at least one sub-folder the Explorer shows. Stops at the
-/// first one found.
+/// Whether `dir` has at least one sub-folder the Explorer shows.
 pub(crate) fn has_subdirs(dir: &Path) -> bool {
-    let Ok(read) = std::fs::read_dir(dir) else {
-        return false;
-    };
-    read.flatten().any(|e| {
-        !hidden_dir(&e.file_name().to_string_lossy())
-            && std::fs::metadata(e.path()).is_ok_and(|m| m.is_dir())
-    })
+    !list_dir(dir).0.is_empty()
 }
 
 /// Audio files of `dir`. With `recursive`, the files of all sub-folders
@@ -286,24 +360,18 @@ pub(crate) fn list_files(dir: &Path, recursive: bool) -> Vec<PathBuf> {
 
 impl ExplorerState {
     pub fn load(lib: &Library) -> Self {
-        let stored = lib.meta(META_ROOTS).ok().flatten();
         let recursive = lib
             .meta(META_RECURSIVE)
             .ok()
             .flatten()
             .is_some_and(|v| v == "1");
+        let (roots, root_names) = machine_roots(home_dir(), od_devices::volumes::list());
         Self {
-            roots: parse_roots(stored.as_deref(), default_root()),
+            roots,
+            root_names,
             recursive,
             ..Default::default()
         }
-    }
-
-    fn save(&self, lib: &mut Library) {
-        let _ = lib.set_meta(
-            META_ROOTS,
-            &serde_json::to_string(&self.roots).unwrap_or_else(|_| "[]".into()),
-        );
     }
 
     pub fn close(&mut self) {
@@ -445,14 +513,12 @@ impl ExplorerState {
         ) {
             let expanded = st.expanded.contains(dir);
             let has_children = st.expandable(dir);
-            let name = if root {
-                dir.file_name()
+            let name = match st.root_names.get(dir).filter(|_| root) {
+                Some(n) => n.clone(),
+                None => dir
+                    .file_name()
                     .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| dir.display().to_string())
-            } else {
-                dir.file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_default()
+                    .unwrap_or_else(|| dir.display().to_string()),
             };
             out.push(ExplorerRow {
                 id: paths.len() as i32,
@@ -1138,26 +1204,6 @@ pub(crate) fn refresh_library_data(app: &App) {
     }
 }
 
-fn add_roots(app: &App) {
-    let Some(dirs) = rfd::FileDialog::new()
-        .set_title(od_i18n::tr("Add a folder to the Explorer"))
-        .pick_folders()
-    else {
-        return;
-    };
-    {
-        let mut st = app.state.borrow_mut();
-        let st = &mut *st;
-        for d in dirs {
-            if !st.explorer.roots.contains(&d) {
-                st.explorer.roots.push(d);
-            }
-        }
-        st.explorer.save(&mut st.lib);
-    }
-    refresh_tree(app);
-}
-
 /// "Include subfolders": stored, and the open folder is listed again.
 fn set_recursive(app: &App, on: bool) {
     let open = {
@@ -1171,38 +1217,6 @@ fn set_recursive(app: &App, on: bool) {
         Some(dir) => open_folder(app, dir),
         None => app.ui.set_explorer_recursive(on),
     }
-}
-
-fn remove_root(app: &App, row: i32) {
-    let closed = {
-        let mut st = app.state.borrow_mut();
-        let st = &mut *st;
-        let Some(path) = st.explorer.path_of(row) else {
-            app.status("Select a folder of the Explorer first");
-            return;
-        };
-        if !st.explorer.roots.contains(&path) {
-            app.status("Only the folders you added can be removed here");
-            return;
-        }
-        st.explorer.roots.retain(|r| *r != path);
-        st.explorer.expanded.retain(|p| !p.starts_with(&path));
-        st.explorer.save(&mut st.lib);
-        let closing = st
-            .explorer
-            .open
-            .as_ref()
-            .is_some_and(|o| o.starts_with(&path));
-        if closing {
-            st.explorer.close();
-        }
-        closing
-    };
-    if closed {
-        // Back to the collection.
-        app.ui.invoke_select_node(-1);
-    }
-    refresh_tree(app);
 }
 
 pub(crate) fn wire(app: &Rc<App>) {
@@ -1238,32 +1252,150 @@ pub(crate) fn wire(app: &Rc<App>) {
         refresh_tree(&a);
     }));
     ui.on_explorer_set_recursive(handler!(app, |a, on: bool| set_recursive(&a, on)));
-    ui.on_explorer_add_root(handler!(app, |a| add_roots(&a)));
-    ui.on_explorer_remove_root(handler!(app, |a, row: i32| remove_root(&a, row)));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn volume(mount: &Path, name: &str, total_bytes: u64) -> od_devices::Volume {
+        od_devices::Volume {
+            mount_point: mount.to_path_buf(),
+            name: name.into(),
+            fs_type: "exfat".into(),
+            total_bytes,
+            free_bytes: 0,
+            device_node: None,
+        }
+    }
+
     #[test]
-    fn roots_default_and_persisted() {
-        let music = PathBuf::from("/home/dj/Music");
-        assert_eq!(parse_roots(None, Some(music.clone())), vec![music.clone()]);
-        assert_eq!(parse_roots(None, None), Vec::<PathBuf>::new());
-        // An explicitly emptied list stays empty.
+    fn machine_roots_in_order_without_boot_partitions() {
+        let gb = 1024 * 1024 * 1024;
+        let home = tree("roots", &["Music", "Downloads"], &[]);
+        let vols = vec![
+            volume(Path::new("/run/media/gsus/Ventoy"), "Ventoy", 28 * gb),
+            volume(Path::new("/run/media/gsus/T9"), "T9", 1800 * gb),
+            volume(
+                Path::new("/run/media/gsus/VTOYEFI"),
+                "VTOYEFI",
+                32 * 1024 * 1024,
+            ),
+            volume(Path::new("/run/media/gsus/BOOT"), "BOOT", 100 * 1024 * 1024),
+        ];
+        let (roots, names) = machine_roots(Some(home.clone()), vols.clone());
         assert_eq!(
-            parse_roots(Some("[]"), Some(music.clone())),
-            Vec::<PathBuf>::new()
+            roots,
+            vec![
+                home.clone(),
+                home.join("Music"),
+                PathBuf::from("/"),
+                PathBuf::from("/run/media/gsus/T9"),
+                PathBuf::from("/run/media/gsus/Ventoy"),
+            ]
         );
+        assert_eq!(names[&home], "Home");
+        assert_eq!(names[Path::new("/")], "/");
+        assert_eq!(names[Path::new("/run/media/gsus/T9")], "T9");
+
+        // Without a Music folder, and without a home folder at all.
+        let bare = tree("roots-bare", &[], &[]);
+        let (roots, _) = machine_roots(Some(bare.clone()), vec![]);
+        assert_eq!(roots, vec![bare.clone(), PathBuf::from("/")]);
+        let (roots, _) = machine_roots(None, vols);
         assert_eq!(
-            parse_roots(Some(r#"["/a","/b c"]"#), None),
-            vec![PathBuf::from("/a"), PathBuf::from("/b c")]
+            roots,
+            vec![
+                PathBuf::from("/"),
+                PathBuf::from("/run/media/gsus/T9"),
+                PathBuf::from("/run/media/gsus/Ventoy"),
+            ]
         );
+
+        // The rows show the root names.
+        let (roots, names) = machine_roots(Some(home.clone()), vec![]);
+        let mut st = ExplorerState {
+            roots,
+            root_names: names,
+            ..Default::default()
+        };
+        let rows = st.rows();
         assert_eq!(
-            parse_roots(Some("garbage"), Some(music)),
-            Vec::<PathBuf>::new()
+            rows.iter().map(|r| r.name.to_string()).collect::<Vec<_>>(),
+            vec!["Home", "Music", "/"]
         );
+        assert!(rows.iter().all(|r| r.root));
+        let _ = std::fs::remove_dir_all(&home);
+        let _ = std::fs::remove_dir_all(&bare);
+    }
+
+    #[test]
+    fn boot_volumes_by_size_or_name() {
+        let gb = 1024 * 1024 * 1024;
+        assert!(boot_volume("VTOYEFI", 0));
+        assert!(boot_volume("EFI", 4 * gb));
+        assert!(boot_volume("NO NAME", 32 * 1024 * 1024));
+        assert!(!boot_volume("T9", 1800 * gb));
+        assert!(!boot_volume("Ventoy", 28 * gb));
+    }
+
+    #[test]
+    fn root_listing_leaves_out_proc_and_sys() {
+        let (dirs, _) = list_dir(Path::new("/"));
+        assert!(!dirs.is_empty());
+        assert!(!dirs.contains(&PathBuf::from("/proc")));
+        assert!(!dirs.contains(&PathBuf::from("/sys")));
+        assert!(dirs.contains(&PathBuf::from("/home")) || dirs.contains(&PathBuf::from("/usr")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn links_back_to_the_folder_or_a_parent_are_not_listed() {
+        use std::os::unix::fs::symlink;
+        let root = tree("loops", &["A/B", "A/Other"], &[]);
+        let b = root.join("A/B");
+        symlink(&b, b.join("itself")).unwrap();
+        symlink(root.join("A"), b.join("up")).unwrap();
+        symlink(&root, b.join("top")).unwrap();
+        symlink(root.join("A/Other"), b.join("other")).unwrap();
+        symlink(root.join("missing"), b.join("broken")).unwrap();
+        let (dirs, _) = list_dir(&b);
+        // The link to a sibling stays; links to itself, its parent, the top
+        // and a missing target do not.
+        assert_eq!(dirs, vec![b.join("other")]);
+        assert!(has_subdirs(&b));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_without_permission_is_empty() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tree("noperm", &["Locked/Inside", "Open"], &[]);
+        let locked = root.join("Locked");
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let mut st = ExplorerState {
+            roots: vec![root.clone()],
+            ..Default::default()
+        };
+        st.expand(&root);
+        st.expand(&locked);
+        let rows = st.rows();
+        assert_eq!(
+            names(&rows),
+            vec![
+                (root.file_name().unwrap().to_string_lossy().into_owned(), 0),
+                ("Locked".into(), 1),
+                ("Open".into(), 1)
+            ]
+        );
+        assert!(
+            !rows[1].has_children,
+            "no expand mark on a folder that cannot be read"
+        );
+        assert!(list_dir(&locked).0.is_empty());
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

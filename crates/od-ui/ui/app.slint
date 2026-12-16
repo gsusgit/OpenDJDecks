@@ -525,8 +525,6 @@ export component AppWindow inherits Window {
     callback import-folder();
     callback explorer-select(int);
     callback explorer-toggle(int);
-    callback explorer-add-root();
-    callback explorer-remove-root(int);
     callback explorer-set-recursive(bool);
     callback seek(float);
     callback hot-cue(int);
@@ -1013,9 +1011,7 @@ export component AppWindow inherits Window {
                         explorer-selected: root.explorer-selected;
                         explorer-select(i) => { root.explorer-select(i); }
                         explorer-toggle(i) => { root.explorer-toggle(i); }
-                        explorer-add-root => { root.explorer-add-root(); }
                         explorer-open-roots => { root.explorer-open-roots(); }
-                        explorer-remove-root(i) => { root.explorer-remove-root(i); }
                         select-node(id) => { root.select-node(id); }
                         toggle-node(id) => { root.toggle-node(id); }
                         remove-node(id) => { root.remove-node(id); }

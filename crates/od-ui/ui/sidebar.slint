@@ -55,7 +55,7 @@ component Heading inherits Rectangle {
 }
 
 // A folder on disk: same rhythm as the list tree, no counts or length
-// bars. Roots carry a remove action (hover button and context menu).
+// bars. Roots (Home, Music, /, volumes) are drawn in semi-bold.
 component ExplorerItem inherits Rectangle {
     in property <ExplorerRow> item;
     in property <bool> selected;
@@ -72,7 +72,6 @@ component ExplorerItem inherits Rectangle {
     accessible-expanded: root.item.expanded;
     callback clicked();
     callback toggled();
-    callback remove();
     height: Theme.touch ? 44px : 26px;
     background: touch.has-hover ? Theme.plate : transparent;
     if root.selected: Rectangle {
@@ -80,16 +79,7 @@ component ExplorerItem inherits Rectangle {
         background: Theme.attention;
     }
     property <length> indent: 24px + root.item.depth * 14px;
-    menu := ContextMenuArea {
-        Menu {
-            MenuItem {
-                title: @tr("Remove from Explorer");
-                enabled: root.item.root;
-                activated => { root.remove(); }
-            }
-        }
-        touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
-    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
     if root.item.has-children: Rectangle {
         accessible-id: root.a11y + ".expand"; accessible-role: button;
         accessible-label: TooltipState.name-for(self.accessible-id, root.item.expanded ? @tr("FOLD {}", root.item.name) : @tr("UNFOLD {}", root.item.name), "");
@@ -109,20 +99,6 @@ component ExplorerItem inherits Rectangle {
         font-weight: root.item.root ? 600 : 400;
         color: root.selected ? Theme.bone : Theme.bone-2;
         vertical-alignment: center;
-    }
-    if root.item.root: Rectangle {
-        accessible-id: root.a11y + ".remove"; accessible-role: button;
-        accessible-label: TooltipState.name-for(self.accessible-id, @tr("Remove {} from the Explorer", root.item.name), @tr("Remove this folder from the Explorer"));
-        x: parent.width - 30px; y: 3px; width: 22px; height: parent.height - 6px;
-        // Always visible (a hover-only target vanishes as the pointer
-        // reaches it); it lights up under the pointer.
-        background: rm.has-hover ? Theme.fault : touch.has-hover ? Theme.plate : transparent;
-        border-radius: Theme.r-control;
-        Glyph {
-            x: 6px; y: (parent.height - 10px) / 2; width: 10px; height: 10px; kind: "close";
-            tone: rm.has-hover ? Theme.bone : root.selected ? Theme.bone-2 : Theme.bone-3.with-alpha(0.6);
-        }
-        rm := TipArea { tooltip: @tr("Remove from Explorer"); mouse-cursor: pointer; clicked => { root.remove(); } }
     }
 }
 
@@ -244,9 +220,7 @@ export component Sidebar inherits Rectangle {
     in property <int> explorer-selected: -1;
     callback explorer-select(int);
     callback explorer-toggle(int);
-    callback explorer-add-root();
     callback explorer-open-roots();
-    callback explorer-remove-root(int);
     callback select-node(int);
     callback toggle-node(int);
     callback add-to-node(int);
@@ -499,16 +473,7 @@ export component Sidebar inherits Rectangle {
                 }
                 if root.section == "library" && root.view == "files": VerticalLayout {
                     alignment: start;
-                    ex-h := Heading {
-                        action-label: "browser.tree.add-explorer"; label: @tr("EXPLORER");
-                        action: "plus"; tooltip: @tr("Add a folder to browse");
-                        act => { root.explorer-add-root(); }
-                    }
-                    if root.explorer.length == 0: Text {
-                        x: 12px; width: root.width - 24px;
-                        text: @tr("Add a folder with + to browse its files here.");
-                        font-family: Theme.family; font-size: Theme.control; color: Theme.bone-3; wrap: word-wrap;
-                    }
+                    ex-h := Heading { label: @tr("FILES"); }
                     for f[i] in root.explorer: ExplorerItem {
                         index: i;
                         item: f;
@@ -517,7 +482,6 @@ export component Sidebar inherits Rectangle {
                         changed selected => { if (self.selected) { root.show(self.y, self.y + self.height); } }
                         clicked => { root.explorer-select(f.id); }
                         toggled => { root.explorer-toggle(f.id); }
-                        remove => { root.explorer-remove-root(f.id); }
                     }
                 }
                 if root.section == "library" && root.view == "history": VerticalLayout {
