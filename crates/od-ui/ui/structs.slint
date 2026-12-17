@@ -101,6 +101,12 @@ export struct SoulseekRow {
     // The app cannot decode it (it cannot be imported).
     unsupported: bool,
     selected: bool,
+    // Already taken: the state of our download of this very file ("" = none;
+    // "queued" | "running" | "paused" | "done" | "failed" | "cancelled"),
+    // its short word ("QUEUED", "42 %", "DONE"…) and how far it is (0..1).
+    taken: string,
+    taken-text: string,
+    taken-progress: float,
 }
 
 // One of our Soulseek downloads (a line of the downloads list).

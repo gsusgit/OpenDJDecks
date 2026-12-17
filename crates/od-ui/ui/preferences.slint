@@ -689,6 +689,9 @@ export component PreferencesWindow inherits Window {
                     text: root.platform-note; font-size: Theme.label; wrap: word-wrap;
                 }
             }
+            // A hairline between the categories and the page: the rail reads
+            // as tabs, the page as what they open.
+            Rectangle { width: Theme.hair; background: Theme.rule; }
             // ── Page ──
             VerticalLayout {
                 horizontal-stretch: 1;
@@ -708,6 +711,9 @@ export component PreferencesWindow inherits Window {
                     }
                     Rectangle { horizontal-stretch: 1; }
                 }
+                // The page's title over its settings, as the footer's rule
+                // sits under them.
+                HLine { tone: Theme.rule; }
 
                 // ── Audio ──
                 if root.page == "audio": Flickable {
@@ -1191,9 +1197,11 @@ export component PreferencesWindow inherits Window {
                                 horizontal-stretch: 1;
                                 text: root.soulseek-text;
                                 font-family: Theme.family; font-size: Theme.control;
-                                color: root.soulseek-state == "ready" ? Theme.bone-2
+                                color: root.soulseek-state == "ready" ? Theme.live
                                     : root.soulseek-state == "failed" ? Theme.fault : Theme.attention;
-                                vertical-alignment: center; overflow: elide;
+                                // A long state (an error, a version) wraps: it is never cut.
+                                min-width: 0px;
+                                vertical-alignment: center; wrap: word-wrap;
                             }
                             Button {
                                 a11y-label: "prefs.soulseek.check";
@@ -1272,7 +1280,8 @@ export component PreferencesWindow inherits Window {
                                 font-family: Theme.family; font-size: Theme.control;
                                 color: root.beatport-state == "signed-in" ? Theme.live
                                     : root.beatport-state == "working" ? Theme.attention : Theme.fault;
-                                vertical-alignment: center; overflow: elide;
+                                min-width: 0px;
+                                vertical-alignment: center; wrap: word-wrap;
                             }
                             if root.beatport-signed-in: Button {
                                 a11y-label: "prefs.beatport.check";
@@ -1287,7 +1296,7 @@ export component PreferencesWindow inherits Window {
                                 accessible-id: "prefs.beatport.user";
                                 accessible-role: AccessibleRole.text-input;
                                 accessible-value: self.text;
-                                width: 240px; height: 28px;
+                                horizontal-stretch: 1; min-width: 160px; height: 28px;
                                 text <=> root.beatport-user;
                                 tone: Theme.w546;
                                 accepted => { root.beatport-sign-in(root.beatport-user, root.beatport-pass); }
@@ -1300,7 +1309,7 @@ export component PreferencesWindow inherits Window {
                                 accessible-role: AccessibleRole.text-input;
                                 accessible-value: self.text == "" ? "" : "••••";
                                 input-type: InputType.password;
-                                width: 240px; height: 28px;
+                                horizontal-stretch: 1; min-width: 160px; height: 28px;
                                 text <=> root.beatport-pass;
                                 tone: Theme.w546;
                                 accepted => { root.beatport-sign-in(root.beatport-user, root.beatport-pass); }
@@ -1335,7 +1344,7 @@ export component PreferencesWindow inherits Window {
                                 accessible-id: "prefs.beatport.client-id";
                                 accessible-role: AccessibleRole.text-input;
                                 accessible-value: self.text;
-                                width: 240px; height: 28px;
+                                horizontal-stretch: 1; min-width: 160px; height: 28px;
                                 text: root.beatport-client-id;
                                 tone: Theme.w546;
                                 accepted(t) => { root.beatport-set-client-id(t); }
@@ -1365,7 +1374,8 @@ export component PreferencesWindow inherits Window {
                                 font-family: Theme.family; font-size: Theme.control;
                                 color: root.spotify-state == "signed-in" ? Theme.live
                                     : root.spotify-state == "working" ? Theme.attention : Theme.fault;
-                                vertical-alignment: center; overflow: elide;
+                                min-width: 0px;
+                                vertical-alignment: center; wrap: word-wrap;
                             }
                         }
                         Row {
@@ -1374,7 +1384,7 @@ export component PreferencesWindow inherits Window {
                                 accessible-id: "prefs.spotify.client-id";
                                 accessible-role: AccessibleRole.text-input;
                                 accessible-value: self.text;
-                                width: 320px; height: 28px;
+                                horizontal-stretch: 1; min-width: 160px; height: 28px;
                                 text: root.spotify-client-id;
                                 tone: Theme.w546;
                                 accepted(t) => { root.spotify-set-client-id(t); }
@@ -1393,9 +1403,12 @@ export component PreferencesWindow inherits Window {
                                 }
                                 if root.spotify-signed-in || root.spotify-busy: Button {
                                     a11y-label: "prefs.spotify.disconnect";
-                                    label: @tr("DISCONNECT");
+                                    // Waiting for the browser, the same key reads as
+                                    // what it does then: it stops the wait.
+                                    label: root.spotify-signed-in ? @tr("DISCONNECT") : @tr("CANCEL");
                                     tone: Theme.fault;
-                                    tooltip: @tr("Forget the session: the stored tokens go");
+                                    tooltip: root.spotify-signed-in ? @tr("Forget the session: the stored tokens go")
+                                        : @tr("Stop waiting for the browser");
                                     clicked => { root.spotify-disconnect(); }
                                 }
                             }
@@ -1404,9 +1417,9 @@ export component PreferencesWindow inherits Window {
                         Row {
                             label: "Redirect URI";
                             Rectangle {
-                                width: 320px; height: 28px;
+                                horizontal-stretch: 1; min-width: 160px; height: 28px;
                                 background: Theme.plate;
-                                border-radius: 3px;
+                                border-radius: Theme.r-control;
                                 sp-uri := TextInput {
                                     accessible-id: "prefs.spotify.redirect";
                                     x: 8px; width: parent.width - 16px; height: parent.height;
@@ -1420,13 +1433,21 @@ export component PreferencesWindow inherits Window {
                             }
                             Button {
                                 a11y-label: "prefs.spotify.copy-redirect";
-                                label: @tr("COPY");
+                                // Says it worked for a moment after the click.
+                                label: sp-copied.running ? @tr("COPIED") : @tr("COPY");
+                                tone: sp-copied.running ? Theme.live : Theme.bone-3;
                                 tooltip: @tr("Copy the redirect URI for the Spotify developer dashboard");
                                 clicked => {
                                     sp-uri.select-all();
                                     sp-uri.copy();
                                     sp-uri.clear-selection();
+                                    sp-copied.running = true;
                                 }
+                            }
+                            sp-copied := Timer {
+                                interval: 1500ms;
+                                running: false;
+                                triggered => { self.running = false; }
                             }
                         }
                         Note { text: @tr("In developer.spotify.com › Dashboard: create an app with the Web API, add exactly this redirect URI, add your account under User Management, and paste its Client ID above. Then CONNECT and allow it in the browser. Only playlists you own or collaborate on can be opened."); }

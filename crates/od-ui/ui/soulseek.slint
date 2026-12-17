@@ -7,6 +7,8 @@ import { Theme } from "tokens.slint";
 import { VLine, ProgressLine } from "lines.slint";
 import { Caps, Field, PlateButton, LineToggle, Toggle, PageTitle } from "controls.slint";
 import { SoulseekRow, SoulseekTransfer } from "structs.slint";
+import { StatusLine, EmptyState } from "library_kit.slint";
+import { TipArea } from "tooltip.slint";
 
 // The results' grid: every column takes its x and width from the row's own
 // width, so the header and each line agree whatever the text length. The
@@ -15,7 +17,7 @@ import { SoulseekRow, SoulseekTransfer } from "structs.slint";
 global SoulseekCols {
     // Padding (12 + 12) and six gaps of 12 leave the four fixed columns.
     public pure function fluid(room: length) -> length {
-        return max(0px, room - 24px - 72px - 56px - 64px - 72px - 58px);
+        return max(0px, room - 24px - 72px - 56px - 64px - 72px - 72px);
     }
     public pure function title-x(room: length) -> length { return 12px; }
     public pure function title-w(room: length) -> length { return fluid(room) * 0.4839; }
@@ -30,7 +32,8 @@ global SoulseekCols {
     public pure function user-x(room: length) -> length { return size-x(room) + 72px + 12px; }
     public pure function user-w(room: length) -> length { return fluid(room) * 0.1935; }
     public pure function slot-x(room: length) -> length { return user-x(room) + user-w(room) + 12px; }
-    public pure function slot-w(room: length) -> length { return 58px; }
+    // Wide enough for what a taken file says there: QUEUED, 42 %, DONE.
+    public pure function slot-w(room: length) -> length { return 72px; }
 }
 
 // One file found: title leads, the peer and its quality follow.
@@ -46,9 +49,25 @@ component ResultLine inherits Rectangle {
     // The app cannot decode it: it recedes (and cannot be imported).
     property <color> ink: root.item.unsupported ? Theme.bone-3
         : root.item.selected ? Theme.bone : Theme.bone-2;
-    touch := TouchArea {
+    // A file already sent to the daemon says so on its own line: a tick at
+    // the left edge, its state in the SLOT column and, while it comes in, a
+    // progress line along the foot. No need to go to Downloads to know.
+    property <bool> taken-shown: root.item.taken != "" && root.item.taken != "cancelled";
+    property <color> taken-tone: root.item.taken == "failed" ? Theme.fault
+        : root.item.taken == "done" ? Theme.live : Theme.attention;
+    // A file the app cannot import says why on hover (it only recedes).
+    touch := TipArea {
+        tooltip: root.item.unsupported ? @tr("The app cannot import this format.") : "";
         clicked => { root.clicked(); }
         double-clicked => { root.activate(); }
+    }
+    if root.taken-shown: VLine {
+        x: 0; y: 5px; height: parent.height - 10px;
+        weight: 2px; tone: root.taken-tone;
+    }
+    if root.item.taken == "running" || root.item.taken == "paused": ProgressLine {
+        x: 0; y: parent.height - 2px; width: parent.width; height: 2px;
+        progress: root.item.taken-progress; tone: root.taken-tone;
     }
     Text {
         x: SoulseekCols.title-x(root.width); y: 0;
@@ -114,8 +133,10 @@ component ResultLine inherits Rectangle {
     Caps {
         x: SoulseekCols.slot-x(root.width); y: 0;
         width: SoulseekCols.slot-w(root.width); height: parent.height;
-        text: root.item.access; overflow: elide;
-        color: root.item.slots > 0 ? Theme.live : Theme.attention;
+        text: root.taken-shown ? root.item.taken-text : root.item.access; overflow: elide;
+        color: root.taken-shown ? root.taken-tone
+            : root.item.slots > 0 ? Theme.live : Theme.attention;
+        font-weight: root.taken-shown ? Theme.weight-semi : Theme.weight-medium;
         vertical-alignment: center;
         accessible-id: "soulseek.row\{root.index}.slot";
         accessible-role: AccessibleRole.text;
@@ -125,7 +146,9 @@ component ResultLine inherits Rectangle {
 
 // The column names above the results, on the same grid.
 component ResultHeader inherits Rectangle {
-    height: 20px;
+    // The same band as Beatport's and Spotify's column titles.
+    height: 24px;
+    background: Theme.ground-band;
     Caps {
         x: SoulseekCols.title-x(root.width); y: 0;
         width: SoulseekCols.title-w(root.width); height: parent.height;
@@ -191,35 +214,43 @@ component TransferLine inherits Rectangle {
     in property <SoulseekTransfer> item;
     callback cancel();
     callback clear();
-    height: 38px;
+    height: 46px;
+    property <bool> moving: root.item.state != "done" && root.item.state != "failed" && root.item.state != "cancelled";
     property <color> tone: root.item.state == "failed" ? Theme.fault
         : root.item.state == "done" ? Theme.live
         : root.item.state == "cancelled" ? Theme.bone-3
         : Theme.attention;
-    VLine { x: 0; y: 6px; height: parent.height - 12px; tone: root.tone; }
+    background: hover.has-hover ? Theme.ground-band : transparent;
+    hover := TouchArea { }
+    VLine { x: 0; y: 7px; height: parent.height - 14px; weight: 2px; tone: root.tone; }
     Text {
-        x: 14px; y: 2px; width: parent.width - 130px; height: 16px;
+        x: 14px; y: 5px; width: parent.width - 140px; height: 18px;
         text: root.item.title; overflow: elide;
-        font-family: Theme.family; font-size: Theme.body; color: Theme.bone-2;
+        font-family: Theme.family; font-size: Theme.body;
+        color: root.item.state == "running" ? Theme.bone
+            : root.item.state == "cancelled" ? Theme.bone-3 : Theme.bone-2;
         vertical-alignment: center;
     }
+    // Its state in its tone: a failure or a finished file reads at a glance.
     Caps {
-        x: 14px; y: 18px; width: parent.width - 130px; height: 14px;
+        x: 14px; y: 24px; width: parent.width - 140px; height: 14px;
         text: root.item.detail; overflow: elide;
+        color: root.item.state == "failed" || root.item.state == "done" ? root.tone : Theme.bone-3;
+        vertical-alignment: center;
     }
-    ProgressLine {
-        x: 14px; y: parent.height - 3px; width: parent.width - 144px; height: 2px;
+    if root.moving || root.item.state == "done": ProgressLine {
+        x: 14px; y: parent.height - 4px; width: parent.width - 154px; height: 2px;
         progress: root.item.progress; tone: root.tone;
     }
     if root.item.state != "done" && root.item.state != "failed" && root.item.state != "cancelled": PlateButton {
-        x: parent.width - 112px; y: 6px; width: 100px;
+        x: parent.width - 112px; y: (parent.height - self.height) / 2; width: 100px;
         compact: true;
         label: @tr("CANCEL"); tone: Theme.fault;
         tooltip: @tr("Stop this download (its partial file is deleted)");
         clicked => { root.cancel(); }
     }
     if root.item.state == "done" || root.item.state == "failed": PlateButton {
-        x: parent.width - 112px; y: 6px; width: 100px;
+        x: parent.width - 112px; y: (parent.height - self.height) / 2; width: 100px;
         compact: true;
         label: @tr("CLEAR"); tone: Theme.live;
         tooltip: @tr("Remove this line (the file stays where it landed)");
@@ -235,6 +266,10 @@ export component SoulseekPage inherits VerticalLayout {
     in property <[SoulseekRow]> rows;
     in property <bool> flac;
     in property <bool> kbps;
+    // Where the search stands: "idle" | "searching" | "done" | "empty" |
+    // "filtered" | "error" | "queued" (a file just went to the daemon) |
+    // "handed" (Beatport or Spotify wrote the field; SEARCH is next).
+    in property <string> state: "idle";
 
     callback search();
     callback set-filter(string, bool);
@@ -265,7 +300,9 @@ export component SoulseekPage inherits VerticalLayout {
             accessible-id: "soulseek.search"; accessible-role: AccessibleRole.button;
             horizontal-stretch: 0;
             enabled: !root.searching;
-            label: @tr("SEARCH"); tone: Theme.live;
+            label: root.searching ? @tr("SEARCHING…") : @tr("SEARCH"); tone: Theme.live;
+            // A search written from Beatport or Spotify waits for this key.
+            armed: root.state == "handed";
             tooltip: @tr("Search the network for what is in the field");
             clicked => { root.search(); }
         }
@@ -287,12 +324,18 @@ export component SoulseekPage inherits VerticalLayout {
         }
     }
 
-    // How the search is going, or why it failed.
-    Text {
-        accessible-id: "soulseek.search-text"; accessible-role: AccessibleRole.text; accessible-value: root.search-text;
-        min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
-        text: root.search-text; overflow: elide;
-        font-family: Theme.family; font-size: Theme.control; color: Theme.bone-2;
+    // How the search is going, or why it failed; on the right, how a file
+    // is taken (a double click), so the gesture is never a secret.
+    StatusLine {
+        a11y: "soulseek.search-text";
+        text: root.search-text;
+        tone: root.state == "error" ? Theme.fault
+            : root.state == "searching" || root.state == "handed" ? Theme.attention
+            : root.state == "done" || root.state == "queued" ? Theme.live
+            : Theme.bone-3;
+        tinted: root.state == "error";
+        busy: root.searching;
+        hint: root.rows.length > 0 ? @tr("DOUBLE-CLICK A FILE TO DOWNLOAD IT") : "";
     }
 
     if root.rows.length > 0: ResultHeader { }
@@ -307,6 +350,19 @@ export component SoulseekPage inherits VerticalLayout {
             activate => { root.download(); }
         }
     }
+
+    // Nothing on screen yet: what is happening, or what to do.
+    if root.rows.length == 0: EmptyState {
+        busy: root.searching;
+        title: root.searching ? @tr("LISTENING FOR PEERS…")
+            : root.state == "filtered" ? @tr("NOTHING MATCHES THE FILTER")
+            : root.state == "empty" ? @tr("NOTHING FOUND")
+            : @tr("SEARCH THE NETWORK");
+        hint: root.searching ? @tr("Files show here as the peers answer.")
+            : root.state == "filtered" ? @tr("Switch FLAC or ≥ 320 off to see every file found.")
+            : root.state == "empty" ? @tr("Try fewer words: the artist and the title are usually enough.")
+            : @tr("Type an artist, a title or a label above and press Enter. Double-click a file to download it: its line shows how it goes, and Downloads keeps the list.");
+    }
 }
 
 // The downloads view, picked in the middle panel's SOULSEEK section: the
@@ -316,6 +372,11 @@ export component SoulseekPage inherits VerticalLayout {
 export component SoulseekDownloads inherits VerticalLayout {
     // The transfers this app started.
     in property <[SoulseekTransfer]> transfers;
+    // The line under the title ("2 under way · 3 done"), the downloads still
+    // moving and the lines CLEAR COMPLETED would take.
+    in property <string> summary;
+    in property <int> active;
+    in property <int> finished;
     callback cancel(int);
     callback clear(int);
     callback clear-completed();
@@ -333,24 +394,31 @@ export component SoulseekDownloads inherits VerticalLayout {
         Toggle {
             accessible-id: "soulseek.transfers.clear-completed"; accessible-role: button;
             horizontal-stretch: 0;
+            enabled: root.finished > 0;
             label: @tr("CLEAR COMPLETED"); tooltip: @tr("Take the finished and failed downloads off the list (the files stay)");
             clicked => { root.clear-completed(); }
         }
         Toggle {
             accessible-id: "soulseek.transfers.clear-all"; accessible-role: button;
             horizontal-stretch: 0;
+            enabled: root.transfers.length > 0;
             label: @tr("CLEAR ALL"); tooltip: @tr("Stop every download under way and empty the list (downloaded files stay)");
             tone: Theme.fault;
             clicked => { root.clear-all(); }
         }
     }
 
-    if root.transfers.length == 0: Text {
-        min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
-        text: @tr("Your downloads show here.");
-        font-family: Theme.family; font-size: Theme.control; color: Theme.bone-3;
+    if root.transfers.length > 0: StatusLine {
+        a11y: "soulseek.transfers.summary";
+        text: root.summary;
+        tone: root.active > 0 ? Theme.attention : Theme.live;
+        busy: root.active > 0;
     }
-    if root.transfers.length == 0: Rectangle { vertical-stretch: 1; }
+
+    if root.transfers.length == 0: EmptyState {
+        title: @tr("NO DOWNLOADS YET");
+        hint: @tr("Double-click a file in Search to download it. It shows here with its progress, and goes into your library when it is done.");
+    }
 
     if root.transfers.length > 0: VerticalLayout {
         vertical-stretch: 1;

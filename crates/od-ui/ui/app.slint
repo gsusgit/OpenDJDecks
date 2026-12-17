@@ -166,6 +166,14 @@ export component AppWindow inherits Window {
     in property <[SoulseekRow]> soulseek-rows;
     in property <bool> soulseek-flac;
     in property <bool> soulseek-kbps;
+    // Where the search stands (soulseek::search_state): the line's colour,
+    // the empty page's words and SEARCH waiting armed after a handoff.
+    in property <string> soulseek-search-state: "idle";
+    // Downloads: still under way, finished or failed (CLEAR COMPLETED's
+    // lines), and the line under the Downloads title.
+    in property <int> soulseek-active;
+    in property <int> soulseek-finished;
+    in property <string> soulseek-downloads-line;
     callback soulseek-search();
     callback soulseek-set-filter(string, bool);
     callback soulseek-select-row(int);
@@ -1048,6 +1056,8 @@ export component AppWindow inherits Window {
                         rail-focus: root.browse-focus == "rail" ? root.browse-rail : -1;
                         soulseek-view: root.soulseek-view;
                         soulseek-show(v) => { root.soulseek-view = v; }
+                        soulseek-active: root.soulseek-active;
+                        spotify-signed-in: root.spotify-signed-in;
                         beatport-lens: root.beatport-lens;
                         beatport-load(l) => { root.beatport-load(l); }
                         spotify-tree: root.spotify-tree;
@@ -1487,6 +1497,7 @@ export component AppWindow inherits Window {
                             can-back: root.beatport-can-back;
                             rows: root.beatport-rows;
                             chips: root.beatport-chips;
+                            sent: root.soulseek-query;
                             search => { root.beatport-search(); }
                             load(l) => { root.beatport-load(l); }
                             back => { root.beatport-back(); }
@@ -1502,6 +1513,7 @@ export component AppWindow inherits Window {
                             busy: root.spotify-busy;
                             signed-in: root.spotify-signed-in;
                             rows: root.spotify-rows;
+                            sent: root.soulseek-query;
                             select-row(i) => { root.spotify-select-row(i); }
                             handoff(i) => { root.spotify-handoff(i); }
                             reload => { root.spotify-reload(); }
@@ -1515,6 +1527,7 @@ export component AppWindow inherits Window {
                             rows: root.soulseek-rows;
                             flac: root.soulseek-flac;
                             kbps: root.soulseek-kbps;
+                            state: root.soulseek-search-state;
                             search => { root.soulseek-search(); }
                             set-filter(f, v) => { root.soulseek-set-filter(f, v); }
                             select-row(i) => { root.soulseek-select-row(i); }
@@ -1523,6 +1536,9 @@ export component AppWindow inherits Window {
                         if root.section == "soulseek" && root.soulseek-view == "downloads": SoulseekDownloads {
                             vertical-stretch: 1;
                             transfers: root.soulseek-transfers;
+                            summary: root.soulseek-downloads-line;
+                            active: root.soulseek-active;
+                            finished: root.soulseek-finished;
                             cancel(i) => { root.soulseek-cancel(i); }
                             clear(i) => { root.soulseek-clear(i); }
                             clear-completed => { root.soulseek-clear-completed(); }

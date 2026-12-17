@@ -7,6 +7,7 @@ import { ListView } from "std-widgets.slint";
 import { Theme } from "tokens.slint";
 import { Caps, PlateButton, PageTitle } from "controls.slint";
 import { SpotifyRow } from "structs.slint";
+import { StatusLine, EmptyState, HandoffKey } from "library_kit.slint";
 
 // The columns, from the row's own width, so the header and the lines agree.
 global SpotifyCols {
@@ -31,6 +32,8 @@ component Line inherits Rectangle {
     in property <int> index: -1;
     callback clicked();
     callback handoff();
+    // The search waiting in Soulseek (its key stays lit on this line).
+    in property <string> sent-search;
 
     height: Theme.row-height;
     background: root.item.selected ? (touch.has-hover ? Theme.plate-raised : Theme.plate)
@@ -74,22 +77,12 @@ component Line inherits Rectangle {
         text: root.item.length; overflow: elide; color: Theme.bone-3;
     }
     // The handoff: this line's search goes to Soulseek, written.
-    Rectangle {
-        x: SpotifyCols.send-x(root.width); y: (parent.height - 18px) / 2;
-        width: SpotifyCols.send-w(root.width) - 10px; height: 18px;
-        background: handoff-touch.has-hover ? Theme.plate-raised : Theme.plate;
-        border-radius: 3px;
-        Caps {
-            width: parent.width; height: parent.height;
-            horizontal-alignment: center; vertical-alignment: center;
-            text: "SOULSEEK"; color: Theme.live;
-        }
-        handoff-touch := TouchArea {
-            accessible-id: "spotify.row\{root.index}.handoff";
-            accessible-role: AccessibleRole.button;
-            accessible-label: @tr("Search this track in Soulseek");
-            clicked => { root.handoff(); }
-        }
+    HandoffKey {
+        x: SpotifyCols.send-x(root.width); y: (parent.height - self.height) / 2;
+        width: SpotifyCols.send-w(root.width) - 10px;
+        a11y: "spotify.row\{root.index}.handoff";
+        sent: root.sent-search != "" && root.item.search == root.sent-search;
+        clicked => { root.handoff(); }
     }
 }
 
@@ -109,6 +102,9 @@ export component SpotifyPage inherits VerticalLayout {
     in property <bool> busy;
     in property <bool> signed-in;
     in property <[SpotifyRow]> rows;
+    // The search waiting in Soulseek's field: the line it came from keeps
+    // its SOULSEEK key lit.
+    in property <string> sent;
 
     callback select-row(int);
     // A line's button: that track's search goes to Soulseek written.
@@ -134,13 +130,12 @@ export component SpotifyPage inherits VerticalLayout {
         }
     }
 
-    Text {
-        accessible-id: "spotify.line"; accessible-role: AccessibleRole.text;
-        accessible-value: root.line;
-        min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
-        text: root.line; overflow: elide;
-        font-family: Theme.family; font-size: Theme.control;
-        color: root.signed-in ? Theme.bone-2 : Theme.attention;
+    StatusLine {
+        a11y: "spotify.line";
+        text: root.line;
+        tone: root.busy || !root.signed-in ? Theme.attention : Theme.live;
+        tinted: !root.signed-in;
+        busy: root.busy;
     }
 
     if root.rows.length > 0: HeaderLine { }
@@ -151,19 +146,19 @@ export component SpotifyPage inherits VerticalLayout {
         for row[i] in root.rows: Line {
             item: row;
             index: i;
+            sent-search: root.sent;
             clicked => { root.select-row(i); }
             handoff => { root.handoff(i); }
         }
     }
 
-    if root.rows.length == 0: VerticalLayout {
-        vertical-stretch: 1;
-        alignment: center;
-        Caps {
-            horizontal-alignment: center;
-            text: root.busy ? @tr("ASKING SPOTIFY…")
-                : root.signed-in ? @tr("PICK A LIST ON THE LEFT")
-                : @tr("CONNECT FROM PREFERENCES › SPOTIFY");
-        }
+    if root.rows.length == 0: EmptyState {
+        busy: root.busy;
+        title: root.busy ? @tr("ASKING SPOTIFY…")
+            : root.signed-in ? @tr("PICK A LIST ON THE LEFT")
+            : @tr("CONNECT FROM PREFERENCES › SPOTIFY");
+        hint: root.busy ? ""
+            : root.signed-in ? @tr("Liked Songs, your albums and your playlists are on the left. SOULSEEK › on a track writes its search in Soulseek.")
+            : @tr("Paste your app's Client ID there and press CONNECT: Spotify opens in the browser to allow reading your library.");
     }
 }

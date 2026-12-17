@@ -795,7 +795,11 @@ pub(crate) fn handoff(app: &App) {
         return;
     }
     app.ui.set_soulseek_query(what.clone().into());
+    // Always the search view: coming from Downloads it would land on the
+    // list, not on the field it just wrote.
+    app.ui.set_soulseek_view("search".into());
     app.ui.invoke_select_section("soulseek".into());
+    crate::soulseek::handed(app, "Beatport");
 }
 
 /// The page's controls (its section, its chips and its list).

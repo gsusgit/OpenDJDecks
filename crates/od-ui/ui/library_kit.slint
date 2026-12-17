@@ -1,0 +1,126 @@
+// The pieces the online pages share (Soulseek, Beatport, Spotify): the
+// status line under a page's header, the empty-page message and the
+// SOULSEEK handoff key. One look for the three, so moving between them reads
+// as one library.
+
+import { Theme } from "tokens.slint";
+import { Caps } from "controls.slint";
+import { TipArea } from "tooltip.slint";
+
+// The line under a page's header: a small dot in the state's tone (it
+// breathes while something is under way), the text, and an optional hint at
+// the right. A line too long for the page shows whole in its tooltip.
+export component StatusLine inherits Rectangle {
+    // Test / screen-reader id of the text (empty: none).
+    in property <string> a11y;
+    in property <string> text;
+    // live: fine · attention: waiting or needs you · fault: failed.
+    in property <color> tone: Theme.bone-3;
+    // The text takes the tone too (an error or a warning reads at once).
+    in property <bool> tinted;
+    in property <bool> busy;
+    // Quiet help on the right ("" = none).
+    in property <string> hint;
+    min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+    height: 20px;
+    property <float> pulse: root.busy && Theme.motion
+        ? 0.35 + 0.65 * Math.abs(Math.sin(animation-tick() / Theme.t-pulse * 180deg)) : 1;
+    Rectangle {
+        x: 1px; y: (parent.height - 6px) / 2; width: 6px; height: 6px;
+        border-radius: 3px;
+        background: root.tone;
+        opacity: root.pulse;
+    }
+    hint-text := Caps {
+        x: parent.width - self.width; y: 0;
+        width: root.hint == "" ? 0px : self.preferred-width; height: parent.height;
+        visible: root.hint != "";
+        text: root.hint;
+        vertical-alignment: center;
+    }
+    line := Text {
+        accessible-id: root.a11y;
+        accessible-role: AccessibleRole.text;
+        accessible-value: root.text;
+        x: 14px; y: 0;
+        width: max(0px, parent.width - 14px - (root.hint == "" ? 0px : hint-text.width + Theme.s3));
+        height: parent.height;
+        text: root.text; overflow: elide;
+        font-family: Theme.family; font-size: Theme.control;
+        color: root.tinted ? root.tone : Theme.bone-2;
+        vertical-alignment: center;
+    }
+    // The whole text when the line had to cut it.
+    TipArea {
+        width: line.x + line.width; height: parent.height;
+        tooltip: line.preferred-width > line.width ? root.text : "";
+    }
+}
+
+// What an empty page says: what is going on in capitals, and below it, in
+// plain words, what to do next.
+export component EmptyState inherits VerticalLayout {
+    in property <string> title;
+    in property <string> hint;
+    in property <bool> busy;
+    property <float> pulse: root.busy && Theme.motion
+        ? 0.45 + 0.55 * Math.abs(Math.sin(animation-tick() / Theme.t-pulse * 180deg)) : 1;
+    vertical-stretch: 1;
+    alignment: center;
+    spacing: Theme.s2;
+    padding: Theme.s5;
+    Caps {
+        horizontal-alignment: center;
+        text: root.title;
+        font-size: Theme.control;
+        letter-spacing: Theme.tracking-c;
+        color: Theme.bone-2;
+        opacity: root.pulse;
+    }
+    if root.hint != "": HorizontalLayout {
+        alignment: center;
+        Text {
+            min-width: 0px; max-width: 440px; horizontal-stretch: 1;
+            text: root.hint;
+            wrap: word-wrap;
+            horizontal-alignment: center;
+            font-family: Theme.family; font-size: Theme.control; color: Theme.bone-3;
+        }
+    }
+}
+
+// The SOULSEEK key at the end of a Beatport or Spotify track: writes that
+// track's search in Soulseek and goes there. The line whose search is the one
+// waiting in Soulseek keeps it lit, so coming back shows which track went.
+export component HandoffKey inherits Rectangle {
+    // Test / screen-reader id of the key.
+    in property <string> a11y;
+    // This line's search is the one in Soulseek's field now.
+    in property <bool> sent;
+    callback clicked();
+    height: 20px;
+    border-radius: Theme.r-control;
+    background: root.sent ? (touch.has-hover ? Theme.live.brighter(10%) : Theme.live)
+        : touch.pressed ? Theme.plate-raised.darker(10%)
+        : touch.has-hover ? Theme.plate-raised : Theme.plate;
+    border-width: root.sent ? 0px : Theme.hair;
+    border-color: touch.has-hover ? Theme.live : Theme.rule;
+    animate background { duration: Theme.t-press; easing: Theme.ease; }
+    Caps {
+        y: touch.pressed ? 1px : 0px;
+        width: parent.width; height: parent.height;
+        horizontal-alignment: center; vertical-alignment: center;
+        text: "SOULSEEK ›";
+        font-weight: Theme.weight-semi;
+        color: root.sent ? Theme.ink-on : Theme.live;
+    }
+    touch := TipArea {
+        accessible-id: root.a11y;
+        accessible-role: AccessibleRole.button;
+        accessible-label: @tr("Search this track in Soulseek");
+        tooltip: root.sent ? @tr("This track's search is the one waiting in Soulseek")
+            : @tr("Write this track's search in Soulseek and go there");
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}

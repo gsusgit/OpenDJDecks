@@ -192,6 +192,9 @@ export component RailItem inherits Rectangle {
     in property <bool> marked;
     in property <bool> enabled: true;
     in property <color> tone: Theme.bone-2;
+    // Something under way behind this source (Soulseek downloading): a small
+    // dot in its corner, seen from any section.
+    in property <bool> busy;
     // Narrow rail: the sign instead of the word (the word is the tooltip's
     // first line and the accessible description).
     in property <string> icon;
@@ -231,6 +234,13 @@ export component RailItem inherits Rectangle {
         color: !root.enabled ? Theme.bone-3 : root.current ? Theme.ground : Theme.bone-3;
         horizontal-alignment: center; vertical-alignment: center;
     }
+    if root.busy: Rectangle {
+        x: parent.width - 10px; y: 6px; width: 6px; height: 6px;
+        border-radius: 3px;
+        background: Theme.attention;
+        border-width: 1px;
+        border-color: root.current ? Theme.bone : Theme.ground-band;
+    }
     touch := TipArea { tooltip: root.show-icon ? root.label + " — " + root.tooltip : root.tooltip; command: root.command; enabled: root.enabled; mouse-cursor: root.enabled ? pointer : default; clicked => { root.clicked(); } }
     KeyFocus { enabled: root.enabled; activate => { root.clicked(); } }
 }
@@ -240,6 +250,8 @@ export component RailItem inherits Rectangle {
 component NavRow inherits Rectangle {
     in property <string> label;
     in property <bool> selected;
+    // A count at the right ("" = none): the downloads still under way.
+    in property <string> badge;
     callback clicked();
     accessible-role: list-item;
     accessible-value: root.label;
@@ -252,11 +264,22 @@ component NavRow inherits Rectangle {
         background: Theme.attention;
     }
     Text {
-        x: 24px; width: parent.width - 36px; height: parent.height;
+        x: 24px; width: parent.width - 36px - (root.badge == "" ? 0px : 32px); height: parent.height;
         text: root.label; overflow: elide;
         font-family: Theme.family; font-size: Theme.body;
         color: root.selected ? Theme.bone : Theme.bone-2;
         vertical-alignment: center;
+    }
+    if root.badge != "": Rectangle {
+        x: parent.width - self.width - 8px; y: (parent.height - 16px) / 2;
+        width: max(20px, badge-text.preferred-width + 10px); height: 16px;
+        border-radius: 8px;
+        background: Theme.attention;
+        badge-text := Caps {
+            width: parent.width; height: parent.height;
+            horizontal-alignment: center; vertical-alignment: center;
+            text: root.badge; color: Theme.ink-on; font-weight: Theme.weight-semi;
+        }
     }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
@@ -297,6 +320,10 @@ export component Sidebar inherits Rectangle {
     // shows it in the page.
     in property <string> soulseek-view;
     callback soulseek-show(string);
+    // Downloads still under way: a count on Downloads and a dot on the rail.
+    in property <int> soulseek-active;
+    // Spotify connected: without it the column says where to connect.
+    in property <bool> spotify-signed-in: true;
     // BEATPORT: the lens on screen (charts, genres, lists, tracks…) and the
     // lens switch, moved here from the page's header.
     in property <string> beatport-lens;
@@ -421,6 +448,7 @@ export component Sidebar inherits Rectangle {
         for it[i] in root.rail-items: RailItem {
             row: Math.floor(i / 4); col: Math.mod(i, 4);
             accessible-id: it.a11y; label: it.label; icon: it.icon; iconic: true; tone: it.tone; tooltip: it.tip;
+            busy: i == 4 && root.soulseek-active > 0;
             current: root.rail-current(i);
             marked: root.rail-focus == i;
             clicked => { root.rail-click(i); }
@@ -438,6 +466,7 @@ export component Sidebar inherits Rectangle {
         spacing: 0px;
         for it[i] in root.rail-items: RailItem {
             accessible-id: it.a11y; label: it.label; icon: it.icon; iconic: root.tight; tone: it.tone; tooltip: it.tip;
+            busy: i == 4 && root.soulseek-active > 0;
             current: root.rail-current(i);
             marked: root.rail-focus == i;
             clicked => { root.rail-click(i); }
@@ -454,6 +483,12 @@ export component Sidebar inherits Rectangle {
             tooltip: @tr("Show the lists");
             clicked => { root.toggle-collapsed(); }
         }
+      }
+      // A hairline between the rail (the sections) and the middle panel (what
+      // the chosen section holds), so the two columns never read as one.
+      if !Theme.touch && !root.middle-hidden: Rectangle {
+          width: Theme.hair;
+          background: Theme.rule;
       }
       VerticalLayout {
         // Collapsed: only the source rail stays (more room for the list).
@@ -613,6 +648,16 @@ export component Sidebar inherits Rectangle {
                     alignment: start;
                     accessible-role: list;
                     accessible-id: "spotify.nav";
+                    // Not connected yet: say where it starts instead of an
+                    // empty column.
+                    if !root.spotify-signed-in: HorizontalLayout {
+                        padding-left: Theme.s3; padding-right: Theme.s3; padding-top: Theme.s1;
+                        Text {
+                            min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+                            text: @tr("Your lists show here once Spotify is connected in Preferences › Spotify.");
+                            font-family: Theme.family; font-size: Theme.control; color: Theme.bone-3; wrap: word-wrap;
+                        }
+                    }
                     for n in root.spotify-tree: SpotifyItem {
                         item: n;
                         selected: root.spotify-node == n.id;
@@ -634,6 +679,7 @@ export component Sidebar inherits Rectangle {
                     NavRow {
                         accessible-id: "soulseek.view.downloads";
                         label: @tr("Downloads");
+                        badge: root.soulseek-active > 0 ? "\{root.soulseek-active}" : "";
                         selected: root.soulseek-view == "downloads";
                         clicked => { root.soulseek-show("downloads"); }
                     }

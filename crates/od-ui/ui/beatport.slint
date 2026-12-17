@@ -8,6 +8,7 @@ import { ListView } from "std-widgets.slint";
 import { Theme } from "tokens.slint";
 import { Caps, Field, PlateButton, PageTitle } from "controls.slint";
 import { BeatportRow, BeatportChip } from "structs.slint";
+import { StatusLine, EmptyState, HandoffKey } from "library_kit.slint";
 
 // The columns, as positions and widths computed from the row's own width — the
 // way the Soulseek page does it. A layout with stretches let the header and the
@@ -81,6 +82,8 @@ component Line inherits Rectangle {
     callback clicked();
     // The last column's button, on a track: send this line to Soulseek.
     callback handoff();
+    // The search waiting in Soulseek (its key stays lit on this line).
+    in property <string> sent-search;
 
     height: Theme.row-height;
     background: root.item.selected ? (touch.has-hover ? Theme.plate-raised : Theme.plate)
@@ -155,22 +158,12 @@ component Line inherits Rectangle {
         vertical-alignment: center;
     }
     // The last column of a track: its handoff, on its own line.
-    if root.item.kind == "track": Rectangle {
-        x: BeatportCols.count-x(root.width); y: (parent.height - 18px) / 2;
-        width: BeatportCols.count-w(root.width) - 10px; height: 18px;
-        background: handoff-touch.has-hover ? Theme.plate-raised : Theme.plate;
-        border-radius: 3px;
-        Caps {
-            width: parent.width; height: parent.height;
-            horizontal-alignment: center; vertical-alignment: center;
-            text: "SOULSEEK"; color: Theme.live;
-        }
-        handoff-touch := TouchArea {
-            accessible-id: "beatport.row\{root.index}.handoff";
-            accessible-role: AccessibleRole.button;
-            accessible-label: @tr("Search this track in Soulseek");
-            clicked => { root.handoff(); }
-        }
+    if root.item.kind == "track": HandoffKey {
+        x: BeatportCols.count-x(root.width); y: (parent.height - self.height) / 2;
+        width: BeatportCols.count-w(root.width) - 10px;
+        a11y: "beatport.row\{root.index}.handoff";
+        sent: root.sent-search != "" && root.item.search == root.sent-search;
+        clicked => { root.handoff(); }
     }
 
     // A record: its name, who made it, where it comes out, its tempo, its year
@@ -311,6 +304,9 @@ export component BeatportPage inherits VerticalLayout {
     // The lenses of the genre on screen, and its sub-genres.
     in property <[BeatportChip]> chips;
     in property <[BeatportRow]> rows;
+    // The search waiting in Soulseek's field: the line it came from keeps
+    // its SOULSEEK key lit.
+    in property <string> sent;
 
     callback search();
     callback load(string);
@@ -389,13 +385,12 @@ export component BeatportPage inherits VerticalLayout {
     }
 
     // How the list is going, or why it is not.
-    Text {
-        accessible-id: "beatport.line"; accessible-role: AccessibleRole.text;
-        accessible-value: root.line;
-        min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
-        text: root.line; overflow: elide;
-        font-family: Theme.family; font-size: Theme.control;
-        color: root.signed-in ? Theme.bone-2 : Theme.attention;
+    StatusLine {
+        a11y: "beatport.line";
+        text: root.line;
+        tone: root.busy || !root.signed-in ? Theme.attention : Theme.live;
+        tinted: !root.signed-in;
+        busy: root.busy;
     }
 
     if root.rows.length > 0: HeaderLine { lens: root.lens; }
@@ -406,21 +401,20 @@ export component BeatportPage inherits VerticalLayout {
         for row[i] in root.rows: Line {
             item: row;
             index: i;
+            sent-search: root.sent;
             clicked => { root.select-row(i); }
             handoff => { root.handoff(i); }
         }
     }
 
     // What is left when the list is empty: where to start.
-    if root.rows.length == 0: VerticalLayout {
-        vertical-stretch: 1;
-        alignment: center;
-        spacing: Theme.s2;
-        Caps {
-            horizontal-alignment: center;
-            text: root.busy ? @tr("ASKING BEATPORT…")
-                : root.signed-in ? @tr("PICK A CHART OR A GENRE, OR SEARCH")
-                : @tr("SIGN IN FROM PREFERENCES › BEATPORT");
-        }
+    if root.rows.length == 0: EmptyState {
+        busy: root.busy;
+        title: root.busy ? @tr("ASKING BEATPORT…")
+            : root.signed-in ? @tr("PICK A CHART OR A GENRE, OR SEARCH")
+            : @tr("SIGN IN FROM PREFERENCES › BEATPORT");
+        hint: root.busy ? ""
+            : root.signed-in ? @tr("Charts, Genres and Lists are on the left. SOULSEEK › on a track writes its search in Soulseek.")
+            : @tr("Use your own Beatport account: the catalogue is read with it, nothing is bought.");
     }
 }

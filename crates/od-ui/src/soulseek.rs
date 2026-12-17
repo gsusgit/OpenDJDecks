@@ -346,6 +346,11 @@ pub(crate) struct Runtime {
     dir_synced: Option<String>,
     /// Why the last action failed.
     pub error: String,
+    /// What just happened that is worth a word on the search's line: a file
+    /// queued, or a search written from Beatport or Spotify ("" = nothing).
+    pub note: String,
+    /// The field was written by a handoff and not searched yet.
+    pub handed: bool,
     /// Files already taken, so a poll adds only what is new.
     seen: HashSet<(String, String)>,
     /// (peer, remote name) of the transfers that are ours.
@@ -374,6 +379,8 @@ impl Default for Runtime {
             directory: String::new(),
             dir_synced: None,
             error: String::new(),
+            note: String::new(),
+            handed: false,
             seen: HashSet::new(),
             mine: HashSet::new(),
             polled: None,
@@ -444,12 +451,96 @@ pub(crate) fn view(phase: &Phase) -> (&'static str, String) {
     }
 }
 
+/// Where the search stands, for the page's colours and words (pure):
+/// "error" | "searching" | "handed" | "queued" | "idle" | "empty" |
+/// "filtered" | "done".
+pub(crate) fn search_state(rt: &Runtime) -> &'static str {
+    if !rt.error.is_empty() {
+        return "error";
+    }
+    match &rt.search {
+        Search::Collecting { .. } => "searching",
+        _ if rt.handed => "handed",
+        _ if !rt.note.is_empty() && !rt.hits.is_empty() => "queued",
+        Search::Idle => "idle",
+        Search::Done { .. } => {
+            if rt.hits.is_empty() {
+                "empty"
+            } else if !rt.hits.iter().any(|h| h.passes(rt.filter)) {
+                "filtered"
+            } else {
+                "done"
+            }
+        }
+    }
+}
+
+/// What a result line says about our download of that very file: its state,
+/// a short word for the SLOT column and how far it is ("" = not taken).
+fn taken(t: &Transfer) -> (&'static str, String, f32) {
+    let row = transfer_row(t);
+    let text = match &t.state {
+        TransferState::Queued(_) => od_i18n::tr("QUEUED").to_string(),
+        TransferState::Running { .. } => format!("{} %", (row.progress * 100.0).round() as u32),
+        TransferState::Paused { .. } => od_i18n::tr("PAUSED").to_string(),
+        TransferState::Done => od_i18n::tr("DONE").to_string(),
+        TransferState::Failed(_) => od_i18n::tr("FAILED").to_string(),
+        TransferState::Cancelled => String::new(),
+    };
+    let state = match &t.state {
+        TransferState::Queued(_) => "queued",
+        TransferState::Running { .. } => "running",
+        TransferState::Paused { .. } => "paused",
+        TransferState::Done => "done",
+        TransferState::Failed(_) => "failed",
+        TransferState::Cancelled => "cancelled",
+    };
+    (state, text, row.progress)
+}
+
+/// The line under the Downloads title: how many are under way, done,
+/// failed and cancelled ("" with no downloads).
+fn downloads_line(transfers: &[Transfer]) -> String {
+    let count = |f: fn(&TransferState) -> bool| transfers.iter().filter(|t| f(&t.state)).count();
+    let active = count(|s| s.active());
+    let done = count(|s| matches!(s, TransferState::Done));
+    let failed = count(|s| matches!(s, TransferState::Failed(_)));
+    let cancelled = count(|s| matches!(s, TransferState::Cancelled));
+    let mut parts = Vec::new();
+    if active > 0 {
+        parts.push(od_i18n::trf("{} under way", &[&active]));
+    }
+    if done > 0 {
+        parts.push(od_i18n::trf("{} done", &[&done]));
+    }
+    if failed > 0 {
+        parts.push(od_i18n::trf("{} failed", &[&failed]));
+    }
+    if cancelled > 0 {
+        parts.push(od_i18n::trf("{} cancelled", &[&cancelled]));
+    }
+    parts.join(" · ")
+}
+
+/// A handoff from Beatport or Spotify wrote the field: the line says so and
+/// SEARCH waits, lit, for him to press it (nothing searches by itself).
+pub(crate) fn handed(app: &App, from: &str) {
+    {
+        let mut rt = app.soulseek.borrow_mut();
+        rt.error.clear();
+        rt.note = od_i18n::trf("Written from {}: press Enter or SEARCH", &[&from]);
+        rt.handed = true;
+    }
+    refresh(app);
+}
+
 /// The search's line under the field (pure).
 pub(crate) fn search_text(rt: &Runtime) -> String {
     if !rt.error.is_empty() {
         return rt.error.clone();
     }
     match &rt.search {
+        Search::Idle if !rt.note.is_empty() => rt.note.clone(),
         Search::Idle => od_i18n::tr("Type what you are looking for and press SEARCH.").to_string(),
         Search::Collecting { .. } => od_i18n::trf(
             "Searching… {} files from {} peers",
@@ -457,12 +548,17 @@ pub(crate) fn search_text(rt: &Runtime) -> String {
         ),
         Search::Done { .. } => {
             let shown = rt.hits.iter().filter(|h| h.passes(rt.filter)).count();
-            if rt.hits.is_empty() {
+            let base = if rt.hits.is_empty() {
                 od_i18n::tr("Nothing answered this search.").to_string()
             } else if shown < rt.hits.len() {
                 od_i18n::trf("{} of {} files match the filter", &[&shown, &rt.hits.len()])
             } else {
                 od_i18n::trf("{} files from {} peers", &[&rt.hits.len(), &rt.peers.len()])
+            };
+            if rt.note.is_empty() {
+                base
+            } else {
+                format!("{base} · {}", rt.note)
             }
         }
     }
@@ -597,6 +693,8 @@ pub(crate) fn search(app: &App) {
         rt.selected = None;
         rt.visible.clear();
         rt.error.clear();
+        rt.note.clear();
+        rt.handed = false;
         rt.search = Search::Collecting {
             query: query.clone(),
             until: Instant::now() + WINDOW,
@@ -694,6 +792,9 @@ pub(crate) fn download(app: &App) {
         rt.mine.insert(key.clone());
         rt.transfers_polled = None;
         rt.error.clear();
+        // The feedback of the double click: said on the line, and the
+        // result line itself turns QUEUED (refresh).
+        rt.note = od_i18n::trf("Queued: {}. Follow it in Downloads", &[&hit.title]);
     }
     let socket = socket(app);
     let tx = app.soulseek.borrow().tx.clone();
@@ -1091,7 +1192,7 @@ fn apply(app: &App, msg: Msg) -> bool {
 /// Pushes the results and the transfers into the tab, and the connection's
 /// state and settings into the Preferences page.
 pub(crate) fn refresh(app: &App) {
-    let (transfers, line, searching, flac, kbps) = {
+    let (transfers, line, searching, flac, kbps, state, active, finished, summary) = {
         let mut rt = app.soulseek.borrow_mut();
         let selected = rt.selected.as_ref();
         let mut visible = Vec::new();
@@ -1101,6 +1202,13 @@ pub(crate) fn refresh(app: &App) {
                 continue;
             }
             visible.push(i);
+            let (taken_state, taken_text, taken_progress) = rt
+                .transfers
+                .iter()
+                .rev()
+                .find(|t| t.username == h.username && t.filename == h.file.name)
+                .map(taken)
+                .unwrap_or(("", String::new(), 0.0));
             rows.push(crate::SoulseekRow {
                 title: h.title.clone().into(),
                 artist: h.artist.clone().into(),
@@ -1117,6 +1225,9 @@ pub(crate) fn refresh(app: &App) {
                 .into(),
                 unsupported: h.unsupported,
                 selected: selected.is_some_and(|(u, n)| u == &h.username && n == &h.file.name),
+                taken: taken_state.into(),
+                taken_text: taken_text.into(),
+                taken_progress,
             });
         }
         rt.visible = visible;
@@ -1127,6 +1238,10 @@ pub(crate) fn refresh(app: &App) {
             matches!(rt.search, Search::Collecting { .. }),
             rt.filter.flac,
             rt.filter.kbps320,
+            search_state(&rt),
+            rt.transfers.iter().filter(|t| t.state.active()).count(),
+            rt.transfers.iter().filter(|t| !t.state.active()).count(),
+            downloads_line(&rt.transfers),
         )
     };
     app.ui.set_soulseek_transfers(model(transfers));
@@ -1134,6 +1249,10 @@ pub(crate) fn refresh(app: &App) {
     app.ui.set_soulseek_searching(searching);
     app.ui.set_soulseek_flac(flac);
     app.ui.set_soulseek_kbps(kbps);
+    app.ui.set_soulseek_search_state(state.into());
+    app.ui.set_soulseek_active(active as i32);
+    app.ui.set_soulseek_finished(finished as i32);
+    app.ui.set_soulseek_downloads_line(summary.into());
     crate::preferences::refresh_soulseek(app);
 }
 

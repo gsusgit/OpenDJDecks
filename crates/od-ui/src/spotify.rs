@@ -487,6 +487,7 @@ pub(crate) fn handoff(app: &App) {
     app.ui.set_soulseek_query(what.into());
     app.ui.set_soulseek_view("search".into());
     app.ui.invoke_select_section("soulseek".into());
+    crate::soulseek::handed(app, "Spotify");
 }
 
 /// Drains the workers' answers; called from the engine's tick.
