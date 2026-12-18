@@ -1237,20 +1237,6 @@ pub(crate) fn wire(app: &Rc<App>) {
         }
         refresh_tree(&a);
     }));
-    // The Explorer source of the rail: every root opens one level, so its
-    // folders are one click away.
-    ui.on_explorer_open_roots(handler!(app, |a| {
-        {
-            let mut st = a.state.borrow_mut();
-            let roots: Vec<PathBuf> = st.explorer.roots.clone();
-            for r in roots {
-                if !st.explorer.expanded.contains(&r) {
-                    st.explorer.expand(&r);
-                }
-            }
-        }
-        refresh_tree(&a);
-    }));
     ui.on_explorer_set_recursive(handler!(app, |a, on: bool| set_recursive(&a, on)));
 }
 

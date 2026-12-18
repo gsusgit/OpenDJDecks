@@ -19,9 +19,10 @@ reference_path = [
   "click the folder name (lists its audio files)",
   "drag the file onto deck 1",
 ]
-target_steps = 3
+target_steps = 4
 opendjdecks_path = [
-  "click Explorer in the source rail (scrolls the tree to the Explorer and opens every root one level)",
+  "click Explorer in the source rail (the locations stay collapsed)",
+  "click Home (opens that location)",
   "click the folder",
   "double-click the file (loads into the free deck, imports and analyses it in the background)",
 ]
