@@ -10,3 +10,9 @@
 .claude/
 docs/ux-study/
 *.po~
+
+# Notas locales: guía de agentes, capturas del MX2 y medidas de rendimiento.
+/AGENTS.md
+/mx2-captura/
+/perf-medidas/
+/target-perf/
