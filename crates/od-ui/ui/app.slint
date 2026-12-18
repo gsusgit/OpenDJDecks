@@ -403,7 +403,6 @@ export component AppWindow inherits Window {
     in property <length> chrome-inset;
     callback window-drag();
     callback window-zoom();
-    callback explorer-open-roots();
     // Prepare player: time left, loop / quantize state of the preview, the
     // jump size and the zoom of the enlarged waveform, and its actions.
     in property <string> track-remaining;
@@ -1034,7 +1033,6 @@ export component AppWindow inherits Window {
                         explorer-selected: root.explorer-selected;
                         explorer-select(i) => { root.explorer-select(i); }
                         explorer-toggle(i) => { root.explorer-toggle(i); }
-                        explorer-open-roots => { root.explorer-open-roots(); }
                         select-node(id) => { root.select-node(id); }
                         toggle-node(id) => { root.toggle-node(id); }
                         remove-node(id) => { root.remove-node(id); }

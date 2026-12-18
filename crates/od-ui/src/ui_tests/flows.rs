@@ -85,9 +85,9 @@ fn load_from_explorer() {
     let before = ui.fx.lib().track_count().unwrap();
     assert!(!deck_title(&ui, 1).contains("Outside"));
     ui.steps.set(0);
-    // The Explorer source of the rail scrolls the tree to the Explorer and
-    // opens its roots one level, so the folder is listed right away.
+    // FILES lists the roots collapsed. Home opens on click, then the folder.
     ui.click("browser.rail.explorer");
+    ui.click("browser.tree.home");
     let crate_row = ui
         .by_value("browser.tree.folder", "Crate")
         .map(|x| x.1)

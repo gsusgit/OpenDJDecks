@@ -73,11 +73,9 @@ component ExplorerItem inherits Rectangle {
     callback clicked();
     callback toggled();
     height: Theme.touch ? 44px : 26px;
-    background: touch.has-hover ? Theme.plate : transparent;
-    if root.selected: Rectangle {
-        x: 0; y: parent.height / 2 - 1px; width: 8px; height: 2px;
-        background: Theme.attention;
-    }
+    // Selected row: a raised plate. Lighter than the band in the dark theme,
+    // a step of paper in the light one. Hover stays the flatter plate.
+    background: root.selected ? Theme.plate-raised : touch.has-hover ? Theme.plate : transparent;
     property <length> indent: 24px + root.item.depth * 14px;
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
     if root.item.has-children: Rectangle {
@@ -118,11 +116,7 @@ component SpotifyItem inherits Rectangle {
     callback clicked();
     callback toggled();
     height: Theme.touch ? 44px : 26px;
-    background: touch.has-hover ? Theme.plate : transparent;
-    if root.selected: Rectangle {
-        x: 0; y: parent.height / 2 - 1px; width: 8px; height: 2px;
-        background: Theme.attention;
-    }
+    background: root.selected ? Theme.plate-raised : touch.has-hover ? Theme.plate : transparent;
     property <length> indent: 24px + root.item.depth * 14px;
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
     if root.item.has-children: Rectangle {
@@ -246,7 +240,7 @@ export component RailItem inherits Rectangle {
 }
 
 // One row of the middle panel's BEATPORT navigation: the rhythm of the
-// tree rows, a rail tick when it is the lens on screen.
+// tree rows, a raised plate when it is the lens on screen.
 component NavRow inherits Rectangle {
     in property <string> label;
     in property <bool> selected;
@@ -258,11 +252,7 @@ component NavRow inherits Rectangle {
     accessible-item-selectable: true;
     accessible-item-selected: root.selected;
     height: Theme.touch ? 44px : 26px;
-    background: touch.has-hover ? Theme.plate : transparent;
-    if root.selected: Rectangle {
-        x: 0; y: parent.height / 2 - 1px; width: 8px; height: 2px;
-        background: Theme.attention;
-    }
+    background: root.selected ? Theme.plate-raised : touch.has-hover ? Theme.plate : transparent;
     Text {
         x: 24px; width: parent.width - 36px - (root.badge == "" ? 0px : 32px); height: parent.height;
         text: root.label; overflow: elide;
@@ -293,7 +283,6 @@ export component Sidebar inherits Rectangle {
     in property <int> explorer-selected: -1;
     callback explorer-select(int);
     callback explorer-toggle(int);
-    callback explorer-open-roots();
     callback select-node(int);
     callback toggle-node(int);
     callback add-to-node(int);
@@ -409,7 +398,6 @@ export component Sidebar inherits Rectangle {
         }
         if (i == 2) {
             if (root.section != "library") { root.select-section("library"); }
-            root.explorer-open-roots();
             root.view = "files";
         }
         if (i == 3) {
@@ -462,7 +450,12 @@ export component Sidebar inherits Rectangle {
       // Source rail (UX §1.6 order, without the streaming and cloud sources).
       if !Theme.touch: VerticalLayout {
         width: root.tight ? 44px : Theme.rail;
-        padding-top: 0px;
+        // 8 px in from the sides, 4 px from the top and bottom. Each pill
+        // already keeps 2 px above and below, so neighbours stay 4 px apart.
+        padding-left: Theme.s2;
+        padding-right: Theme.s2;
+        padding-top: Theme.s1;
+        padding-bottom: Theme.s1;
         spacing: 0px;
         for it[i] in root.rail-items: RailItem {
             accessible-id: it.a11y; label: it.label; icon: it.icon; iconic: root.tight; tone: it.tone; tooltip: it.tip;

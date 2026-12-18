@@ -64,17 +64,13 @@ export component TreeItem inherits Rectangle {
     // Something was dropped after dragging this node: DragState.target.
     callback dropped(int);
     height: Theme.touch ? 44px : 26px;
-    background: touch.has-hover ? Theme.plate : transparent;
+    // Selected row: a raised plate. Lighter than the band in the dark theme,
+    // a step of paper in the light one. Hover stays the flatter plate.
+    background: root.selected ? Theme.plate-raised : touch.has-hover ? Theme.plate : transparent;
     // Library nodes can be dragged to a new place in the tree.
     property <bool> draggable: root.labelled && root.item.id >= 0;
     // Lists that take dropped tracks.
     property <bool> takes-tracks: root.item.kind == "playlist" || root.item.kind == "set" || root.item.kind == "taglist";
-
-    // Selection is a rail tick, not a fill.
-    if root.selected: Rectangle {
-        x: 0; y: parent.height / 2 - 1px; width: 8px; height: 2px;
-        background: Theme.attention;
-    }
     property <length> indent: 24px + root.item.depth * 14px;
 
     if root.item.has-children: Rectangle {
