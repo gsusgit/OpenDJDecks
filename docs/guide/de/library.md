@@ -57,7 +57,7 @@ bpm 120-126, key 8A~, genre house, rating >= 3, added < 30d
 
 Drücke `⌘F` und tippe; die Liste wird beim Tippen enger. Du kannst auch einfach lostippen, nachdem du eine Zeile angeklickt hast: Buchstaben und Ziffern gehen direkt in die Suche. Dass die Liste die Tasten hat, zeigt eine helle Linie an ihrem linken Rand; `Esc` gibt die Tasten an die Decks zurück.
 
-Die Suche verzeiht Tippfehler und findet Wörter in Titel, Artist und Album, auch übergreifend (`nova drive` findet *Night Drive* von *Nova Lines*), dazu in Genre, Label, Remixer und Kommentar so, wie sie getippt sind. In Wörtern mit vier bis sieben Buchstaben ist ein Tippfehler erlaubt, in längeren zwei. Die besten Treffer stehen oben: ein Treffer im Titel vor einem im Artist, ein ganzes Wort vor einem Wortteil. Ein Klick auf einen Spaltenkopf sortiert die Treffer stattdessen nach dieser Spalte.
+Die Suche findet Wörter in Titel, Artist und Album, auch übergreifend (`nova drive` findet *Night Drive* von *Nova Lines*), dazu in Genre, Label, Remixer und Kommentar so, wie sie getippt sind. Ein Wort zählt ganz, als Wortanfang oder als Teil eines Wortes; ein falscher Buchstabe trifft nichts. Die besten Treffer stehen oben: ein Treffer im Titel vor einem im Artist, ein ganzes Wort vor einem Wortteil. Ein Klick auf einen Spaltenkopf sortiert die Treffer stattdessen nach dieser Spalte.
 
 - `↓` und `↑` in der Suche bewegen sich durch die Treffer.
 - `Return` lädt den besten Treffer oder die Zeile, zu der du gegangen bist: auf ein freies Deck in Perform, in den Player in Prepare, wo er gleich spielt. In Perform gehen die Deck-Tasten direkt nach dem Laden wieder.

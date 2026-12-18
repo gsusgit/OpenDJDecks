@@ -57,7 +57,7 @@ bpm 120-126, key 8A~, genre house, rating >= 3, added < 30d
 
 Press `⌘F` and type; the list narrows as you type. You can also just start typing after clicking a row: letters and digits go straight into the search. The list shows it has the keys with a light line along its left edge; `Esc` gives the keys back to the decks.
 
-The search forgives typos and finds words in the title, artist and album, also across them (`nova drive` finds *Night Drive* by *Nova Lines*), and in genre, label, remixer and comment as typed. One typo is allowed in words of four to seven letters, two in longer ones. The best matches come first: a match in the title before one in the artist, a whole word before a part of one. Click a column header to sort the results by that column instead.
+The search finds words in the title, artist and album, also across them (`nova drive` finds *Night Drive* by *Nova Lines*), and in genre, label, remixer and comment as typed. A word matches whole, as the start of a word, or as a part of one; a wrong letter matches nothing. The best matches come first: a match in the title before one in the artist, a whole word before a part of one. Click a column header to sort the results by that column instead.
 
 - `↓` and `↑` in the search move through the results.
 - `Return` loads the top hit, or the row you moved to: into a free deck in Perform, into the player in Prepare, where it starts playing. In Perform the deck keys work again right after the load.

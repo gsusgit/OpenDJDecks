@@ -382,7 +382,7 @@ impl ExplorerState {
     }
 
     /// Applies the search box to the open folder: `files` keeps the files
-    /// that match (the lists' fuzzy matching over title, artist, album,
+    /// that match (the same matching as the lists, over title, artist, album,
     /// genre, label, comment and file name), the others wait in `hidden`.
     /// The selection stays on the same files; the caller sorts afterwards.
     /// Without a search and without hidden files there is nothing to do.

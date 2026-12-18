@@ -604,7 +604,7 @@ fn search_speed_on_50k_tracks() {
 }
 
 /// [63] The kept search base gives the same rows, in the same order, as a
-/// full reload, for queries with typos, filters and other sorts; anything
+/// full reload, for queries, filters and other sorts; anything
 /// but the search drops it.
 #[test]
 fn search_base_matches_a_full_reload() {

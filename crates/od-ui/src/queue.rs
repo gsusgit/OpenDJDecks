@@ -218,7 +218,7 @@ fn selected(app: &App) -> Vec<TrackId> {
 }
 
 /// The library track a request names, if one matches every word of it
-/// (the best by the fuzzy search's score).
+/// (the best by the list search's score; a wrong letter does not match).
 pub(crate) fn match_request(lib: &od_library::Library, text: &str) -> Option<TrackId> {
     // "Artist - Title", "Artist – Title" and "Title by Artist" alike.
     let q = crate::browser::fuzzy::Query::new(&text.replace(['-', '–', '—'], " "));

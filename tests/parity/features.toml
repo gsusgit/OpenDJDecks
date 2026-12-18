@@ -4511,15 +4511,15 @@ note = "Double-click and Return: the free deck (or the fixed LOAD TO deck) in Pe
 [[feature]]
 id = "browser-fuzzy-search"
 area = "browser"
-name = "Fuzzy search: typos forgiven, words across title, artist and album, best matches first; typing in the list searches, arrows move, Return loads the top hit"
+name = "Search: words across title, artist and album, a wrong letter matches nothing, best matches first; typing in the list searches, arrows move, Return loads the top hit"
 scope = "in"
 status = "done"
 prio = "P2"
 tests = [
-  "od-ui::browser::fuzzy::tests::typos_are_forgiven_by_word_length",
+  "od-ui::browser::fuzzy::tests::a_wrong_letter_is_not_a_match",
   "od-ui::browser::fuzzy::tests::every_word_has_to_match_somewhere",
   "od-ui::browser::fuzzy::tests::good_matches_rank_first",
-  "od-ui::ui_tests::browser_craft::fuzzy_search_ranks_and_forgives_typos",
+  "od-ui::ui_tests::browser_craft::search_ranks_exact_words_and_rejects_a_wrong_letter",
   "od-ui::ui_tests::browser_craft::typing_in_the_list_searches_and_return_plays_the_top_hit_in_prepare",
   "od-ui::ui_tests::browser_craft::arrows_from_the_search_and_return_load_to_the_free_deck_in_perform",
 ]
@@ -4764,7 +4764,7 @@ tests = [
 ]
 evidence = ["crates/od-ui/src/queue.rs::match_request"]
 spec = "Roadmap [29]"
-note = "Matched with the fuzzy search's scoring (typos forgiven; the best score wins). An unmatched request stays as a note until MATCH takes the track selected in the browser"
+note = "Matched with the list search's scoring (a wrong letter does not match; the best score wins). An unmatched request stays as a note until MATCH takes the track selected in the browser"
 
 [[feature]]
 id = "browser-do-not-play"
@@ -4820,7 +4820,7 @@ status = "done"
 prio = "P2"
 tests = [
   "od-ui::ui_tests::dj_craft::search_base_matches_a_full_reload",
-  "od-ui::ui_tests::browser_craft::fuzzy_search_ranks_and_forgives_typos",
+  "od-ui::ui_tests::browser_craft::search_ranks_exact_words_and_rejects_a_wrong_letter",
 ]
 evidence = ["crates/od-ui/src/browser/tracks.rs::load_rows_search", "crates/od-ui/src/browser/fuzzy.rs::Folded"]
 spec = "Roadmap [63]"
