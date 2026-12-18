@@ -522,11 +522,23 @@ fn fx_sections_drive_their_tempo_fx_unit() {
         // Echo Out while held.
         assert_eq!(
             s.handle_hid_report(&buttons(&[b[3]])).actions,
-            vec![fx(unit, TempoFxAction::Release(true))]
+            vec![fx(
+                unit,
+                TempoFxAction::Release {
+                    kind: ReleaseFxKind::EchoOut,
+                    on: true,
+                }
+            )]
         );
         assert_eq!(
             s.handle_hid_report(&buttons(&[])).actions,
-            vec![fx(unit, TempoFxAction::Release(false))]
+            vec![fx(
+                unit,
+                TempoFxAction::Release {
+                    kind: ReleaseFxKind::EchoOut,
+                    on: false,
+                }
+            )]
         );
         // Shift + 2 / 3: previous / next effect.
         s.handle_hid_report(&buttons(&[shift]));
@@ -564,5 +576,61 @@ fn browser_view_and_preview_keys() {
             matches!(a[..], [ControlAction::Browse(BrowseAction::Preview)]),
             "byte 0x{byte:02X} mask 0x{mask:02X}: {a:?}"
         );
+    }
+}
+
+/// SHIFT + PLAY on the MX2 is brake on that deck's Tempo FX unit while
+/// held; letting SHIFT go before PLAY still releases the brake, and
+/// play/pause does not fire.
+#[test]
+fn shift_play_brakes_and_releases_even_if_shift_goes_first() {
+    let brake = |unit, on| {
+        ControlAction::TempoFx {
+            unit,
+            action: TempoFxAction::Release {
+                kind: ReleaseFxKind::Brake,
+                on,
+            },
+        }
+    };
+    for (dk, shift, play) in [(1u8, (0x02, 0x10), (0x04, 0x20)), (2, (0x06, 0x04), (0x08, 0x08))] {
+        let mut s = mx2();
+        s.handle_hid_report(&buttons(&[]));
+        // PLAY alone: play/pause, release silent.
+        assert_eq!(
+            s.handle_hid_report(&buttons(&[play])).actions,
+            vec![deck(dk, DeckAction::PlayPause)]
+        );
+        assert!(s.handle_hid_report(&buttons(&[])).actions.is_empty());
+        // SHIFT + PLAY alone (without shift) still play/pause.
+        s.handle_hid_report(&buttons(&[shift]));
+        assert_eq!(
+            s.handle_hid_report(&buttons(&[shift, play])).actions,
+            vec![brake(dk, true)],
+            "deck {dk}: shift + play"
+        );
+        // SHIFT up first, then PLAY up: the brake is released.
+        assert!(s.handle_hid_report(&buttons(&[play])).actions.is_empty());
+        assert_eq!(
+            s.handle_hid_report(&buttons(&[])).actions,
+            vec![brake(dk, false)],
+            "deck {dk}: brake released"
+        );
+        // PLAY up before SHIFT.
+        s.handle_hid_report(&buttons(&[shift]));
+        assert_eq!(
+            s.handle_hid_report(&buttons(&[shift, play])).actions,
+            vec![brake(dk, true)]
+        );
+        assert_eq!(
+            s.handle_hid_report(&buttons(&[shift])).actions,
+            vec![brake(dk, false)]
+        );
+        s.handle_hid_report(&buttons(&[]));
+        // PLAY held, then SHIFT: no brake, and releasing PLAY is silent.
+        s.handle_hid_report(&buttons(&[play]));
+        assert!(s.handle_hid_report(&buttons(&[play, shift])).actions.is_empty());
+        assert!(s.handle_hid_report(&buttons(&[shift])).actions.is_empty());
+        s.handle_hid_report(&buttons(&[]));
     }
 }

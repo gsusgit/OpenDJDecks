@@ -156,7 +156,19 @@ report = 0x01
 byte = 0x04
 mask = 0x20
 deck = 1
+shift = false
 action = "deck.play_pause"
+
+# SHIFT + PLAY: brake on Tempo FX unit 1 while held.
+[[hid_input]]
+name = "Play/Pause (shift)"
+report = 0x01
+byte = 0x04
+mask = 0x20
+deck = 1
+shift = true
+action = "tempo_fx.release"
+args = { unit = 1, kind = "brake" }
 
 [[hid_input]]
 name = "Browse press"
@@ -562,7 +574,19 @@ report = 0x01
 byte = 0x08
 mask = 0x08
 deck = 2
+shift = false
 action = "deck.play_pause"
+
+# SHIFT + PLAY: brake on Tempo FX unit 2 while held.
+[[hid_input]]
+name = "Play/Pause (shift)"
+report = 0x01
+byte = 0x08
+mask = 0x08
+deck = 2
+shift = true
+action = "tempo_fx.release"
+args = { unit = 2, kind = "brake" }
 
 [[hid_input]]
 name = "Browse press"

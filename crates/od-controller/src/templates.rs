@@ -676,11 +676,31 @@ pub fn parse_action(name: &str, args: &Table) -> Result<ActionTemplate, MappingE
             let fx = move |action: TempoFxAction| ControlAction::TempoFx { unit, action };
             match n {
                 "tempo_fx.toggle" => (Button, on_press(move |_| fx(TempoFxAction::Toggle))),
-                "tempo_fx.release" => (
-                    Button,
-                    Box::new(move |_, v: InputValue| Some(fx(TempoFxAction::Release(v.pressed()))))
-                        as Producer,
-                ),
+                "tempo_fx.release" => {
+                    let kind = if a.t.contains_key("kind") {
+                        match a.str("kind")?.as_str() {
+                            "echo_out" => ReleaseFxKind::EchoOut,
+                            "brake" => ReleaseFxKind::Brake,
+                            "backspin" => ReleaseFxKind::Backspin,
+                            other => {
+                                return Err(a.err(format!(
+                                    "argument kind must be echo_out, brake or backspin, not {other}"
+                                )));
+                            }
+                        }
+                    } else {
+                        ReleaseFxKind::EchoOut
+                    };
+                    (
+                        Button,
+                        Box::new(move |_, v: InputValue| {
+                            Some(fx(TempoFxAction::Release {
+                                kind,
+                                on: v.pressed(),
+                            }))
+                        }) as Producer,
+                    )
+                }
                 "tempo_fx.level" => (
                     Absolute,
                     Box::new(move |_, v: InputValue| Some(fx(TempoFxAction::Level(v.unit()))))

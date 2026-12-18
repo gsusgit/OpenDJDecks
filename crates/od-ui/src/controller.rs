@@ -3,7 +3,7 @@
 use crate::app::App;
 use crate::{browser, decks, engine, fx, recorder, sampler};
 use od_controller::io::{ControllerEvent, ControllerManager};use od_controller::{
-    TempoFxAction, ChannelFxAction, ControlAction, ControlFeedback, CrossfaderSide, DeckAction,
+    ReleaseFxKind, TempoFxAction, ChannelFxAction, ControlAction, ControlFeedback, CrossfaderSide, DeckAction,
     DeckElement, FeedbackTarget, LedState, MixerAction, MixerElement, PadMode, SamplerAction,
     StemPart,
 };
@@ -450,8 +450,16 @@ pub(crate) fn channel_fx_by_name(name: &str) -> Option<usize> {
 fn tempo_fx_action(app: &App, u: usize, action: TempoFxAction) {
     match action {
         TempoFxAction::Toggle => fx::toggle_on(app, u),
-        // The momentary release button: echo out, as on the hardware.
-        TempoFxAction::Release(on) => fx::release(app, u, ExitFxKind::EchoOut, on),
+        // The momentary release button: echo out, as on the hardware,
+        // unless the mapping picks brake or backspin.
+        TempoFxAction::Release { kind, on } => {
+            let kind = match kind {
+                ReleaseFxKind::EchoOut => ExitFxKind::EchoOut,
+                ReleaseFxKind::Brake => ExitFxKind::VinylBrake,
+                ReleaseFxKind::Backspin => ExitFxKind::Backspin,
+            };
+            fx::release(app, u, kind, on);
+        }
         TempoFxAction::Level(v) => fx::send(app, u, TempoFxCommand::SetLevel(v)),
         TempoFxAction::Param(v) => fx::send(app, u, TempoFxCommand::SetParam(v)),
         TempoFxAction::BeatDown => fx::step_unit_beats(app, u, -1),
@@ -915,7 +923,7 @@ pub(crate) fn feedback(app: &App) {
             None,
             ControlFeedback::led(
                 FeedbackTarget::TempoFxRelease { unit },
-                state.tempo_fx[u].release.is_some(),
+                state.tempo_fx[u].release == Some(ExitFxKind::EchoOut),
             ),
         );
         for c in 1..=decks::DECKS as u8 {

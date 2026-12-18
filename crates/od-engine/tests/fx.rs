@@ -189,6 +189,8 @@ fn backspin_and_echo_out_release() {
 
     // Echo out: input cut, last beat echoed with decaying repeats.
     let mut rig = Rig::new(2);
+    // Without quantize Echo Out cuts at once, as it always did.
+    rig.send(Command::SetQuantize(false));
     rig.deck(0, DeckCommand::Load(burst_track(1, 20.0, BEAT - 3000)));
     rig.deck(0, DeckCommand::Play);
     render_frames(&mut rig, BEAT);
@@ -208,6 +210,64 @@ fn backspin_and_echo_out_release() {
     let e5 = rms(&out, 0, 5 * BEAT - 2700, 1800);
     assert!(e1 > 0.15, "first echo {e1}");
     assert!(e5 < e1 * 0.3 && e5 > 1e-4, "decaying {e5}");
+}
+
+/// Quantized Echo Out (3/4) pressed at beat 1.85 with a clap on beat 2.0:
+/// the clap plays dry, the dry signal is cut at 2.75 and the clap echoes
+/// from there on. Let go before 2.75: cancelled, no echo.
+#[test]
+fn quantized_echo_out_catches_the_target_beat() {
+    let echo = |on| TempoFxCommand::Release {
+        kind: ExitFxKind::EchoOut,
+        beats: 0.75,
+        on,
+    };
+    let at = |beat: f64| (beat * BEAT as f64).round() as usize;
+    let press_at = at(1.85) / BLOCK * BLOCK;
+
+    let mut rig = Rig::new(2);
+    rig.deck(0, DeckCommand::Load(burst_track(1, 20.0, 2 * BEAT)));
+    rig.deck(0, DeckCommand::Play);
+    let mut out = render_frames(&mut rig, press_at);
+    fx(&mut rig, 0, echo(true));
+    out.extend(render_frames(&mut rig, 4 * BEAT));
+    let dry = rms(&out, 0, at(2.0), 2400);
+    assert!(dry > 0.3, "the clap plays dry at beat 2: {dry}");
+    assert!(
+        rms(&out, 0, at(2.3), 2400) < 1e-4,
+        "dry and silent between the clap and the cut"
+    );
+    let e1 = rms(&out, 0, at(2.75), 2400);
+    let e2 = rms(&out, 0, at(3.5), 2400);
+    assert!(e1 > 0.3 * dry, "clap echoed at 2.75: {e1} vs dry {dry}");
+    assert!(e2 > 0.1 * dry && e2 < e1, "clap echoed again at 3.5: {e2}");
+    assert!(
+        rms(&out, 0, at(3.0), 2400) < 1e-4,
+        "no echo between 2.75 and 3.5"
+    );
+    let onset = (at(2.75) - 200..at(2.75) + 200)
+        .find(|&i| out[i * 2].abs() > 0.01)
+        .expect("first echo");
+    assert!(
+        (onset as i64 - at(2.75) as i64).abs() <= 130,
+        "cut and first echo at 2.75: onset {onset}"
+    );
+
+    let mut rig = Rig::new(2);
+    rig.deck(0, DeckCommand::Load(burst_track(1, 20.0, 2 * BEAT)));
+    rig.deck(0, DeckCommand::Play);
+    let mut out = render_frames(&mut rig, press_at);
+    fx(&mut rig, 0, echo(true));
+    let release_at = at(2.3) / BLOCK * BLOCK;
+    out.extend(render_frames(&mut rig, release_at - press_at));
+    fx(&mut rig, 0, echo(false));
+    out.extend(render_frames(&mut rig, 3 * BEAT));
+    assert_eq!(rig.state().tempo_fx[0].release, None);
+    assert!(rms(&out, 0, at(2.0), 2400) > 0.3, "the clap plays dry");
+    assert!(
+        rms(&out, 0, at(2.75), 2400) < 1e-4 && rms(&out, 0, at(3.5), 2400) < 1e-4,
+        "cancelled: no echo"
+    );
 }
 
 #[test]

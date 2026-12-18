@@ -54,6 +54,11 @@ pub struct ControllerSession {
     answer_until: Option<Instant>,
     /// The last HID input report per report ID.
     hid_last: HashMap<u8, Vec<u8>>,
+    /// HID buttons held down: the bindings that fired when the button went
+    /// down, per button (report ID, byte, size, mask). Its release goes to
+    /// those same bindings even if SHIFT changed while it was held, so a
+    /// held action (brake on SHIFT + PLAY) never gets stuck.
+    hid_held: HashMap<(u8, usize, u8, u32), Vec<usize>>,
 }
 
 /// How long after connecting the unit's answer to the position request
@@ -90,6 +95,7 @@ impl ControllerSession {
             last_deck_button: None,
             answer_until: None,
             hid_last: HashMap::new(),
+            hid_held: HashMap::new(),
         }
     }
 
@@ -280,7 +286,18 @@ impl ControllerSession {
             else {
                 continue;
             };
-            if let Some(want) = b.shift
+            let button = (b.decode == crate::hid::HidDecode::Button)
+                .then(|| (b.field.report, b.field.byte, b.field.size, b.field.mask));
+            // A button going down remembers the bindings that fire for it.
+            let held = match (button, iv) {
+                (Some(key), InputValue::Button { pressed: false, .. }) => self.hid_held.get(&key),
+                _ => None,
+            };
+            if let Some(held) = held {
+                if !held.contains(&idx) {
+                    continue;
+                }
+            } else if let Some(want) = b.shift
                 && self.shift_held(b.slot) != want
             {
                 continue;
@@ -321,7 +338,29 @@ impl ControllerSession {
                 verify: b.verify,
             });
             raw_actions.push(action);
+            if let (Some(key), InputValue::Button { pressed: true, .. }) = (button, iv) {
+                self.hid_held.entry(key).or_default().push(idx);
+            }
         }
+        // Buttons of this report that went up are no longer held.
+        self.hid_held.retain(|&(r, byte, size, mask), _| {
+            r != id
+                || !matches!(
+                    crate::hid::decode(
+                        &crate::hid::HidField {
+                            report: r,
+                            byte,
+                            size,
+                            mask,
+                        },
+                        crate::hid::HidDecode::Button,
+                        false,
+                        old.as_deref(),
+                        report,
+                    ),
+                    Some(InputValue::Button { pressed: false, .. })
+                )
+        });
         for a in raw_actions {
             self.module.on_action(&ctx, a, &mut res.actions);
         }

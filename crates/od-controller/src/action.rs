@@ -436,12 +436,25 @@ impl EqBand {
     }
 }
 
+/// Exit FX of a momentary release button (kind of tempo_fx.release).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReleaseFxKind {
+    #[default]
+    EchoOut,
+    Brake,
+    Backspin,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TempoFxAction {
     Toggle,
-    /// Momentary "release" style effect.
-    Release(bool),
+    /// Momentary "release" style effect (exit FX kind while held).
+    Release {
+        kind: ReleaseFxKind,
+        on: bool,
+    },
     Level(f32),
     /// Parameter of the current effect, −1..=1 (the screen's PARAM knob).
     Param(f32),
