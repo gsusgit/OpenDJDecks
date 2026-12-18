@@ -82,6 +82,17 @@ struct PendingJump {
     loop_range: Option<(f64, f64)>,
 }
 
+/// What a quantized reverse / censor starts once the playhead reaches the
+/// nearest beat line ahead (`Deck::pending_reverse`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum PendingReverse {
+    /// Reverse toggled on.
+    Reverse,
+    /// Censor, held (`None`) or timed for this many seconds, counted from
+    /// the actual start.
+    Censor(Option<f64>),
+}
+
 pub(crate) struct Deck {
     index: usize,
     sr: f64,
@@ -183,6 +194,11 @@ pub(crate) struct Deck {
     slip_diverged: bool,
 
     pending_jump: Option<PendingJump>,
+    /// Quantized reverse / censor waiting for the beat line ahead (frames).
+    pending_reverse: Option<(f64, PendingReverse)>,
+    /// Reverse toggle started with quantize: keeps the hidden slip position
+    /// and returns to it (in phase) when toggled off, like censor.
+    reverse_slip: bool,
 
     /// Stem levels set by the user (vocals, drums, bass, inst).
     stem_target: [f32; 4],
@@ -334,6 +350,8 @@ impl Deck {
             slip_pos: 0.0,
             slip_diverged: false,
             pending_jump: None,
+            pending_reverse: None,
+            reverse_slip: false,
             stem_target: [1.0; 4],
             stem_play: StemRamp::new(sample_rate),
             stem_feed: StemRamp::new(sample_rate),
@@ -509,6 +527,7 @@ impl Deck {
 
     /// Any positional discontinuity: the keylock stretcher must re-prime.
     fn jump_to(&mut self, frames: f64) {
+        self.pending_reverse = None;
         self.pos = frames.clamp(0.0, self.frames().max(0.0));
         self.kl_active = false;
         self.kl_priming = false;
@@ -530,7 +549,8 @@ impl Deck {
     /// action.
     fn update_slip(&mut self, was_active: bool) {
         let now_active = self.slip_action_active();
-        let slipping = self.slip || self.roll || self.roll_saved.is_some() || self.censor;
+        let slipping =
+            self.slip || self.roll || self.roll_saved.is_some() || self.censor || self.reverse_slip;
         if !was_active && now_active && slipping {
             self.slip_pos = self.pos;
             self.slip_diverged = true;
@@ -736,11 +756,13 @@ impl Deck {
                 self.cue_preview = false;
                 self.hot_preview = None;
                 self.pending_jump = None;
+                self.pending_reverse = None;
             }
             DeckCommand::TogglePlay => {
                 if self.playing && !self.cue_preview && self.hot_preview.is_none() {
                     self.playing = false;
                     self.pending_jump = None;
+                    self.pending_reverse = None;
                 } else {
                     self.apply(DeckCommand::Play, ctx);
                 }
@@ -782,12 +804,24 @@ impl Deck {
             DeckCommand::SetSyncMode(m) => self.sync_mode = m,
             DeckCommand::Censor(on) => {
                 self.censor_left = None;
-                self.set_censor(on)
+                if on {
+                    self.start_censor(None, ctx.quantize);
+                } else {
+                    if matches!(self.pending_reverse, Some((_, PendingReverse::Censor(_)))) {
+                        self.pending_reverse = None;
+                    }
+                    self.set_censor(false);
+                }
             }
             DeckCommand::CensorFor { beats } => {
                 let bpm = self.bpm().unwrap_or(120.0).max(1.0);
-                self.censor_left = Some(beats.max(0.0) * 60.0 / bpm);
-                self.set_censor(true);
+                let left = Some(beats.max(0.0) * 60.0 / bpm);
+                if self.censor {
+                    // Already censoring: restart the timer, as before.
+                    self.censor_left = left;
+                } else {
+                    self.start_censor(left, ctx.quantize);
+                }
             }
             DeckCommand::Search(rate) => self.search = rate.clamp(-16.0, 16.0),
             DeckCommand::SavedLoop(dir) => self.memory_cue(dir, true, ctx),
@@ -955,7 +989,12 @@ impl Deck {
             DeckCommand::LoopDouble => self.resize_loop(2.0),
             DeckCommand::LoopRoll { beats, on } => self.loop_roll(beats, on, ctx),
             DeckCommand::SetSlip(on) => {
-                if !on && self.slip_diverged && !self.roll {
+                if !on
+                    && self.slip_diverged
+                    && !self.roll
+                    && !self.censor
+                    && !self.reverse_slip
+                {
                     // Turning slip off keeps the current playhead.
                     self.slip_diverged = false;
                 }
@@ -963,10 +1002,27 @@ impl Deck {
             }
             DeckCommand::BeatJump { beats } => self.beat_jump(beats),
             DeckCommand::SetReverse(on) => {
-                let was = self.slip_action_active();
-                self.reverse = on;
-                self.kl_active = false;
-                self.update_slip(was);
+                if on {
+                    if !self.reverse && self.pending_reverse.is_none() && !self.censor {
+                        if let Some(target) = self.quantized_reverse_target(ctx.quantize) {
+                            self.pending_reverse = Some((target, PendingReverse::Reverse));
+                        } else {
+                            self.begin_reverse(ctx.quantize);
+                        }
+                    }
+                } else {
+                    if matches!(self.pending_reverse, Some((_, PendingReverse::Reverse))) {
+                        // Switched off before the beat line: never reverses.
+                        self.pending_reverse = None;
+                    }
+                    if self.reverse && !self.censor {
+                        let was = self.slip_action_active();
+                        self.reverse = false;
+                        self.kl_active = false;
+                        self.update_slip(was);
+                        self.reverse_slip = false;
+                    }
+                }
             }
             DeckCommand::Seek { seconds } => {
                 self.pending_jump = None;
@@ -1069,7 +1125,10 @@ impl Deck {
         self.roll_saved = None;
         self.slip_diverged = false;
         self.reverse = false;
+        self.reverse_slip = false;
         self.censor = false;
+        self.censor_left = None;
+        self.pending_reverse = None;
         self.active_loop = None;
         self.slicer = None;
         self.jog_pending = 0.0;
@@ -1316,6 +1375,66 @@ impl Deck {
         }
     }
 
+    /// Frame of the nearest beat line when it lies strictly ahead of the
+    /// playhead (pressed in the second half of a beat), with quantize on, a
+    /// grid, and forward playback outside a loop; `None` starts right away.
+    fn quantized_reverse_target(&self, quantize: bool) -> Option<f64> {
+        if !quantize || !self.playing || self.loop_active || !self.has_grid() {
+            return None;
+        }
+        let cur = self.beat_at(self.pos)?;
+        let target = self.frames_of_beat(cur.round())?;
+        (target > self.pos + 1e-3).then_some(target)
+    }
+
+    /// Reverse toggled on, now. With quantize and a grid it tracks the hidden
+    /// slip position so toggling off returns in phase, like censor.
+    fn begin_reverse(&mut self, quantize: bool) {
+        let was = self.slip_action_active();
+        self.reverse = true;
+        self.kl_active = false;
+        if quantize && self.has_grid() {
+            self.reverse_slip = true;
+        }
+        self.update_slip(was);
+    }
+
+    /// Censor pressed (held, or timed for `left` seconds). With quantize and
+    /// the nearest beat line ahead, waits for that line before reversing.
+    fn start_censor(&mut self, left: Option<f64>, quantize: bool) {
+        if self.censor || matches!(self.pending_reverse, Some((_, PendingReverse::Censor(_)))) {
+            return;
+        }
+        if let Some(target) = self.quantized_reverse_target(quantize) {
+            self.pending_reverse = Some((target, PendingReverse::Censor(left)));
+            return;
+        }
+        self.pending_reverse = None;
+        self.censor_left = left;
+        self.set_censor(true);
+    }
+
+    /// Activates a waiting reverse / censor once the playhead reaches its beat
+    /// line, flipping `speed` so the rest of the current audio block plays
+    /// backwards immediately.
+    fn start_pending_reverse(&mut self) {
+        let Some((_, kind)) = self.pending_reverse.take() else {
+            return;
+        };
+        match kind {
+            PendingReverse::Reverse => self.begin_reverse(true),
+            PendingReverse::Censor(left) => {
+                self.censor_left = left;
+                self.set_censor(true);
+            }
+        }
+        let scratching =
+            (self.jog_touched && self.jog_mode == JogMode::Vinyl) || self.spin_out.is_some();
+        if self.reverse && self.playing && self.search == 0.0 && !scratching {
+            self.speed = -self.speed.abs();
+        }
+    }
+
     fn set_censor(&mut self, on: bool) {
         if on == self.censor {
             return;
@@ -1331,6 +1450,7 @@ impl Deck {
             self.kl_active = false;
             self.update_slip(was);
             self.censor = false;
+            self.reverse_slip = false;
         }
     }
 
@@ -1811,9 +1931,23 @@ impl Deck {
         }
         let mut done = 0;
         while done < frames {
+            // Quantized reverse / censor waiting for its beat line.
+            if let Some((target, _)) = self.pending_reverse {
+                if !self.playing || self.speed <= 0.0 || self.loop_active {
+                    self.pending_reverse = None;
+                } else if self.pos >= target - 0.5 {
+                    self.start_pending_reverse();
+                }
+            }
             let mut seg = frames - done;
             if let Some(pj) = &self.pending_jump {
                 seg = seg.min(pj.in_frames);
+            }
+            if let Some((target, _)) = self.pending_reverse {
+                let k = ((target - self.pos) / self.speed).ceil().max(1.0);
+                if k < seg as f64 {
+                    seg = k as usize;
+                }
             }
             // Armed active loop: stop the segment where the playhead reaches it.
             let arm = self
@@ -1827,9 +1961,17 @@ impl Deck {
             }
             if seg > 0 {
                 let before = self.pos;
+                let was_slip = self.slip_diverged;
                 self.part_off = done;
                 self.render_segment(&mut out[done * 2..(done + seg) * 2], seg, ctx);
                 done += seg;
+                // Slip shadow advances at the plain tempo for frames rendered
+                // while diverged (per-segment so mid-block reverse starts stay
+                // exact).
+                if was_slip && self.playing {
+                    self.slip_pos =
+                        (self.slip_pos + self.tempo() * seg as f64).min(self.frames());
+                }
                 if let Some((s, e)) = arm
                     && before < s
                     && self.pos >= s
@@ -1839,6 +1981,11 @@ impl Deck {
                     self.set_loop(s, e, None);
                 }
             }
+            if let Some((target, _)) = self.pending_reverse
+                && self.pos >= target - 0.5
+            {
+                self.start_pending_reverse();
+            }
             if let Some(pj) = &mut self.pending_jump {
                 pj.in_frames -= seg.min(pj.in_frames);
                 if pj.in_frames == 0 {
@@ -1846,10 +1993,6 @@ impl Deck {
                     self.perform_jump(pj.target, pj.loop_range);
                 }
             }
-        }
-        // Slip shadow advances at the plain tempo.
-        if self.slip_diverged && self.playing {
-            self.slip_pos = (self.slip_pos + self.tempo() * frames as f64).min(self.frames());
         }
         self.update_slicer();
     }
@@ -1884,6 +2027,7 @@ impl Deck {
                 self.playing = false;
                 self.cue_preview = false;
                 self.hot_preview = None;
+                self.pending_reverse = None;
                 self.at_end = true;
                 self.kl_active = false;
                 ctx.event(Event::TrackEnded { deck: self.index });
@@ -2378,8 +2522,10 @@ impl Deck {
             is_master,
             slip: self.slip,
             slip_position: self.slip_diverged.then(|| self.slip_pos / sr),
-            reverse: self.reverse,
-            censor: self.censor,
+            reverse: self.reverse
+                || matches!(self.pending_reverse, Some((_, PendingReverse::Reverse))),
+            censor: self.censor
+                || matches!(self.pending_reverse, Some((_, PendingReverse::Censor(_)))),
             scratching: (self.jog_touched && self.jog_mode == JogMode::Vinyl)
                 || self.spin_out.is_some(),
             jog_mode: self.jog_mode,

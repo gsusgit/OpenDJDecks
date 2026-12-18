@@ -1,12 +1,12 @@
-//! Browser sources beyond the library tree — the tag list (a holding area),
-//! similar tracks (what fits after a deck), play histories — plus the Tags
-//! panel, the Similar panel and the reference track of the quick filter.
+//! Browser sources beyond the library tree — the tag list (a holding area)
+//! and play histories — plus the Tags panel and the reference track of the
+//! quick filter.
 
 use super::filter::{Reference, user_tag_text, parse_user_tag};
-use super::{Special, refresh_tracks};
+use super::Special;
 use crate::app::{App, handler};
 use crate::models::model;
-use crate::{UserTagChip, SuggestionRow, TreeRow, decks, engine};
+use crate::{UserTagChip, TreeRow, engine};
 use od_core::TrackId;
 use od_library::{UserTag, NodeKind, TrackRecord};
 use slint::SharedString;
@@ -14,7 +14,6 @@ use std::rc::Rc;
 
 /// Tree ids of the fixed rows and the history sessions.
 pub(crate) const TAG_LIST: i32 = -3;
-pub(crate) const SIMILAR: i32 = -4;
 pub(crate) const DUPLICATES: i32 = -5;
 pub(crate) const CREATED: i32 = -6;
 pub(crate) const HISTORY_BASE: i32 = -2000;
@@ -22,15 +21,11 @@ const HISTORY_MAX: usize = 900_000;
 
 /// Library meta key of the tag list (track ids, JSON).
 const META_TAG_LIST: &str = "browser.tag_list";
-/// Tempo window of similar tracks (percent).
-pub(crate) const SIMILAR_PCT: f64 = 6.0;
-const SIMILAR_LIMIT: usize = 200;
 
 /// The special source of a tree id, if it is one.
 pub(crate) fn decode(id: i32, sessions: &[String]) -> Option<Special> {
     match id {
         TAG_LIST => Some(Special::TagList),
-        SIMILAR => Some(Special::Similar),
         DUPLICATES => Some(Special::Duplicates),
         CREATED => Some(Special::Created),
         _ if id <= HISTORY_BASE && id > HISTORY_BASE - HISTORY_MAX as i32 => sessions
@@ -55,15 +50,11 @@ pub(crate) fn rows(
     lib: &od_library::Library,
     special: &Special,
     tag_list: &[TrackId],
-    similar: Option<TrackId>,
     auto: &[od_library::autosort::AutoList],
 ) -> Vec<TrackRecord> {
     match special {
         Special::Auto(key) => tracks_in_order(lib, &super::auto::tracks(auto, key)),
         Special::TagList => tracks_in_order(lib, tag_list),
-        Special::Similar => similar
-            .and_then(|t| lib.suggest_next(t, SIMILAR_PCT, SIMILAR_LIMIT).ok())
-            .unwrap_or_default(),
         Special::History(s) => {
             let ids: Vec<TrackId> = lib
                 .history(Some(s), 100_000)
@@ -357,17 +348,6 @@ pub(crate) fn refresh_match_reference(app: &App) -> bool {
     true
 }
 
-/// Picks the track the Similar list follows (deck, master, or the selected
-/// track when no deck is loaded).
-pub(crate) fn resolve_similar(app: &App) {
-    let source = app.state.borrow().browser.similar_source.clone();
-    let deck = source.parse::<usize>().ok().map(|n| n.saturating_sub(1));
-    let track = deck_track(app, deck)
-        .map(|(_, t)| t)
-        .or_else(|| app.state.borrow().player.current);
-    app.state.borrow_mut().browser.similar_track = track;
-}
-
 /// Sidebar rows of the play history sessions.
 pub(crate) fn history_rows(
     lib: &od_library::Library,
@@ -498,11 +478,10 @@ fn set_tag(app: &App, tag: UserTag, force_on: bool) {
     app.after_edit(&od_i18n::trf("Tags {} updated", &[&user_tag_text(&tag)]));
 }
 
-/// Projects the Tags panel, the filter's Tags menu, the Similar panel,
-/// the tag list count and the histories.
+/// Projects the Tags panel, the filter's Tags menu and the tag list count.
 pub(crate) fn refresh(app: &App) {
     let ui = &app.ui;
-    let (catalog, selected, current, read_only) = {
+    let (catalog, selected) = {
         let st = app.state.borrow();
         let lib = st.src();
         let catalog = lib.user_tag_catalog().unwrap_or_default();
@@ -511,7 +490,7 @@ pub(crate) fn refresh(app: &App) {
             .iter()
             .map(|id| st.browser.user_tags.get(id).cloned().unwrap_or_default())
             .collect();
-        (catalog, selected, st.player.current, st.read_only())
+        (catalog, selected)
     };
     let options: Vec<SharedString> = catalog
         .iter()
@@ -524,34 +503,6 @@ pub(crate) fn refresh(app: &App) {
     ui.set_user_tag_chips(model(user_tag_chips(&catalog, &selected)));
     let st = app.state.borrow();
     ui.set_tag_list_count(st.browser.tag_list.len() as i32);
-    ui.set_similar_source(st.browser.similar_source.clone().into());
-    if ui.get_similar_open() && !read_only {
-        let (reference, rows) = match current.and_then(|t| st.lib.track(t).ok()) {
-            Some(t) => {
-                let rows = st
-                    .lib
-                    .suggest_next(t.id, SIMILAR_PCT, 40)
-                    .unwrap_or_default();
-                (t.tags.title.clone(), rows)
-            }
-            None => (String::new(), Vec::new()),
-        };
-        let rows: Vec<SuggestionRow> = rows
-            .iter()
-            .map(|t| SuggestionRow {
-                id: t.id.0 as i32,
-                title: t.tags.title.clone().into(),
-                artist: t.tags.artist.clone().into(),
-                bpm: t.bpm.map(|b| format!("{b:.1}")).unwrap_or_default().into(),
-                key: st.key_text(t).into(),
-            })
-            .collect();
-        ui.set_suggestion_reference(reference.into());
-        ui.set_suggestions(model(rows));
-    }
-    if st.browser.special == Some(Special::Similar) {
-        ui.set_similar_count(st.browser.rows.len() as i32);
-    }
 }
 
 /// Opens a special source in the list.
@@ -577,12 +528,6 @@ pub(crate) fn open_special(app: &App, special: Special) {
         st.browser.search.clear();
         st.browser.reset_sort(true);
     }
-    if special == Special::Similar {
-        if app.state.borrow().browser.similar_source == "track" {
-            app.state.borrow_mut().browser.similar_source = "master".into();
-        }
-        resolve_similar(app);
-    }
     app.ui.set_search_text(SharedString::new());
     app.ui.set_section("library".into());
     app.refresh_library();
@@ -596,11 +541,6 @@ pub(crate) fn wire(app: &Rc<App>) {
         &a,
         action.as_str()
     )));
-    ui.on_similar_source_set(handler!(app, |a, source: SharedString| {
-        a.state.borrow_mut().browser.similar_source = source.to_string();
-        resolve_similar(&a);
-        a.refresh_library();
-    }));
     ui.on_user_tag_toggle(handler!(
         app,
         |a, category: SharedString, value: SharedString| set_tag(
@@ -616,25 +556,6 @@ pub(crate) fn wire(app: &Rc<App>) {
         }
     }));
     ui.on_panels_changed(handler!(app, |a| refresh(&a)));
-    ui.on_suggestion_activated(handler!(app, |a, id: i32| {
-        let playing: Vec<bool> = match engine::snapshot(&a) {
-            Some(s) => s.decks.iter().map(|d| d.playing).collect(),
-            None => vec![false; decks::DECKS],
-        };
-        let deck = {
-            let d = a.decks.borrow();
-            decks::free_deck(&d.shown(), &playing, |i| d.loaded_id(i).is_some())
-        };
-        decks::load_track(&a, deck, TrackId(id as i64), None);
-    }));
-    ui.on_suggestion_open(handler!(app, |a| {
-        let current = a.state.borrow().player.current;
-        open(&a, SIMILAR);
-        a.state.borrow_mut().browser.similar_track = current;
-        a.state.borrow_mut().browser.similar_source = "track".into();
-        a.refresh_library();
-        refresh_tracks(&a);
-    }));
 }
 
 #[cfg(test)]
@@ -665,7 +586,6 @@ mod tests {
         assert_eq!(list, [TrackId(1), TrackId(2), TrackId(3)]);
         let sessions = vec!["a".to_string(), "b".to_string()];
         assert_eq!(decode(TAG_LIST, &sessions), Some(Special::TagList));
-        assert_eq!(decode(SIMILAR, &sessions), Some(Special::Similar));
         assert_eq!(decode(DUPLICATES, &sessions), Some(Special::Duplicates));
         assert_eq!(
             decode(history_id(1), &sessions),

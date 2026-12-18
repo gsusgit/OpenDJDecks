@@ -730,23 +730,6 @@ fn main_states() -> Vec<State> {
             teardown: Some(|u| escape(u)),
         },
         State {
-            id: "prepare.info-and-sub-browser",
-            setup: |u| {
-                prepare(u, "view.layout.player");
-                u.app.ui.set_info_open(true);
-                if !u.app.ui.get_sub_browser_open() {
-                    u.app.ui.invoke_toggle_sub_browser();
-                }
-                u.pump(200);
-            },
-            teardown: Some(|u| {
-                u.app.ui.set_info_open(false);
-                if u.app.ui.get_sub_browser_open() {
-                    u.app.ui.invoke_toggle_sub_browser();
-                }
-            }),
-        },
-        State {
             id: "prepare.recording-bar",
             setup: |u| {
                 prepare(u, "view.layout.player");
@@ -863,13 +846,12 @@ fn main_states() -> Vec<State> {
             }),
         },
         State {
-            id: "usb-sticks emergency (ready, tree)",
+            id: "usb-sticks emergency (ready)",
             setup: |u| {
                 prepare(u, "view.layout.player");
                 usb_stick(u);
                 super::dj_craft::fake_emergency(u, "done");
                 u.app.ui.invoke_select_section("devices".into());
-                click(u, "browser.rail.devices");
                 u.pump(200);
             },
             teardown: Some(|u| {
@@ -1074,21 +1056,7 @@ fn main_states() -> Vec<State> {
             },
             teardown: Some(|u| click(u, "player1.tab.cue-loop")),
         },
-        // [63] Tags on two tracks at once (MIXED, one undo step, do not
-        // play); the filter bar with NOT PLAYED TONIGHT; the TONIGHT column.
-        State {
-            id: "prepare.info bulk (two tracks)",
-            setup: |u| {
-                prepare(u, "view.layout.player");
-                u.app.ui.set_info_open(true);
-                u.app.ui.invoke_row_clicked(1, true, false);
-                u.pump(200);
-            },
-            teardown: Some(|u| {
-                u.app.ui.set_info_open(false);
-                u.app.ui.invoke_row_clicked(0, false, false);
-            }),
-        },
+        // [63] The filter bar with NOT PLAYED TONIGHT; the TONIGHT column.
         State {
             id: "prepare.filter bar (not played tonight, tonight column)",
             setup: |u| {

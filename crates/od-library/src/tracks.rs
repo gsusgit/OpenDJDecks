@@ -429,6 +429,14 @@ impl Library {
             .optional()?)
     }
 
+    /// Every path in the library, in one query (to find files not yet in it).
+    pub fn track_paths(&self) -> Result<std::collections::HashSet<String>> {
+        let mut stmt = self.conn.prepare("SELECT path FROM track")?;
+        Ok(stmt
+            .query_map([], |r| r.get::<_, String>(0))?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
     pub fn tracks_by_hash(&self, hash: &ContentHash) -> Result<Vec<TrackRecord>> {
         let mut stmt = self.conn.prepare_cached(&format!(
             "SELECT {TRACK_COLUMNS} FROM track WHERE content_hash = ?1"
@@ -859,6 +867,63 @@ impl Library {
         })
     }
 
+
+    /// A file or folder was moved or renamed outside the app: the tracks at
+    /// `old` (a file) or below it (a folder) now point at `new`. They keep
+    /// their id, analysis, cues and playlists. A track whose new path is
+    /// already in the library is left alone. Each moved track is logged as a
+    /// `path` change. Returns the tracks moved.
+    pub fn rename_track_path(&mut self, old: &Path, new: &Path) -> Result<Vec<TrackId>> {
+        let old_text = old.to_string_lossy().into_owned();
+        self.tx(|tx| {
+            let rows: Vec<(i64, String)> = tx
+                .prepare(
+                    "SELECT id, path FROM track WHERE path = ?1 \
+                     OR substr(path, 1, length(?1) + 1) = ?1 || '/'",
+                )?
+                .query_map([&old_text], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<rusqlite::Result<_>>()?;
+            let mut moved = Vec::new();
+            for (id, path) in rows {
+                let Ok(rest) = Path::new(&path).strip_prefix(old) else {
+                    continue;
+                };
+                let moved_to = if rest.as_os_str().is_empty() {
+                    new.to_path_buf()
+                } else {
+                    new.join(rest)
+                };
+                let target = moved_to.to_string_lossy().into_owned();
+                let taken: bool = tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM track WHERE path = ?1)",
+                    [&target],
+                    |r| r.get(0),
+                )?;
+                if taken {
+                    continue;
+                }
+                tx.execute(
+                    "UPDATE track SET path = ?2, missing = 0 WHERE id = ?1",
+                    params![id, target],
+                )?;
+                record_change(tx, "path", Some(TrackId(id)), None)?;
+                moved.push(TrackId(id));
+            }
+            Ok(moved)
+        })
+    }
+
+    /// The ids of the tracks at `path`, or below it when it is a folder
+    /// (`prefix` is `path` followed by /).
+    pub fn tracks_at_or_under(&self, path: &str, prefix: &str) -> Result<Vec<TrackId>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id FROM track WHERE path = ?1 OR substr(path, 1, length(?2)) = ?2",
+        )?;
+        Ok(stmt
+            .query_map(params![path, prefix], |r| r.get::<_, i64>(0).map(TrackId))?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Mean analysed energy (0..=1) of every analysed track. Reads only the
     /// energy curves, not waveforms.
     pub fn energy_means(&self) -> Result<std::collections::HashMap<TrackId, f32>> {
@@ -970,6 +1035,35 @@ impl TrackRecord {
 mod tests {
     use super::*;
     use crate::test_util::track;
+
+    /// [Block 6] A moved file or folder keeps its tracks: same ids, new
+    /// paths, a `path` change per track; a taken target is left alone.
+    #[test]
+    fn rename_track_path_moves_a_file_and_a_folder() {
+        let mut lib = Library::open_in_memory().unwrap();
+        let a = track(&mut lib, "a", None, None);
+        let b = track(&mut lib, "b", None, None);
+        let since = lib.change_seq().unwrap();
+        let moved = lib
+            .rename_track_path(Path::new("/music/a.mp3"), Path::new("/music/x.mp3"))
+            .unwrap();
+        assert_eq!(moved, vec![a]);
+        assert_eq!(lib.track(a).unwrap().path, PathBuf::from("/music/x.mp3"));
+        assert_eq!(lib.track(b).unwrap().path, PathBuf::from("/music/b.mp3"));
+        let kinds: Vec<String> = lib.changes_since(since, 10).unwrap().into_iter().map(|c| c.1).collect();
+        assert_eq!(kinds, vec!["path".to_string()]);
+        // The folder /music moves: both follow, below the new folder.
+        let moved = lib.rename_track_path(Path::new("/music"), Path::new("/other")).unwrap();
+        assert_eq!(moved.len(), 2);
+        assert_eq!(lib.track(a).unwrap().path, PathBuf::from("/other/x.mp3"));
+        assert_eq!(lib.track(b).unwrap().path, PathBuf::from("/other/b.mp3"));
+        // A name that only shares a prefix is not inside the folder.
+        let none = lib.rename_track_path(Path::new("/oth"), Path::new("/z")).unwrap();
+        assert!(none.is_empty());
+        // A target already in the library is not overwritten.
+        let none = lib.rename_track_path(Path::new("/other/x.mp3"), Path::new("/other/b.mp3")).unwrap();
+        assert!(none.is_empty());
+    }
 
     /// [62] Key and grid confidence are kept with the analysis; a key you
     /// set yourself (the one-button fix) counts as sure.

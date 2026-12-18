@@ -1,0 +1,420 @@
+// Beatport: the catalogue, read with the DJ's own account. One list with three
+// lenses — the charts Beatport publishes, the genres it sells, and the tracks
+// that come out of opening a chart, a genre or a search. Nothing is downloaded
+// here: the music comes from Soulseek, and that handoff arrives with the block
+// after this one.
+
+import { ListView } from "std-widgets.slint";
+import { Theme } from "tokens.slint";
+import { Caps, Field, PlateButton, PageTitle } from "controls.slint";
+import { BeatportRow, BeatportChip } from "structs.slint";
+import { StatusLine, EmptyState, HandoffKey } from "library_kit.slint";
+
+// The columns, as positions and widths computed from the row's own width — the
+// way the Soulseek page does it. A layout with stretches let the header and the
+// rows disagree: the header's texts are longer, so Slint handed the fluid
+// columns a different room in each, and the numbers landed under the wrong
+// titles.
+global BeatportCols {
+    // Padding (12 + 12) and eight gaps of 10 leave the fixed columns.
+    public pure function fluid(room: length) -> length {
+        return max(0px, room - 24px - 80px - 334px);
+    }
+    public pure function title-x(room: length) -> length { return 12px; }
+    public pure function title-w(room: length) -> length { return fluid(room) * 0.42; }
+    public pure function sub-x(room: length) -> length { return title-x(room) + title-w(room) + 10px; }
+    public pure function sub-w(room: length) -> length { return fluid(room) * 0.34; }
+    public pure function meta-x(room: length) -> length { return sub-x(room) + sub-w(room) + 10px; }
+    public pure function meta-w(room: length) -> length { return fluid(room) * 0.24; }
+    public pure function bpm-x(room: length) -> length { return meta-x(room) + meta-w(room) + 10px; }
+    public pure function bpm-w(room: length) -> length { return 44px; }
+    public pure function key-x(room: length) -> length { return bpm-x(room) + 44px + 10px; }
+    public pure function key-w(room: length) -> length { return 44px; }
+    public pure function time-x(room: length) -> length { return key-x(room) + 44px + 10px; }
+    public pure function time-w(room: length) -> length { return 54px; }
+    public pure function price-x(room: length) -> length { return time-x(room) + 54px + 10px; }
+    public pure function price-w(room: length) -> length { return 60px; }
+    public pure function year-x(room: length) -> length { return price-x(room) + 60px + 10px; }
+    public pure function year-w(room: length) -> length { return 44px; }
+    public pure function count-x(room: length) -> length { return year-x(room) + 44px + 10px; }
+    public pure function count-w(room: length) -> length { return 88px; }
+
+    // A chart or a genre has no BPM, key, time or price: those columns only
+    // bring noise, so its layout is name, author, genre and count.
+    public pure function wide-fluid(room: length) -> length {
+        return max(0px, room - 24px - 40px - 44px - 88px);
+    }
+    public pure function wide-title-x(room: length) -> length { return 12px; }
+    public pure function wide-title-w(room: length) -> length { return wide-fluid(room) * 0.55; }
+    public pure function wide-sub-x(room: length) -> length { return wide-title-x(room) + wide-title-w(room) + 10px; }
+    public pure function wide-sub-w(room: length) -> length { return wide-fluid(room) * 0.28; }
+    public pure function wide-meta-x(room: length) -> length { return wide-sub-x(room) + wide-sub-w(room) + 10px; }
+    public pure function wide-meta-w(room: length) -> length { return wide-fluid(room) * 0.17; }
+    public pure function wide-year-x(room: length) -> length { return wide-meta-x(room) + wide-meta-w(room) + 10px; }
+    public pure function wide-year-w(room: length) -> length { return 44px; }
+    public pure function wide-count-x(room: length) -> length { return wide-year-x(room) + 44px + 10px; }
+    public pure function wide-count-w(room: length) -> length { return 88px; }
+
+    // A release has artists, a label, a tempo range and a number of tracks.
+    public pure function rel-fluid(room: length) -> length {
+        return max(0px, room - 24px - 50px - 50px - 44px - 60px);
+    }
+    public pure function rel-title-x(room: length) -> length { return 12px; }
+    public pure function rel-title-w(room: length) -> length { return rel-fluid(room) * 0.46; }
+    public pure function rel-sub-x(room: length) -> length { return rel-title-x(room) + rel-title-w(room) + 10px; }
+    public pure function rel-sub-w(room: length) -> length { return rel-fluid(room) * 0.30; }
+    public pure function rel-meta-x(room: length) -> length { return rel-sub-x(room) + rel-sub-w(room) + 10px; }
+    public pure function rel-meta-w(room: length) -> length { return rel-fluid(room) * 0.24; }
+    public pure function rel-bpm-x(room: length) -> length { return rel-meta-x(room) + rel-meta-w(room) + 10px; }
+    public pure function rel-bpm-w(room: length) -> length { return 50px; }
+    public pure function rel-year-x(room: length) -> length { return rel-bpm-x(room) + 50px + 10px; }
+    public pure function rel-year-w(room: length) -> length { return 44px; }
+    public pure function rel-count-x(room: length) -> length { return rel-year-x(room) + 44px + 10px; }
+    public pure function rel-count-w(room: length) -> length { return 60px; }
+}
+
+// One line: a track with its figures, or a chart/a genre with just what it
+// has. Every cell in its own place, from the geometry above.
+component Line inherits Rectangle {
+    in property <BeatportRow> item;
+    // Its place in the list: the cells' accessible ids.
+    in property <int> index: -1;
+    callback clicked();
+    // The last column's button, on a track: send this line to Soulseek.
+    callback handoff();
+    // The search waiting in Soulseek (its key stays lit on this line).
+    in property <string> sent-search;
+
+    height: Theme.row-height;
+    background: root.item.selected ? (touch.has-hover ? Theme.plate-raised : Theme.plate)
+        : touch.has-hover ? Theme.ground-band : transparent;
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+
+    if root.item.kind == "track": Text {
+        x: BeatportCols.title-x(root.width); y: 0;
+        width: BeatportCols.title-w(root.width); height: parent.height;
+        text: root.item.title; overflow: elide;
+        font-family: Theme.family; font-size: Theme.body; color: Theme.bone;
+        vertical-alignment: center;
+        accessible-id: "beatport.row\{root.index}.title";
+        accessible-role: AccessibleRole.text;
+        accessible-value: self.text;
+    }
+    if root.item.kind == "track": Text {
+        x: BeatportCols.sub-x(root.width); y: 0;
+        width: BeatportCols.sub-w(root.width); height: parent.height;
+        text: root.item.sub; overflow: elide;
+        font-family: Theme.family; font-size: Theme.control; color: Theme.bone-2;
+        vertical-alignment: center;
+        accessible-id: "beatport.row\{root.index}.sub";
+        accessible-role: AccessibleRole.text;
+        accessible-value: self.text;
+    }
+    if root.item.kind == "track": Text {
+        x: BeatportCols.meta-x(root.width); y: 0;
+        width: BeatportCols.meta-w(root.width); height: parent.height;
+        text: root.item.meta; overflow: elide;
+        font-family: Theme.family; font-size: Theme.control; color: Theme.bone-3;
+        vertical-alignment: center;
+        accessible-id: "beatport.row\{root.index}.meta";
+        accessible-role: AccessibleRole.text;
+        accessible-value: self.text;
+    }
+    if root.item.kind == "track": Caps {
+        x: BeatportCols.bpm-x(root.width); y: 0;
+        width: BeatportCols.bpm-w(root.width); height: parent.height;
+        horizontal-alignment: right;
+        text: root.item.bpm; overflow: elide; color: Theme.bone-2;
+        vertical-alignment: center;
+    }
+    if root.item.kind == "track": Caps {
+        x: BeatportCols.key-x(root.width); y: 0;
+        width: BeatportCols.key-w(root.width); height: parent.height;
+        text: root.item.key; overflow: elide; color: Theme.bone-2;
+        vertical-alignment: center;
+    }
+    if root.item.kind == "track": Caps {
+        x: BeatportCols.time-x(root.width); y: 0;
+        width: BeatportCols.time-w(root.width); height: parent.height;
+        horizontal-alignment: right;
+        text: root.item.length; overflow: elide; color: Theme.bone-3;
+        vertical-alignment: center;
+    }
+    if root.item.kind == "track": Caps {
+        x: BeatportCols.price-x(root.width); y: 0;
+        width: BeatportCols.price-w(root.width); height: parent.height;
+        horizontal-alignment: right;
+        text: root.item.price; overflow: elide; color: Theme.bone-3;
+        vertical-alignment: center;
+    }
+    if root.item.kind == "track": Caps {
+        x: BeatportCols.year-x(root.width); y: 0;
+        width: BeatportCols.year-w(root.width); height: parent.height;
+        horizontal-alignment: right;
+        text: root.item.year; overflow: elide; color: Theme.bone-3;
+        vertical-alignment: center;
+    }
+    // The last column of a track: its handoff, on its own line.
+    if root.item.kind == "track": HandoffKey {
+        x: BeatportCols.count-x(root.width); y: (parent.height - self.height) / 2;
+        width: BeatportCols.count-w(root.width) - 10px;
+        a11y: "beatport.row\{root.index}.handoff";
+        sent: root.sent-search != "" && root.item.search == root.sent-search;
+        clicked => { root.handoff(); }
+    }
+
+    // A record: its name, who made it, where it comes out, its tempo, its year
+    // and how many tracks it holds.
+    if root.item.kind == "release": Text {
+        x: BeatportCols.rel-title-x(root.width); y: 0;
+        width: BeatportCols.rel-title-w(root.width); height: parent.height;
+        text: root.item.title; overflow: elide;
+        font-family: Theme.family; font-size: Theme.body; color: Theme.bone;
+        vertical-alignment: center;
+        accessible-id: "beatport.row\{root.index}.title";
+        accessible-role: AccessibleRole.text;
+        accessible-value: self.text;
+    }
+    if root.item.kind == "release": Text {
+        x: BeatportCols.rel-sub-x(root.width); y: 0;
+        width: BeatportCols.rel-sub-w(root.width); height: parent.height;
+        text: root.item.sub; overflow: elide;
+        font-family: Theme.family; font-size: Theme.control; color: Theme.bone-2;
+        vertical-alignment: center;
+    }
+    if root.item.kind == "release": Text {
+        x: BeatportCols.rel-meta-x(root.width); y: 0;
+        width: BeatportCols.rel-meta-w(root.width); height: parent.height;
+        text: root.item.meta; overflow: elide;
+        font-family: Theme.family; font-size: Theme.control; color: Theme.bone-3;
+        vertical-alignment: center;
+    }
+    if root.item.kind == "release": Caps {
+        x: BeatportCols.rel-bpm-x(root.width); y: 0;
+        width: BeatportCols.rel-bpm-w(root.width); height: parent.height;
+        horizontal-alignment: right; vertical-alignment: center;
+        text: root.item.bpm; overflow: elide; color: Theme.bone-2;
+    }
+    if root.item.kind == "release": Caps {
+        x: BeatportCols.rel-year-x(root.width); y: 0;
+        width: BeatportCols.rel-year-w(root.width); height: parent.height;
+        horizontal-alignment: right; vertical-alignment: center;
+        text: root.item.year; overflow: elide; color: Theme.bone-3;
+    }
+    if root.item.kind == "release": Caps {
+        x: BeatportCols.rel-count-x(root.width); y: 0;
+        width: BeatportCols.rel-count-w(root.width); height: parent.height;
+        horizontal-alignment: right; vertical-alignment: center;
+        text: root.item.count > 0 ? "\{root.item.count}" : "";
+        overflow: elide; color: Theme.bone-3;
+    }
+
+    // A chart or a genre: its name leads, then who made it and what it is.
+    if root.item.kind != "track": Text {
+        x: BeatportCols.wide-title-x(root.width); y: 0;
+        width: BeatportCols.wide-title-w(root.width); height: parent.height;
+        text: root.item.title; overflow: elide;
+        font-family: Theme.family; font-size: Theme.body; color: Theme.bone-2;
+        vertical-alignment: center;
+        accessible-id: "beatport.row\{root.index}.title";
+        accessible-role: AccessibleRole.text;
+        accessible-value: self.text;
+    }
+    if root.item.kind != "track": Text {
+        x: BeatportCols.wide-sub-x(root.width); y: 0;
+        width: BeatportCols.wide-sub-w(root.width); height: parent.height;
+        text: root.item.sub; overflow: elide;
+        font-family: Theme.family; font-size: Theme.control; color: Theme.bone-2;
+        vertical-alignment: center;
+        accessible-id: "beatport.row\{root.index}.sub";
+        accessible-role: AccessibleRole.text;
+        accessible-value: self.text;
+    }
+    if root.item.kind != "track": Text {
+        x: BeatportCols.wide-meta-x(root.width); y: 0;
+        width: BeatportCols.wide-meta-w(root.width); height: parent.height;
+        text: root.item.meta; overflow: elide;
+        font-family: Theme.family; font-size: Theme.control; color: Theme.bone-3;
+        vertical-alignment: center;
+    }
+    if root.item.kind != "track": Caps {
+        x: BeatportCols.wide-year-x(root.width); y: 0;
+        width: BeatportCols.wide-year-w(root.width); height: parent.height;
+        horizontal-alignment: right;
+        text: root.item.year; overflow: elide; color: Theme.bone-3;
+        vertical-alignment: center;
+    }
+    if root.item.kind != "track": Caps {
+        x: BeatportCols.wide-count-x(root.width); y: 0;
+        width: BeatportCols.wide-count-w(root.width); height: parent.height;
+        horizontal-alignment: right; vertical-alignment: center;
+        text: root.item.count > 0 ? "\{root.item.count}" : "";
+        overflow: elide; color: Theme.bone-3;
+    }
+}
+
+// The titles over the same geometry, so no column is ever a surprise. A chart
+// and a genre get their own set: the figures of a track mean nothing there.
+component HeaderLine inherits Rectangle {
+    // "tracks" · "charts" · "genres"
+    in property <string> lens: "tracks";
+    height: 24px;
+    background: Theme.ground-band;
+
+    if root.lens == "tracks": Caps { x: BeatportCols.title-x(root.width); width: BeatportCols.title-w(root.width); height: parent.height; text: @tr("TITLE"); vertical-alignment: center; }
+    if root.lens == "tracks": Caps { x: BeatportCols.sub-x(root.width); width: BeatportCols.sub-w(root.width); height: parent.height; text: @tr("ARTIST"); vertical-alignment: center; }
+    if root.lens == "tracks": Caps { x: BeatportCols.meta-x(root.width); width: BeatportCols.meta-w(root.width); height: parent.height; text: @tr("LABEL"); vertical-alignment: center; }
+    if root.lens == "tracks": Caps { x: BeatportCols.bpm-x(root.width); width: BeatportCols.bpm-w(root.width); height: parent.height; text: "BPM"; horizontal-alignment: right; vertical-alignment: center; }
+    if root.lens == "tracks": Caps { x: BeatportCols.key-x(root.width); width: BeatportCols.key-w(root.width); height: parent.height; text: @tr("KEY"); vertical-alignment: center; }
+    if root.lens == "tracks": Caps { x: BeatportCols.time-x(root.width); width: BeatportCols.time-w(root.width); height: parent.height; text: @tr("TIME"); horizontal-alignment: right; vertical-alignment: center; }
+    if root.lens == "tracks": Caps { x: BeatportCols.price-x(root.width); width: BeatportCols.price-w(root.width); height: parent.height; text: @tr("PRICE"); horizontal-alignment: right; vertical-alignment: center; }
+    if root.lens == "tracks": Caps { x: BeatportCols.year-x(root.width); width: BeatportCols.year-w(root.width); height: parent.height; text: @tr("YEAR"); horizontal-alignment: right; vertical-alignment: center; }
+    if root.lens == "tracks": Caps { x: BeatportCols.count-x(root.width); width: BeatportCols.count-w(root.width); height: parent.height; text: ""; horizontal-alignment: right; vertical-alignment: center; }
+
+    if root.lens == "lists": Caps { x: BeatportCols.wide-title-x(root.width); width: BeatportCols.wide-title-w(root.width); height: parent.height; text: @tr("LIST"); vertical-alignment: center; }
+    if root.lens == "lists": Caps { x: BeatportCols.wide-sub-x(root.width); width: BeatportCols.wide-sub-w(root.width); height: parent.height; text: @tr("GENRES"); vertical-alignment: center; }
+    if root.lens == "lists": Caps { x: BeatportCols.wide-meta-x(root.width); width: BeatportCols.wide-meta-w(root.width); height: parent.height; text: "BPM"; vertical-alignment: center; }
+    if root.lens == "lists": Caps { x: BeatportCols.wide-count-x(root.width); width: BeatportCols.wide-count-w(root.width); height: parent.height; text: @tr("TRACKS"); horizontal-alignment: right; vertical-alignment: center; }
+    if root.lens == "releases": Caps { x: BeatportCols.rel-title-x(root.width); width: BeatportCols.rel-title-w(root.width); height: parent.height; text: @tr("RELEASE"); vertical-alignment: center; }
+    if root.lens == "releases": Caps { x: BeatportCols.rel-sub-x(root.width); width: BeatportCols.rel-sub-w(root.width); height: parent.height; text: @tr("ARTIST"); vertical-alignment: center; }
+    if root.lens == "releases": Caps { x: BeatportCols.rel-meta-x(root.width); width: BeatportCols.rel-meta-w(root.width); height: parent.height; text: @tr("LABEL"); vertical-alignment: center; }
+    if root.lens == "releases": Caps { x: BeatportCols.rel-bpm-x(root.width); width: BeatportCols.rel-bpm-w(root.width); height: parent.height; text: "BPM"; horizontal-alignment: right; vertical-alignment: center; }
+    if root.lens == "releases": Caps { x: BeatportCols.rel-year-x(root.width); width: BeatportCols.rel-year-w(root.width); height: parent.height; text: @tr("YEAR"); horizontal-alignment: right; vertical-alignment: center; }
+    if root.lens == "releases": Caps { x: BeatportCols.rel-count-x(root.width); width: BeatportCols.rel-count-w(root.width); height: parent.height; text: @tr("TRACKS"); horizontal-alignment: right; vertical-alignment: center; }
+    if root.lens == "charts" || root.lens == "genres": Caps { x: BeatportCols.wide-title-x(root.width); width: BeatportCols.wide-title-w(root.width); height: parent.height; text: root.lens == "charts" ? @tr("CHART") : @tr("GENRE"); vertical-alignment: center; }
+    if root.lens == "charts" || root.lens == "genres": Caps { x: BeatportCols.wide-sub-x(root.width); width: BeatportCols.wide-sub-w(root.width); height: parent.height; text: root.lens == "charts" ? @tr("AUTHOR") : @tr("FAMILY"); vertical-alignment: center; }
+    if root.lens == "charts" || root.lens == "genres": Caps { x: BeatportCols.wide-meta-x(root.width); width: BeatportCols.wide-meta-w(root.width); height: parent.height; text: root.lens == "charts" ? @tr("GENRE") : ""; vertical-alignment: center; }
+    if root.lens == "charts" || root.lens == "genres": Caps { x: BeatportCols.wide-year-x(root.width); width: BeatportCols.wide-year-w(root.width); height: parent.height; text: root.lens == "charts" ? @tr("YEAR") : ""; horizontal-alignment: right; vertical-alignment: center; }
+    if root.lens == "charts" || root.lens == "genres": Caps { x: BeatportCols.wide-count-x(root.width); width: BeatportCols.wide-count-w(root.width); height: parent.height; text: root.lens == "charts" ? @tr("TRACKS") : @tr("SUBS"); horizontal-alignment: right; vertical-alignment: center; }
+}
+
+export component BeatportPage inherits VerticalLayout {
+    // The search field's text (two-way), the line under the title and the
+    // list on screen.
+    in-out property <string> query;
+    in property <string> line;
+    in property <string> lens;
+    in property <string> from;
+    in property <bool> busy;
+    in property <bool> signed-in;
+    in property <bool> can-back;
+    // The lenses of the genre on screen, and its sub-genres.
+    in property <[BeatportChip]> chips;
+    in property <[BeatportRow]> rows;
+    // The search waiting in Soulseek's field: the line it came from keeps
+    // its SOULSEEK key lit.
+    in property <string> sent;
+
+    callback search();
+    callback load(string);
+    callback back();
+    callback select-row(int);
+    // A line's button: that track's search goes to Soulseek written.
+    callback handoff(int);
+    callback chip(string);
+
+    spacing: Theme.s3;
+
+    // The header: title, the lenses, the search.
+    HorizontalLayout {
+        height: Theme.touch ? 44px : 32px;
+        spacing: Theme.s2;
+        alignment: start;
+        PageTitle { text: @tr("Beatport"); }
+        if root.can-back: PlateButton {
+            accessible-id: "beatport.back"; accessible-role: AccessibleRole.button;
+            horizontal-stretch: 0;
+            label: @tr("‹ BACK");
+            tone: Theme.bone-3;
+            tooltip: @tr("Back to the charts or the genres");
+            clicked => { root.back(); }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        Field {
+            accessible-id: "beatport.query"; accessible-role: AccessibleRole.text-input;
+            accessible-value: self.text;
+            accessible-placeholder-text: self.placeholder;
+            placeholder: @tr("ARTIST, TITLE, LABEL…");
+            text <=> root.query;
+            min-width: 160px; preferred-width: 260px; max-width: 320px;
+            horizontal-stretch: 0;
+            height: Theme.touch ? 44px : 32px;
+            accepted => { root.search(); }
+        }
+        PlateButton {
+            accessible-id: "beatport.search"; accessible-role: AccessibleRole.button;
+            horizontal-stretch: 0;
+            enabled: !root.busy;
+            label: @tr("SEARCH");
+            tone: Theme.live;
+            tooltip: @tr("Search the catalogue for what is in the field");
+            clicked => { root.search(); }
+        }
+    }
+
+    // Inside a genre: the lenses it has, and its sub-genres. Tapping one
+    // re-reads the list; tapping the active sub-genre goes back to all of them.
+    if root.chips.length > 0: HorizontalLayout {
+        height: 26px;
+        spacing: Theme.s1;
+        alignment: start;
+        for c in root.chips: Rectangle {
+            accessible-role: AccessibleRole.button;
+            accessible-id: "beatport.chip." + c.label;
+            accessible-label: c.label;
+            accessible-action-default => {
+                root.chip(c.id);
+            }
+            width: chip-text.preferred-width + Theme.s4;
+            height: 24px;
+            border-radius: 3px;
+            background: c.active ? Theme.plate-raised : Theme.plate;
+            border-width: 1px;
+            border-color: c.active ? Theme.live : Theme.rule;
+            chip-text := Caps {
+                text: c.label; color: c.active ? Theme.live : Theme.bone-3;
+                vertical-alignment: center; horizontal-alignment: center;
+            }
+            chip-touch := TouchArea {
+                clicked => { root.chip(c.id); }
+            }
+        }
+    }
+
+    // How the list is going, or why it is not.
+    StatusLine {
+        a11y: "beatport.line";
+        text: root.line;
+        tone: root.busy || !root.signed-in ? Theme.attention : Theme.live;
+        tinted: !root.signed-in;
+        busy: root.busy;
+    }
+
+    if root.rows.length > 0: HeaderLine { lens: root.lens; }
+    if root.rows.length > 0: ListView {
+        accessible-id: "beatport.results"; accessible-role: AccessibleRole.list;
+        accessible-item-count: root.rows.length;
+        vertical-stretch: 1;
+        for row[i] in root.rows: Line {
+            item: row;
+            index: i;
+            sent-search: root.sent;
+            clicked => { root.select-row(i); }
+            handoff => { root.handoff(i); }
+        }
+    }
+
+    // What is left when the list is empty: where to start.
+    if root.rows.length == 0: EmptyState {
+        busy: root.busy;
+        title: root.busy ? @tr("ASKING BEATPORT…")
+            : root.signed-in ? @tr("PICK A CHART OR A GENRE, OR SEARCH")
+            : @tr("SIGN IN FROM PREFERENCES › BEATPORT");
+        hint: root.busy ? ""
+            : root.signed-in ? @tr("Charts, Genres and Lists are on the left. SOULSEEK › on a track writes its search in Soulseek.")
+            : @tr("Use your own Beatport account: the catalogue is read with it, nothing is bought.");
+    }
+}

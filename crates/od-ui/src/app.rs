@@ -14,9 +14,9 @@ use crossbeam_channel::{Receiver, Sender, unbounded};
 use od_devices::{DeviceManager, ManagerConfig};
 use od_library::Library;
 use slint::ComponentHandle;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Builds a Slint callback that runs `body` with a strong reference to the
 /// app while it is alive: `handler!(app, |a, x: i32| a.do_it(x))`.
@@ -62,6 +62,10 @@ pub struct App {
     pub(crate) explorer: explorer::ExplorerRuntime,
     /// Soulseek through the local soulseek-rs daemon (its connection).
     pub(crate) soulseek: RefCell<crate::soulseek::Runtime>,
+    /// Beatport: the catalogue's account and, from block `BP-02`, its page.
+    pub(crate) beatport: RefCell<crate::beatport::Runtime>,
+    /// Spotify: his library, read to find its music in Soulseek.
+    pub(crate) spotify: RefCell<crate::spotify::Runtime>,
     pub(crate) device_manager: DeviceManager,
     pub(crate) analysis: AnalysisWorker,
     pub(crate) worker_tx: Sender<WorkerEvent>,
@@ -90,6 +94,9 @@ pub struct App {
     /// CREATE's picked note and its audio (roadmap [71]).
     pub(crate) create: RefCell<crate::create::Runtime>,
     worker_events: Receiver<WorkerEvent>,
+    /// An "Added N tracks" notice stays on the status line until then:
+    /// the "Analysis complete" of the tracks it brings must not replace it.
+    notice_until: Cell<Option<Instant>>,
     tick_timer: slint::Timer,
 }
 
@@ -148,10 +155,13 @@ impl App {
             browser: browser::BrowserViews::default(),
             explorer: explorer::ExplorerRuntime::default(),
             soulseek: RefCell::new(Default::default()),
+            beatport: RefCell::new(Default::default()),
+            spotify: RefCell::new(Default::default()),
             device_manager,
             analysis,
             worker_tx: wtx,
             worker_events: wrx,
+            notice_until: Cell::new(None),
             tick_timer: slint::Timer::default(),
         });
         app.bind_models();
@@ -159,6 +169,8 @@ impl App {
         browser::wire(&app);
         explorer::wire(&app);
         crate::soulseek::wire(&app);
+        crate::beatport::wire(&app);
+        crate::spotify::wire(&app);
         player::wire(&app);
         devices::wire(&app);
         crate::emergency::wire(&app);
@@ -213,9 +225,28 @@ impl App {
         if !app.state.borrow().config.headless {
             // The Soulseek daemon starts with the app when it is not running.
             crate::soulseek::connect(&app, true);
+            // A stored Beatport token is renewed once, so a session that
+            // expired is found out here and not the first time it is used.
+            crate::beatport::resume(&app);
         }
         app.refresh_all();
         crate::covers::spawn_backfill(&app);
+        if !app.state.borrow().config.headless {
+            // New files in the stored music folders, found in the background.
+            let library_path = app.state.borrow().config.library_path.clone();
+            crate::workers::spawn_startup_scan(
+                library_path,
+                app.worker_tx.clone(),
+                app.analysis.wake.clone(),
+            );
+            // Then, while the app runs: new files and moved files in them.
+            let library_path = app.state.borrow().config.library_path.clone();
+            crate::folder_watch::spawn_folder_watcher(
+                library_path,
+                app.worker_tx.clone(),
+                app.analysis.wake.clone(),
+            );
+        }
         let weak = Rc::downgrade(&app);
         app.tick_timer.start(
             slint::TimerMode::Repeated,
@@ -234,6 +265,10 @@ impl App {
         self.ui.set_tracks(self.browser.tracks.handle());
         self.ui
             .set_soulseek_rows(self.soulseek.borrow().rows.handle());
+        self.ui
+            .set_beatport_rows(self.beatport.borrow().rows.handle());
+        self.ui
+            .set_spotify_rows(self.spotify.borrow().rows.handle());
         self.ui.set_columns(self.browser.columns.handle());
         self.ui.set_channels(self.mixer.channels.handle());
         let d = self.decks.borrow();
@@ -244,6 +279,8 @@ impl App {
 
     pub fn run(self: &Rc<Self>) -> anyhow::Result<()> {
         self.ui.run()?;
+        // Does not wait: the watcher thread ends on its own.
+        crate::folder_watch::stop_folder_watcher();
         crate::restore::clean_exit(self);
         crate::perform_lock::release();
         // Stop the controller thread now: it lets go of the controllers and
@@ -268,7 +305,9 @@ impl App {
 
     /// Periodic work: worker progress, device events, outside changes.
     fn tick(&self) {
+        // A track analysed may patch its row; the rest reload in full.
         let mut need_refresh = false;
+        let mut need_full = false;
         for e in self.worker_events.try_iter() {
             match e {
                 WorkerEvent::ImportProgress { done, total } => {
@@ -280,7 +319,15 @@ impl App {
                     } else {
                         format!("Added {added} tracks")
                     });
-                    need_refresh = true;
+                    self.notice_until
+                        .set(Some(Instant::now() + Duration::from_secs(8)));
+                    need_full = true;
+                }
+                WorkerEvent::TracksRemoved { removed } => {
+                    self.status(format!("Removed {removed} tracks"));
+                    self.notice_until
+                        .set(Some(Instant::now() + Duration::from_secs(8)));
+                    need_full = true;
                 }
                 WorkerEvent::AnalysisProgress { done, total } => {
                     self.state.borrow_mut().analysis = (done, total);
@@ -290,8 +337,12 @@ impl App {
                     let was = self.state.borrow().analysis;
                     if was.1 > 0 {
                         self.state.borrow_mut().analysis = (0, 0);
-                        self.status("Analysis complete");
-                        need_refresh = true;
+                        // Analysing what was just added ends within seconds:
+                        // the import notice keeps the line meanwhile.
+                        if self.notice_until.get().is_none_or(|t| Instant::now() >= t) {
+                            self.status("Analysis complete");
+                        }
+                        need_full = true;
                     }
                 }
                 WorkerEvent::Message(m) => self.status(m),
@@ -315,12 +366,12 @@ impl App {
         stems_model::poll(self);
         crate::stick_check::poll(self);
         if devices::poll(self) {
-            need_refresh = true;
+            need_full = true;
         }
         crate::emergency::tick(self);
         // Changes made through other connections (MCP server, od-cli).
         let changed = self.state.borrow().lib.external_change().unwrap_or(false);
-        if changed || need_refresh {
+        if need_full || ((changed || need_refresh) && !self.refresh_changed_tracks(false, !changed)) {
             self.refresh_library();
         }
     }

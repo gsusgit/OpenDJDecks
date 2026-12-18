@@ -6,13 +6,12 @@
 //! The EDIT key in the deck header (and the deck's right-click menu on the
 //! waveform, the phrase strip and the key) puts the deck's track in the
 //! player at the deck's position, with the PHRASE tab (or the one asked
-//! for: grid, cues, key, gain, track info, stems) open. Nothing is loaded
+//! for: grid, cues, key, gain, stems) open. Nothing is loaded
 //! or reloaded: the decks keep playing, Prepare only reads the same
 //! analysis from the library. Every edit there reaches the loaded decks at
 //! once ([`crate::decks::follow_library`]). BACK TO PERFORM in the top bar,
 //! `Esc`, the mode shortcut or the PERFORM tab return to the same decks and
-//! view state; the Prepare layout, section and info panel are put back as
-//! they were.
+//! view state; the Prepare layout and section are put back as they were.
 //!
 //! Quick fixes (each one undo step): the downbeat one beat earlier or later,
 //! the phrase boundary nearest the playhead one bar earlier or later, and
@@ -26,7 +25,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 /// What can be opened, in menu order; the first is the default.
-pub(crate) const TARGETS: [&str; 7] = ["phrases", "grid", "cues", "key", "gain", "info", "stems"];
+pub(crate) const TARGETS: [&str; 6] = ["phrases", "grid", "cues", "key", "gain", "stems"];
 
 /// Beats in a bar for the phrase quick fix (phrases start on bars).
 const BAR: u32 = 4;
@@ -36,7 +35,6 @@ const BAR: u32 = 4;
 struct Origin {
     layout: String,
     section: String,
-    info_open: bool,
 }
 
 thread_local! {
@@ -89,7 +87,6 @@ pub(crate) fn open(app: &App, d: usize, target: &str) {
         let origin = Origin {
             layout: ui.get_prepare_layout().to_string(),
             section: ui.get_section().to_string(),
-            info_open: ui.get_info_open(),
         };
         ORIGIN.with(|o| *o.borrow_mut() = Some(origin));
     }
@@ -129,10 +126,6 @@ pub(crate) fn open(app: &App, d: usize, target: &str) {
             tabs.set_list("info".into());
             tabs.set_focus(target.into());
         }
-        "info" => {
-            ui.invoke_select_section("library".into());
-            ui.set_info_open(true);
-        }
         _ => tabs.set_tool("stems".into()),
     }
     let g = ui.global::<crate::EditInPrepare>();
@@ -163,8 +156,8 @@ pub(crate) fn back(app: &App) -> bool {
     true
 }
 
-/// Ends the trip: an EDIT GRID session is kept (DONE), the Prepare layout,
-/// section and info panel are put back. False when there was no trip.
+/// Ends the trip: an EDIT GRID session is kept (DONE), the Prepare layout
+/// and section are put back. False when there was no trip.
 fn end(app: &App) -> bool {
     let Some(o) = ORIGIN.with(|o| o.borrow_mut().take()) else {
         return false;
@@ -176,9 +169,6 @@ fn end(app: &App) -> bool {
     if ui.get_prepare_layout() != o.layout.as_str() {
         ui.set_prepare_layout(o.layout.as_str().into());
         let _ = app.state.borrow_mut().lib.set_meta(crate::shell::META_LAYOUT, &o.layout);
-    }
-    if ui.get_info_open() != o.info_open {
-        ui.set_info_open(o.info_open);
     }
     if ui.get_section() != o.section.as_str() {
         ui.invoke_select_section(o.section.as_str().into());

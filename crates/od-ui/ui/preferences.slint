@@ -569,6 +569,29 @@ export component PreferencesWindow inherits Window {
     in property <bool> soulseek-auto-start;
     in property <bool> soulseek-busy;
 
+    // Beatport: the catalogue's account (the page and the handoff come with
+    // the blocks after it).
+    in property <string> beatport-state: "signed-out";
+    in property <string> beatport-text;
+    in property <string> beatport-account;
+    in property <string> beatport-client-id;
+    in property <bool> beatport-busy;
+    in property <bool> beatport-signed-in;
+    // The user and the password of the form. The password is cleared on sign
+    // in and never stored.
+    in-out property <string> beatport-user;
+    in-out property <string> beatport-pass;
+
+    // Spotify: his library through the Web API, signed in in the browser
+    // against his own app (its Client ID). Nothing plays.
+    in property <string> spotify-state: "signed-out";
+    in property <string> spotify-text;
+    in property <string> spotify-client-id;
+    in property <bool> spotify-busy;
+    in property <bool> spotify-signed-in;
+    // What his app must list as its redirect URI, exactly.
+    in property <string> spotify-redirect;
+
     callback select-page(string);
     // Choices by key ("audio.device", "view.language", …) and index.
     callback choose(string, int);
@@ -580,6 +603,15 @@ export component PreferencesWindow inherits Window {
     callback soulseek-set-dir(string);
     callback soulseek-pick-dir();
     callback soulseek-set-auto-start(bool);
+    // Beatport page.
+    callback beatport-sign-in(string, string);
+    callback beatport-sign-out();
+    callback beatport-check();
+    callback beatport-set-client-id(string);
+    // Spotify page: CONNECT takes the Client ID in the field.
+    callback spotify-connect(string);
+    callback spotify-disconnect();
+    callback spotify-set-client-id(string);
     // A typed setting by key ("rec.pattern"), on Return.
     callback text(string, string);
     callback search-keys(string);
@@ -648,6 +680,8 @@ export component PreferencesWindow inherits Window {
                     Category { accessible-id: "prefs.nav.recording"; label: @tr("RECORDING"); current: root.page == "recording"; clicked => { root.select-page("recording"); } }
                     Category { accessible-id: "prefs.nav.advanced"; label: @tr("ADVANCED"); current: root.page == "advanced"; clicked => { root.select-page("advanced"); } }
                     Category { accessible-id: "prefs.nav.soulseek"; label: @tr("SOULSEEK"); current: root.page == "soulseek"; clicked => { root.select-page("soulseek"); } }
+                    Category { accessible-id: "prefs.nav.beatport"; label: @tr("BEATPORT"); current: root.page == "beatport"; clicked => { root.select-page("beatport"); } }
+                    Category { accessible-id: "prefs.nav.spotify"; label: "SPOTIFY"; current: root.page == "spotify"; clicked => { root.select-page("spotify"); } }
                 }
                 Caps {
                     x: 28px; y: parent.height - 58px; width: parent.width - 36px; height: 50px;
@@ -655,6 +689,9 @@ export component PreferencesWindow inherits Window {
                     text: root.platform-note; font-size: Theme.label; wrap: word-wrap;
                 }
             }
+            // A hairline between the categories and the page: the rail reads
+            // as tabs, the page as what they open.
+            Rectangle { width: Theme.hair; background: Theme.rule; }
             // ── Page ──
             VerticalLayout {
                 horizontal-stretch: 1;
@@ -668,12 +705,15 @@ export component PreferencesWindow inherits Window {
                     height: 36px;
                     Text {
                         text: root.page == "audio" ? @tr("Audio") : root.page == "view" ? @tr("View") : root.page == "analysis" ? @tr("Analysis")
-                            : root.page == "controller" ? @tr("Controller") : root.page == "keyboard" ? @tr("Keyboard") : root.page == "recording" ? @tr("Recording") : root.page == "soulseek" ? @tr("Soulseek") : @tr("Advanced");
+                            : root.page == "controller" ? @tr("Controller") : root.page == "keyboard" ? @tr("Keyboard") : root.page == "recording" ? @tr("Recording") : root.page == "soulseek" ? @tr("Soulseek") : root.page == "beatport" ? @tr("Beatport") : root.page == "spotify" ? "Spotify" : @tr("Advanced");
                         font-family: Theme.family; font-size: Theme.heading; font-weight: Theme.weight-semi; color: Theme.bone;
                         vertical-alignment: center;
                     }
                     Rectangle { horizontal-stretch: 1; }
                 }
+                // The page's title over its settings, as the footer's rule
+                // sits under them.
+                HLine { tone: Theme.rule; }
 
                 // ── Audio ──
                 if root.page == "audio": Flickable {
@@ -1157,9 +1197,11 @@ export component PreferencesWindow inherits Window {
                                 horizontal-stretch: 1;
                                 text: root.soulseek-text;
                                 font-family: Theme.family; font-size: Theme.control;
-                                color: root.soulseek-state == "ready" ? Theme.bone-2
+                                color: root.soulseek-state == "ready" ? Theme.live
                                     : root.soulseek-state == "failed" ? Theme.fault : Theme.attention;
-                                vertical-alignment: center; overflow: elide;
+                                // A long state (an error, a version) wraps: it is never cut.
+                                min-width: 0px;
+                                vertical-alignment: center; wrap: word-wrap;
                             }
                             Button {
                                 a11y-label: "prefs.soulseek.check";
@@ -1215,6 +1257,200 @@ export component PreferencesWindow inherits Window {
                                 toggled(v) => { root.soulseek-set-auto-start(v); }
                             }
                         }
+                    }
+                }
+
+                // ── Beatport ──
+                if root.page == "beatport": Flickable {
+                    vertical-stretch: 1;
+                    content-width: self.width;
+                    VerticalLayout {
+                        width: parent.width;
+                        alignment: start;
+                        spacing: Theme.s1;
+                        Heading { text: @tr("Account"); }
+                        Row {
+                            label: @tr("State");
+                            Text {
+                                accessible-id: "prefs.beatport.state";
+                                accessible-role: AccessibleRole.text;
+                                accessible-value: self.text;
+                                horizontal-stretch: 1;
+                                text: root.beatport-text;
+                                font-family: Theme.family; font-size: Theme.control;
+                                color: root.beatport-state == "signed-in" ? Theme.live
+                                    : root.beatport-state == "working" ? Theme.attention : Theme.fault;
+                                min-width: 0px;
+                                vertical-alignment: center; wrap: word-wrap;
+                            }
+                            if root.beatport-signed-in: Button {
+                                a11y-label: "prefs.beatport.check";
+                                label: @tr("CHECK");
+                                tooltip: @tr("Ask Beatport whether the session still works");
+                                clicked => { root.beatport-check(); }
+                            }
+                        }
+                        Row {
+                            label: @tr("User");
+                            Field {
+                                accessible-id: "prefs.beatport.user";
+                                accessible-role: AccessibleRole.text-input;
+                                accessible-value: self.text;
+                                horizontal-stretch: 1; min-width: 160px; height: 28px;
+                                text <=> root.beatport-user;
+                                tone: Theme.w546;
+                                accepted => { root.beatport-sign-in(root.beatport-user, root.beatport-pass); }
+                            }
+                        }
+                        Row {
+                            label: @tr("Password");
+                            Field {
+                                accessible-id: "prefs.beatport.pass";
+                                accessible-role: AccessibleRole.text-input;
+                                accessible-value: self.text == "" ? "" : "••••";
+                                input-type: InputType.password;
+                                horizontal-stretch: 1; min-width: 160px; height: 28px;
+                                text <=> root.beatport-pass;
+                                tone: Theme.w546;
+                                accepted => { root.beatport-sign-in(root.beatport-user, root.beatport-pass); }
+                            }
+                        }
+                        // The action under the fields, not beside them: a button
+                        // glued to the password box reads as part of it.
+                        Row {
+                            label: "";
+                            HorizontalLayout {
+                                spacing: Theme.s2;
+                                if !root.beatport-signed-in: Button {
+                                    a11y-label: "prefs.beatport.sign-in";
+                                    label: @tr("SIGN IN");
+                                    tone: Theme.live;
+                                    tooltip: @tr("Sign in to Beatport with your own account");
+                                    clicked => { root.beatport-sign-in(root.beatport-user, root.beatport-pass); }
+                                }
+                                if root.beatport-signed-in: Button {
+                                    a11y-label: "prefs.beatport.sign-out";
+                                    label: @tr("SIGN OUT");
+                                    tone: Theme.fault;
+                                    tooltip: @tr("Forget the session: the stored token goes");
+                                    clicked => { root.beatport-sign-out(); }
+                                }
+                            }
+                        }
+                        Heading { text: @tr("Advanced"); }
+                        Row {
+                            label: @tr("Application id");
+                            Field {
+                                accessible-id: "prefs.beatport.client-id";
+                                accessible-role: AccessibleRole.text-input;
+                                accessible-value: self.text;
+                                horizontal-stretch: 1; min-width: 160px; height: 28px;
+                                text: root.beatport-client-id;
+                                tone: Theme.w546;
+                                accepted(t) => { root.beatport-set-client-id(t); }
+                            }
+                        }
+                        Note { text: @tr("The identifier the requests declare. Empty keeps the one the app ships with; if Beatport ever issues you a key of your own, put it here."); }
+                    }
+                }
+
+                // ── Spotify ──
+                if root.page == "spotify": Flickable {
+                    vertical-stretch: 1;
+                    content-width: self.width;
+                    VerticalLayout {
+                        width: parent.width;
+                        alignment: start;
+                        spacing: Theme.s1;
+                        Heading { text: @tr("Account"); }
+                        Row {
+                            label: @tr("State");
+                            Text {
+                                accessible-id: "prefs.spotify.state";
+                                accessible-role: AccessibleRole.text;
+                                accessible-value: self.text;
+                                horizontal-stretch: 1;
+                                text: root.spotify-text;
+                                font-family: Theme.family; font-size: Theme.control;
+                                color: root.spotify-state == "signed-in" ? Theme.live
+                                    : root.spotify-state == "working" ? Theme.attention : Theme.fault;
+                                min-width: 0px;
+                                vertical-alignment: center; wrap: word-wrap;
+                            }
+                        }
+                        Row {
+                            label: "Client ID";
+                            sp-cid := Field {
+                                accessible-id: "prefs.spotify.client-id";
+                                accessible-role: AccessibleRole.text-input;
+                                accessible-value: self.text;
+                                horizontal-stretch: 1; min-width: 160px; height: 28px;
+                                text: root.spotify-client-id;
+                                tone: Theme.w546;
+                                accepted(t) => { root.spotify-set-client-id(t); }
+                            }
+                        }
+                        Row {
+                            label: "";
+                            HorizontalLayout {
+                                spacing: Theme.s2;
+                                if !root.spotify-signed-in && !root.spotify-busy: Button {
+                                    a11y-label: "prefs.spotify.connect";
+                                    label: @tr("CONNECT");
+                                    tone: Theme.live;
+                                    tooltip: @tr("Open Spotify in the browser to allow reading your library");
+                                    clicked => { root.spotify-connect(sp-cid.text); }
+                                }
+                                if root.spotify-signed-in || root.spotify-busy: Button {
+                                    a11y-label: "prefs.spotify.disconnect";
+                                    // Waiting for the browser, the same key reads as
+                                    // what it does then: it stops the wait.
+                                    label: root.spotify-signed-in ? @tr("DISCONNECT") : @tr("CANCEL");
+                                    tone: Theme.fault;
+                                    tooltip: root.spotify-signed-in ? @tr("Forget the session: the stored tokens go")
+                                        : @tr("Stop waiting for the browser");
+                                    clicked => { root.spotify-disconnect(); }
+                                }
+                            }
+                        }
+                        Heading { text: @tr("Your Spotify app"); }
+                        Row {
+                            label: "Redirect URI";
+                            Rectangle {
+                                horizontal-stretch: 1; min-width: 160px; height: 28px;
+                                background: Theme.plate;
+                                border-radius: Theme.r-control;
+                                sp-uri := TextInput {
+                                    accessible-id: "prefs.spotify.redirect";
+                                    x: 8px; width: parent.width - 16px; height: parent.height;
+                                    vertical-alignment: center;
+                                    read-only: true;
+                                    single-line: true;
+                                    text: root.spotify-redirect;
+                                    font-family: Theme.family; font-size: Theme.control;
+                                    color: Theme.bone;
+                                }
+                            }
+                            Button {
+                                a11y-label: "prefs.spotify.copy-redirect";
+                                // Says it worked for a moment after the click.
+                                label: sp-copied.running ? @tr("COPIED") : @tr("COPY");
+                                tone: sp-copied.running ? Theme.live : Theme.bone-3;
+                                tooltip: @tr("Copy the redirect URI for the Spotify developer dashboard");
+                                clicked => {
+                                    sp-uri.select-all();
+                                    sp-uri.copy();
+                                    sp-uri.clear-selection();
+                                    sp-copied.running = true;
+                                }
+                            }
+                            sp-copied := Timer {
+                                interval: 1500ms;
+                                running: false;
+                                triggered => { self.running = false; }
+                            }
+                        }
+                        Note { text: @tr("In developer.spotify.com › Dashboard: create an app with the Web API, add exactly this redirect URI, add your account under User Management, and paste its Client ID above. Then CONNECT and allow it in the browser. Only playlists you own or collaborate on can be opened."); }
                     }
                 }
 

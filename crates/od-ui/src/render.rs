@@ -871,14 +871,23 @@ pub fn artwork_thumbnail(data: &[u8], size: u32) -> Option<Image> {
 
 /// [`artwork_thumbnail`] as a pixel buffer (can be made on any thread).
 pub fn artwork_pixels(data: &[u8], size: u32) -> Option<SharedPixelBuffer<Rgba8Pixel>> {
+    let size = size.max(1);
     let img = image::load_from_memory(data).ok()?;
-    let thumb = img
-        .resize_to_fill(
-            size.max(1),
-            size.max(1),
-            image::imageops::FilterType::Triangle,
-        )
-        .to_rgba8();
+    // `thumbnail` walks the source once (each source pixel lands on exactly one
+    // target pixel) and then the middle square is cropped. The filtered
+    // `resize_to_fill` did the same job through a bounds-checked per-pixel
+    // accessor for every output sample: on a list of covers `perf` measured it
+    // at more than half of the app's CPU (2026-12-11).
+    let small = img.thumbnail(size, size);
+    let (w, h) = (small.width(), small.height());
+    let square = if w > h {
+        small.crop_imm((w - h) / 2, 0, h, h)
+    } else if h > w {
+        small.crop_imm(0, (h - w) / 2, w, w)
+    } else {
+        small
+    };
+    let thumb = square.to_rgba8();
     Some(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
         thumb.as_raw(),
         thumb.width(),

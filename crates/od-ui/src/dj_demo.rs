@@ -174,7 +174,6 @@ fn bulk(app: &Rc<App>) {
     browser_page(app, "library");
     app.ui.invoke_menu_action("view.layout.player".into());
     app.ui.invoke_select_node(-1);
-    app.ui.set_info_open(true);
     app.ui.invoke_row_clicked(1, false, false);
     app.ui.invoke_row_clicked(3, true, false);
     app.ui.invoke_row_clicked(5, true, false);

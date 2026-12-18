@@ -416,7 +416,7 @@ fn clear_detail(app: &App) {
 }
 
 pub(crate) fn refresh_detail(app: &App) {
-    crate::browser::refresh_info(app);
+    crate::browser::refresh_artwork(app);
     let st = app.state.borrow();
     let Some(id) = st.player.current else {
         drop(st);
@@ -1185,10 +1185,6 @@ pub(crate) fn act(app: &App, what: &str) {
         "undo" => app.undo(),
         "redo" => app.redo(),
         "menu:analyse" => app.ui.invoke_analyse_selected(),
-        "menu:info" => {
-            app.ui.set_info_open(true);
-            crate::browser::refresh_info(app);
-        }
         "menu:reveal" => {
             let path = {
                 let st = app.state.borrow();

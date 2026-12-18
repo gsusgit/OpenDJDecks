@@ -18,7 +18,7 @@ use od_soulseek::{
 };
 use slint::SharedString;
 use std::collections::HashSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -232,6 +232,31 @@ fn transfer_state(status: &DownloadStatus, queue_position: Option<u32>) -> Trans
     }
 }
 
+/// Where the daemon leaves a finished download: its download folder plus the
+/// file name without the peer's folders (none when either is unknown).
+fn downloaded_path(directory: &str, remote_name: &str) -> Option<PathBuf> {
+    let base = remote_name.rsplit(['\\', '/']).next().unwrap_or(remote_name);
+    if directory.is_empty() || base.is_empty() {
+        return None;
+    }
+    Some(Path::new(directory).join(base).components().collect())
+}
+
+/// Adds the finished downloads to the library in the background (audio files
+/// not yet in it); the change shows through the library's change log.
+fn import_finished(app: &App, paths: Vec<PathBuf>) {
+    if paths.is_empty() {
+        return;
+    }
+    let library_path = app.state.borrow().config.library_path.clone();
+    crate::workers::spawn_import_downloads(
+        library_path,
+        paths,
+        app.worker_tx.clone(),
+        app.analysis.wake.clone(),
+    );
+}
+
 /// One line of the downloads list.
 fn transfer_row(t: &Transfer) -> crate::SoulseekTransfer {
     let percent = |bytes: u64, total: u64| -> (f32, u32) {
@@ -321,6 +346,11 @@ pub(crate) struct Runtime {
     dir_synced: Option<String>,
     /// Why the last action failed.
     pub error: String,
+    /// What just happened that is worth a word on the search's line: a file
+    /// queued, or a search written from Beatport or Spotify ("" = nothing).
+    pub note: String,
+    /// The field was written by a handoff and not searched yet.
+    pub handed: bool,
     /// Files already taken, so a poll adds only what is new.
     seen: HashSet<(String, String)>,
     /// (peer, remote name) of the transfers that are ours.
@@ -349,6 +379,8 @@ impl Default for Runtime {
             directory: String::new(),
             dir_synced: None,
             error: String::new(),
+            note: String::new(),
+            handed: false,
             seen: HashSet::new(),
             mine: HashSet::new(),
             polled: None,
@@ -419,12 +451,96 @@ pub(crate) fn view(phase: &Phase) -> (&'static str, String) {
     }
 }
 
+/// Where the search stands, for the page's colours and words (pure):
+/// "error" | "searching" | "handed" | "queued" | "idle" | "empty" |
+/// "filtered" | "done".
+pub(crate) fn search_state(rt: &Runtime) -> &'static str {
+    if !rt.error.is_empty() {
+        return "error";
+    }
+    match &rt.search {
+        Search::Collecting { .. } => "searching",
+        _ if rt.handed => "handed",
+        _ if !rt.note.is_empty() && !rt.hits.is_empty() => "queued",
+        Search::Idle => "idle",
+        Search::Done { .. } => {
+            if rt.hits.is_empty() {
+                "empty"
+            } else if !rt.hits.iter().any(|h| h.passes(rt.filter)) {
+                "filtered"
+            } else {
+                "done"
+            }
+        }
+    }
+}
+
+/// What a result line says about our download of that very file: its state,
+/// a short word for the SLOT column and how far it is ("" = not taken).
+fn taken(t: &Transfer) -> (&'static str, String, f32) {
+    let row = transfer_row(t);
+    let text = match &t.state {
+        TransferState::Queued(_) => od_i18n::tr("QUEUED").to_string(),
+        TransferState::Running { .. } => format!("{} %", (row.progress * 100.0).round() as u32),
+        TransferState::Paused { .. } => od_i18n::tr("PAUSED").to_string(),
+        TransferState::Done => od_i18n::tr("DONE").to_string(),
+        TransferState::Failed(_) => od_i18n::tr("FAILED").to_string(),
+        TransferState::Cancelled => String::new(),
+    };
+    let state = match &t.state {
+        TransferState::Queued(_) => "queued",
+        TransferState::Running { .. } => "running",
+        TransferState::Paused { .. } => "paused",
+        TransferState::Done => "done",
+        TransferState::Failed(_) => "failed",
+        TransferState::Cancelled => "cancelled",
+    };
+    (state, text, row.progress)
+}
+
+/// The line under the Downloads title: how many are under way, done,
+/// failed and cancelled ("" with no downloads).
+fn downloads_line(transfers: &[Transfer]) -> String {
+    let count = |f: fn(&TransferState) -> bool| transfers.iter().filter(|t| f(&t.state)).count();
+    let active = count(|s| s.active());
+    let done = count(|s| matches!(s, TransferState::Done));
+    let failed = count(|s| matches!(s, TransferState::Failed(_)));
+    let cancelled = count(|s| matches!(s, TransferState::Cancelled));
+    let mut parts = Vec::new();
+    if active > 0 {
+        parts.push(od_i18n::trf("{} under way", &[&active]));
+    }
+    if done > 0 {
+        parts.push(od_i18n::trf("{} done", &[&done]));
+    }
+    if failed > 0 {
+        parts.push(od_i18n::trf("{} failed", &[&failed]));
+    }
+    if cancelled > 0 {
+        parts.push(od_i18n::trf("{} cancelled", &[&cancelled]));
+    }
+    parts.join(" · ")
+}
+
+/// A handoff from Beatport or Spotify wrote the field: the line says so and
+/// SEARCH waits, lit, for him to press it (nothing searches by itself).
+pub(crate) fn handed(app: &App, from: &str) {
+    {
+        let mut rt = app.soulseek.borrow_mut();
+        rt.error.clear();
+        rt.note = od_i18n::trf("Written from {}: press Enter or SEARCH", &[&from]);
+        rt.handed = true;
+    }
+    refresh(app);
+}
+
 /// The search's line under the field (pure).
 pub(crate) fn search_text(rt: &Runtime) -> String {
     if !rt.error.is_empty() {
         return rt.error.clone();
     }
     match &rt.search {
+        Search::Idle if !rt.note.is_empty() => rt.note.clone(),
         Search::Idle => od_i18n::tr("Type what you are looking for and press SEARCH.").to_string(),
         Search::Collecting { .. } => od_i18n::trf(
             "Searching… {} files from {} peers",
@@ -432,12 +548,17 @@ pub(crate) fn search_text(rt: &Runtime) -> String {
         ),
         Search::Done { .. } => {
             let shown = rt.hits.iter().filter(|h| h.passes(rt.filter)).count();
-            if rt.hits.is_empty() {
+            let base = if rt.hits.is_empty() {
                 od_i18n::tr("Nothing answered this search.").to_string()
             } else if shown < rt.hits.len() {
                 od_i18n::trf("{} of {} files match the filter", &[&shown, &rt.hits.len()])
             } else {
                 od_i18n::trf("{} files from {} peers", &[&rt.hits.len(), &rt.peers.len()])
+            };
+            if rt.note.is_empty() {
+                base
+            } else {
+                format!("{base} · {}", rt.note)
             }
         }
     }
@@ -572,6 +693,8 @@ pub(crate) fn search(app: &App) {
         rt.selected = None;
         rt.visible.clear();
         rt.error.clear();
+        rt.note.clear();
+        rt.handed = false;
         rt.search = Search::Collecting {
             query: query.clone(),
             until: Instant::now() + WINDOW,
@@ -669,6 +792,9 @@ pub(crate) fn download(app: &App) {
         rt.mine.insert(key.clone());
         rt.transfers_polled = None;
         rt.error.clear();
+        // The feedback of the double click: said on the line, and the
+        // result line itself turns QUEUED (refresh).
+        rt.note = od_i18n::trf("Queued: {}. Follow it in Downloads", &[&hit.title]);
     }
     let socket = socket(app);
     let tx = app.soulseek.borrow().tx.clone();
@@ -728,6 +854,61 @@ pub(crate) fn clear(app: &App, row: i32) {
         rt.mine.remove(&(t.username, t.filename));
     }
     refresh(app);
+}
+
+/// Takes the finished, failed and cancelled lines off the list (the files
+/// stay where they landed); downloads under way or queued stay.
+pub(crate) fn clear_completed(app: &App) {
+    {
+        let mut rt = app.soulseek.borrow_mut();
+        let rt = &mut *rt;
+        let gone: Vec<(String, String)> = rt
+            .transfers
+            .iter()
+            .filter(|t| !t.state.active())
+            .map(|t| (t.username.clone(), t.filename.clone()))
+            .collect();
+        rt.transfers.retain(|t| t.state.active());
+        for key in gone {
+            rt.mine.remove(&key);
+        }
+    }
+    refresh(app);
+}
+
+/// Empties the download list: every download under way or queued is stopped
+/// through the daemon (as its CANCEL does; the partial file is deleted), and
+/// every finished, failed or cancelled line is taken off the list. A stopped
+/// download leaves the list by itself once the daemon reports it cancelled.
+pub(crate) fn clear_all(app: &App) {
+    let active: Vec<(String, String)> = app
+        .soulseek
+        .borrow()
+        .transfers
+        .iter()
+        .filter(|t| t.state.active())
+        .map(|t| (t.username.clone(), t.filename.clone()))
+        .collect();
+    clear_completed(app);
+    if active.is_empty() {
+        return;
+    }
+    let socket = socket(app);
+    let tx = app.soulseek.borrow().tx.clone();
+    for key in active {
+        let tx = tx.clone();
+        let socket = socket.clone();
+        let (username, filename) = key.clone();
+        if let Err(e) = spawn("od-soulseek-cancel", move || {
+            let result = Client::from_setting(&socket)
+                .cancel_download(&username, &filename)
+                .map_err(|e| e.to_string());
+            let _ = tx.send(Msg::Cancelled { key, result });
+        }) {
+            fail(app, e.to_string());
+        }
+    }
+    app.soulseek.borrow_mut().transfers_polled = None;
 }
 
 /// Sets a transfer's state by its key.
@@ -928,6 +1109,8 @@ fn apply(app: &App, msg: Msg) -> bool {
             };
             let mut changed = false;
             let mut listed: HashSet<(String, String)> = HashSet::new();
+            // Transfers that reached DONE in this answer.
+            let mut finished: Vec<PathBuf> = Vec::new();
             for d in list {
                 let key = (d.username.clone(), d.filename.clone());
                 if !rt.mine.contains(&key) {
@@ -952,13 +1135,21 @@ fn apply(app: &App, msg: Msg) -> bool {
                     Some(t) => {
                         t.listed = true;
                         changed |= t.state != state;
+                        let just_done =
+                            state == TransferState::Done && t.state != TransferState::Done;
                         t.state = state;
                         if !d.download_directory.is_empty() && t.directory != d.download_directory {
                             t.directory = d.download_directory.clone();
                             changed = true;
                         }
+                        if just_done {
+                            finished.extend(downloaded_path(&t.directory, &t.filename));
+                        }
                     }
                     None => {
+                        if state == TransferState::Done {
+                            finished.extend(downloaded_path(&d.download_directory, &d.filename));
+                        }
                         rt.transfers.push(Transfer {
                             username: d.username.clone(),
                             filename: d.filename.clone(),
@@ -976,6 +1167,8 @@ fn apply(app: &App, msg: Msg) -> bool {
                 let rt = &mut *rt;
                 changed |= prune_gone(&mut rt.transfers, &mut rt.mine, &listed);
             }
+            drop(rt);
+            import_finished(app, finished);
             changed
         }
         Msg::Dir(result) => {
@@ -999,7 +1192,7 @@ fn apply(app: &App, msg: Msg) -> bool {
 /// Pushes the results and the transfers into the tab, and the connection's
 /// state and settings into the Preferences page.
 pub(crate) fn refresh(app: &App) {
-    let (transfers, line, searching, flac, kbps) = {
+    let (transfers, line, searching, flac, kbps, state, active, finished, summary) = {
         let mut rt = app.soulseek.borrow_mut();
         let selected = rt.selected.as_ref();
         let mut visible = Vec::new();
@@ -1009,6 +1202,13 @@ pub(crate) fn refresh(app: &App) {
                 continue;
             }
             visible.push(i);
+            let (taken_state, taken_text, taken_progress) = rt
+                .transfers
+                .iter()
+                .rev()
+                .find(|t| t.username == h.username && t.filename == h.file.name)
+                .map(taken)
+                .unwrap_or(("", String::new(), 0.0));
             rows.push(crate::SoulseekRow {
                 title: h.title.clone().into(),
                 artist: h.artist.clone().into(),
@@ -1025,6 +1225,9 @@ pub(crate) fn refresh(app: &App) {
                 .into(),
                 unsupported: h.unsupported,
                 selected: selected.is_some_and(|(u, n)| u == &h.username && n == &h.file.name),
+                taken: taken_state.into(),
+                taken_text: taken_text.into(),
+                taken_progress,
             });
         }
         rt.visible = visible;
@@ -1035,6 +1238,10 @@ pub(crate) fn refresh(app: &App) {
             matches!(rt.search, Search::Collecting { .. }),
             rt.filter.flac,
             rt.filter.kbps320,
+            search_state(&rt),
+            rt.transfers.iter().filter(|t| t.state.active()).count(),
+            rt.transfers.iter().filter(|t| !t.state.active()).count(),
+            downloads_line(&rt.transfers),
         )
     };
     app.ui.set_soulseek_transfers(model(transfers));
@@ -1042,6 +1249,10 @@ pub(crate) fn refresh(app: &App) {
     app.ui.set_soulseek_searching(searching);
     app.ui.set_soulseek_flac(flac);
     app.ui.set_soulseek_kbps(kbps);
+    app.ui.set_soulseek_search_state(state.into());
+    app.ui.set_soulseek_active(active as i32);
+    app.ui.set_soulseek_finished(finished as i32);
+    app.ui.set_soulseek_downloads_line(summary.into());
     crate::preferences::refresh_soulseek(app);
 }
 
@@ -1201,6 +1412,8 @@ pub(crate) fn wire(app: &Rc<App>) {
     ui.on_soulseek_download(handler!(app, |a| download(&a)));
     ui.on_soulseek_cancel(handler!(app, |a, row: i32| cancel(&a, row)));
     ui.on_soulseek_clear(handler!(app, |a, row: i32| clear(&a, row)));
+    ui.on_soulseek_clear_completed(handler!(app, |a| clear_completed(&a)));
+    ui.on_soulseek_clear_all(handler!(app, |a| clear_all(&a)));
 }
 
 #[cfg(test)]
@@ -1363,6 +1576,16 @@ mod tests {
         assert!(search_text(&rt).contains('1'));
         rt.error = "boom".into();
         assert_eq!(search_text(&rt), "boom");
+    }
+
+    #[test]
+    fn a_finished_download_is_in_the_download_folder_under_its_file_name() {
+        assert_eq!(
+            downloaded_path("/m/Soulseek", "H:\\Top 100\\Techno\\A - B.mp3"),
+            Some(PathBuf::from("/m/Soulseek/A - B.mp3"))
+        );
+        assert_eq!(downloaded_path("/m/Soulseek/", "x/y.flac"), Some(PathBuf::from("/m/Soulseek/y.flac")));
+        assert_eq!(downloaded_path("", "y.flac"), None);
     }
 
     #[test]

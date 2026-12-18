@@ -532,6 +532,9 @@ impl CallbackState {
 /// Note: on some backends the underlying stream must be dropped on the
 /// thread that created it; keep the `AudioHost` on that thread.
 pub struct AudioHost {
+    /// First on purpose: fields drop in order, so this runs before the
+    /// driver (and the cue stream) are torn down.
+    _demote: DemotePwOut,
     driver: Driver,
     /// The headphones' own device, if they play on one.
     #[allow(dead_code)]
@@ -540,6 +543,50 @@ pub struct AudioHost {
     stats: Arc<SharedStats>,
     returned: Receiver<EngineProcessor>,
 }
+
+/// On drop, puts the PipeWire output threads back on the normal scheduler.
+struct DemotePwOut;
+
+impl Drop for DemotePwOut {
+    fn drop(&mut self) {
+        demote_pw_out_threads();
+    }
+}
+
+/// Puts every "pw_out" thread of this process (cpal's PipeWire output
+/// thread, promoted to real time by rtkit) back on SCHED_OTHER, priority 0.
+/// Tearing a PipeWire stream down runs longer than rtkit's RLIMIT_RTTIME
+/// (the buffer duration, about 2.7 ms); at normal priority that limit does
+/// not apply, so the kernel does not send SIGXCPU. Going down from real time
+/// is always allowed. Linux only; elsewhere it does nothing.
+#[cfg(target_os = "linux")]
+fn demote_pw_out_threads() {
+    let Ok(tasks) = std::fs::read_dir("/proc/self/task") else {
+        return;
+    };
+    for task in tasks.flatten() {
+        let Some(tid) = task
+            .file_name()
+            .to_str()
+            .and_then(|n| n.parse::<libc::pid_t>().ok())
+        else {
+            continue;
+        };
+        let comm = std::fs::read_to_string(task.path().join("comm")).unwrap_or_default();
+        if comm.trim_end() != "pw_out" {
+            continue;
+        }
+        let param = libc::sched_param { sched_priority: 0 };
+        // SAFETY: a plain system call on a thread id of this process with a
+        // valid parameter block; a failure (the thread just ended) is ignored.
+        unsafe {
+            libc::sched_setscheduler(tid, libc::SCHED_OTHER, &param);
+        }
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn demote_pw_out_threads() {}
 
 enum Driver {
     // Held so the stream keeps running; dropping it stops audio.
@@ -845,6 +892,7 @@ impl AudioHost {
             buffer = ?info.buffer_frames, format = %info.sample_format, "audio output started"
         );
         Ok(AudioHost {
+            _demote: DemotePwOut,
             driver: Driver::Cpal(stream),
             cue_stream,
             info,
@@ -904,6 +952,7 @@ impl AudioHost {
             })
             .expect("virtual audio thread");
         AudioHost {
+            _demote: DemotePwOut,
             driver: Driver::Virtual(VirtualThread {
                 stop,
                 thread: Some(thread),
@@ -932,6 +981,8 @@ impl AudioHost {
     /// as it was), so it can be started on another device. `None` if the
     /// backend did not release it within two seconds.
     pub fn stop(self) -> Option<EngineProcessor> {
+        // The streams are dropped below, before the guard field would run.
+        demote_pw_out_threads();
         let AudioHost {
             driver,
             returned,

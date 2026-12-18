@@ -139,14 +139,10 @@ impl Fixture {
             .unwrap();
         lib.add_to_node(playlist, &[tracks[0].0], None).unwrap();
         let explorer_root = root.join("home");
+        crate::explorer::test_home::set(explorer_root.clone());
         let outside_folder = explorer_root.join("Crate");
         let outside_file = outside_folder.join("Outside Loop.wav");
         write_wav(&outside_file, 6.0, 660.0);
-        lib.set_meta(
-            "explorer.roots",
-            &serde_json::to_string(&vec![explorer_root.clone()]).unwrap(),
-        )
-        .unwrap();
         // English UI (menu titles are matched in English), recordings in the
         // temporary folder, not in ~/Music.
         let mut settings = crate::settings::Settings::default();
@@ -172,6 +168,7 @@ impl Fixture {
         test_env();
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().to_path_buf();
+        crate::explorer::test_home::set(root.clone());
         let library = root.join("library/library.sqlite");
         let mut lib = Library::open(&library).unwrap();
         let mut settings = crate::settings::Settings::default();
@@ -216,6 +213,7 @@ impl Fixture {
             .map(|n| n.id)
             .unwrap();
         let explorer_root = root.join("home");
+        crate::explorer::test_home::set(explorer_root.clone());
         let outside_folder = explorer_root.join("Crate");
         Self {
             _dir: None,

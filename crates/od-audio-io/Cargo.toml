@@ -11,8 +11,9 @@ default = []
 jack = ["cpal/jack"]
 # cpal's native PipeWire host (Linux desktop, preferred there).
 pipewire = ["cpal/pipewire"]
-# Real-time thread priority for the ALSA callback thread (Linux / Raspberry Pi).
-realtime = ["cpal/realtime"]
+# Real-time thread priority for the audio callback thread, asked from rtkit over D-Bus
+# (Linux: PipeWire, JACK and ALSA).
+realtime = ["cpal/realtime-dbus"]
 
 [dependencies]
 od-engine.workspace = true
@@ -20,6 +21,10 @@ thiserror.workspace = true
 tracing.workspace = true
 cpal = "0.18"
 rtrb = "0.4"
+
+# Back to the normal scheduler for the PipeWire output thread before it is torn down.
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
 
 [dev-dependencies]
 anyhow.workspace = true

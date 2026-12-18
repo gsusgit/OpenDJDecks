@@ -8,7 +8,7 @@
 import { Theme } from "tokens.slint";
 import { Caps, KeyFocus, TooltipState } from "controls.slint";
 import { VLine } from "lines.slint";
-import { DeckView, LaneMotion } from "structs.slint";
+import { DeckView, DeckLive, DeckLiveView, LaneMotion } from "structs.slint";
 import { WaveLane } from "wave.slint";
 
 export global Booth {
@@ -34,6 +34,8 @@ component Reading inherits VerticalLayout {
 
 component BoothDeck inherits Rectangle {
     in property <DeckView> deck;
+    // The values that change every frame (see DeckLive).
+    property <DeckLiveView> deck-live: DeckLive.decks[root.deck.deck - 1];
     in property <LaneMotion> motion;
     in property <float> zoom;
     property <color> tone: Theme.deck-color(root.deck.deck);
@@ -97,10 +99,10 @@ component BoothDeck inherits Rectangle {
                 vertical-stretch: 0;
                 spacing: Theme.s5 * root.zoom;
                 Reading {
-                    accessible-role: text; accessible-id: "booth.deck\{root.deck.deck}.remaining"; accessible-value: root.deck.remaining-real;
-                    zoom: root.zoom; caption: @tr("REMAINING"); value: root.deck.remaining-real; size: Theme.hero * root.zoom;
+                    accessible-role: text; accessible-id: "booth.deck\{root.deck.deck}.remaining"; accessible-value: root.deck-live.remaining-real;
+                    zoom: root.zoom; caption: @tr("REMAINING"); value: root.deck-live.remaining-real; size: Theme.hero * root.zoom;
                     // The last tenth of the track needs you: sodium.
-                    tone: root.deck.loaded && root.deck.playing && root.deck.progress > 0.9 ? Theme.attention : Theme.bone;
+                    tone: root.deck.loaded && root.deck.playing && root.deck-live.progress > 0.9 ? Theme.attention : Theme.bone;
                 }
                 Reading {
                     accessible-role: text; accessible-id: "booth.deck\{root.deck.deck}.phrase"; accessible-value: root.deck.phrase;

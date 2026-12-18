@@ -204,7 +204,7 @@ pub(crate) fn finished_recording(ui: &Ui) -> i32 {
 /// [28] One press copies the open playlist and the track on a deck to a
 /// plugged-in stick (registered on the way, Club player USB with WAV and
 /// OpenDJDecks), with its progress and result; the stick's formats are a
-/// labelled element in the tree, on the USB screen and over its track
+/// labelled element on the USB screen and over its track
 /// list, which also says per track whether the stick carries its stems.
 #[test]
 fn emergency_stick_formats_and_stems_on_the_stick() {
@@ -234,11 +234,11 @@ fn emergency_stick_formats_and_stems_on_the_stick() {
     std::fs::create_dir_all(&stick).unwrap();
     ui.app.device_manager.send(od_devices::Command::Refresh);
     assert!(ui.wait_until(20.0, |u| em(u).get_available()), "a stick to copy to");
-    // The DEVICES source of the lists column carries the key.
-    ui.click("browser.rail.devices");
+    // The key is on the USB screen (the lists column no longer has one).
+    ui.app.ui.invoke_select_section("devices".into());
     ui.pump(300);
-    assert!(ui.has("browser.tree.emergency"), "the key in the tree: {:?}", ui.with_prefix("browser.tree").iter().map(|x| x.0.clone()).collect::<Vec<_>>());
-    ui.click("browser.tree.emergency");
+    assert!(ui.has("devices.emergency"), "the key on the USB screen");
+    ui.click("devices.emergency");
     assert!(
         ui.wait_until(60.0, |u| em(u).get_stage() == "done" || em(u).get_stage() == "failed"),
         "{}",
@@ -264,9 +264,6 @@ fn emergency_stick_formats_and_stems_on_the_stick() {
     assert_eq!(ui.value("devices.emergency.format.club"), "CLUB USB");
     assert_eq!(ui.value("devices.emergency.format.wav"), "WAV");
     assert!(ui.has("devices.emergency-eject"));
-    ui.click("browser.rail.devices");
-    ui.pump(200);
-    assert_eq!(ui.value("browser.tree.emergency-result"), "READY ON EMERGENCY");
     assert_eq!(ui.value(&format!("devices.badge{}.native", dev.id.0)), "OPENDJDECKS");
     assert_eq!(ui.value(&format!("devices.badge{}.wav", dev.id.0)), "WAV");
     ui.click("devices.emergency-close");
@@ -360,7 +357,8 @@ fn queue_requests_do_not_play_auto_play_and_dead_air() {
     ui.app.ui.invoke_select_section("library".into());
     ui.app.ui.invoke_select_node(-1);
     ui.pump(200);
-    ui.click("browser.panel.queue");
+    ui.app.ui.invoke_menu_action("view.panel.queue".into());
+    ui.pump(100);
     assert!(ui.has("queue.panel"));
     let row_of = |u: &Ui, title: &str| {
         u.app.state.borrow().browser.rows.iter().position(|t| t.tags.title == title).unwrap() as i32
@@ -647,9 +645,7 @@ fn search_base_matches_a_full_reload() {
     }
 }
 
-/// [63] Tags edited on many tracks at once (shared values shown, MIXED
-/// where they differ, one undo step), do not play from the info panel,
-/// and the played-tonight mark with its time, column and filter.
+/// [63] The played-tonight mark with its time, column and filter.
 #[test]
 fn bulk_tags_and_played_tonight() {
     let _volumes = volumes_lock();
@@ -658,33 +654,6 @@ fn bulk_tags_and_played_tonight() {
     ui.app.ui.invoke_menu_action("view.layout.browser".into());
     ui.app.ui.invoke_select_section("library".into());
     ui.app.ui.invoke_select_node(-1);
-    ui.app.ui.set_info_open(true);
-    ui.app.ui.invoke_row_clicked(0, false, false);
-    ui.app.ui.invoke_row_clicked(1, true, false);
-    ui.pump(200);
-    let info = ui.app.ui.get_track_info();
-    assert_eq!(info.count, 2);
-    assert!(info.mixed_title && !info.mixed_artist, "titles differ, the artist is shared");
-    assert_eq!(info.artist, "Test Artist");
-    assert!(ui.has("info.bulk"));
-    let ids: Vec<od_core::TrackId> = ui.app.state.borrow().selected_ids();
-    ui.app.ui.invoke_info_edit("genre".into(), "Techno".into());
-    ui.pump(100);
-    let lib = ui.fx.lib();
-    assert!(ids.iter().all(|id| lib.track(*id).unwrap().tags.genre == "Techno"), "set on both");
-    assert!(!ui.app.ui.get_track_info().mixed_genre);
-    // One undo takes both back.
-    ui.app.undo();
-    ui.pump(100);
-    assert!(ids.iter().all(|id| lib.track(*id).unwrap().tags.genre.is_empty()), "one undo step");
-    // Do not play for the selection from the panel.
-    ui.click("info.dnp");
-    ui.pump(100);
-    assert!(ids.iter().all(|id| crate::queue::is_dnp(&ui.app, *id)));
-    assert!(ui.app.ui.get_track_info().dnp);
-    ui.click("info.dnp");
-    ui.pump(100);
-    assert!(ids.iter().all(|id| !crate::queue::is_dnp(&ui.app, *id)));
     // Played tonight: the tick with its time, the TONIGHT column, the filter.
     ui.app.state.borrow_mut().change_settings(|s| {
         if !s.browser.columns.iter().any(|c| c == "tonight") {
@@ -717,14 +686,13 @@ fn bulk_tags_and_played_tonight() {
 /// readable name (never a test id) and is named in the help overlay: the
 /// recordings page while recording, the tracklist editor, the USB screen
 /// with an emergency result, the queue with requests and a do-not-play
-/// track, the set alert, the stick's formats and the info panel on two
-/// tracks.
+/// track, the set alert, the stick's formats and the filter on two tracks.
 #[test]
 fn new_controls_are_tab_stops_named_and_in_the_help() {
     let _volumes = volumes_lock();
     let ui = Ui::start(Fixture::new(), (1440, 900), false);
     crate::engine::ensure_engine(&ui.app);
-    let prefixes = ["rec.", "devices.emergency", "queue.", "app.set-alert", "info.", "browser.panel.queue", "browser.filter.unplayed"];
+    let prefixes = ["rec.", "devices.emergency", "queue.", "app.set-alert", "browser.filter.unplayed"];
     let views: Vec<(&str, fn(&Ui))> = vec![
         ("recordings (recording)", |u| {
             u.app.ui.invoke_set_mode("prepare".into());
@@ -761,12 +729,11 @@ fn new_controls_are_tab_stops_named_and_in_the_help() {
             fake_alert(u, "dnp");
             u.pump(300);
         }),
-        ("info bulk and filter", |u| {
+        ("filter", |u| {
             fake_alert(u, "");
             u.app.ui.set_queue_open(false);
             u.app.ui.invoke_set_mode("prepare".into());
             u.app.ui.invoke_select_node(-1);
-            u.app.ui.set_info_open(true);
             u.app.ui.set_filter_open(true);
             u.app.ui.invoke_row_clicked(0, false, false);
             u.app.ui.invoke_row_clicked(1, true, false);

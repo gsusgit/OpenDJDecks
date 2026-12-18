@@ -3,7 +3,7 @@
 Every user action of OpenDJDecks is a command in one registry
 (`crates/od-ui/src/keymap.rs`) with an id, a default binding per platform
 and optional user bindings (SPEC §12.2). The registry currently holds
-**295 actions**; every one has a default binding, and no two defaults
+**292 actions**; every one has a default binding, and no two defaults
 collide where they apply (checked by tests, together with this table).
 
 `F12` (and `?` wherever no shortcut takes it) shows the help overlay, which
@@ -73,8 +73,8 @@ Perform). Text fields keep the keys they type.
   10 ms, ⌘↑ ⌘↓ double / halve it, D sets the downbeat, L locks the grid,
   B taps the tempo (from the fourth tap the grid takes it).
 - **View and library** (also in the View and File menus): ⌥⌘4 / ⌥⌘5 switch
-  the Prepare layout (player and browser / full browser), ⌥⌘I, ⌥⌘E and ⌥⌘G
-  show or hide the info panel, similar tracks and Tags, ⌥⌘Y lists
+  the Prepare layout (player and browser / full browser), ⌥⌘G
+  shows or hides Tags, ⌥⌘Y lists
   duplicate tracks, ⌥⌘X / ⇧⌥⌘X export / import a rekordbox-compatible
   library XML, ⌥⌘A / ⇧⌥⌘A export / restore a library archive, ⌥⌘C
   consolidates the library and ⇧⌥⌘I takes over rekordbox preferences and
@@ -115,11 +115,8 @@ Perform). Text fields keep the keys they type.
 | Prepare layout: 2 players | `view.layout.two` | both | `⌥⌘6` | `Alt+6` |
 | Prepare layout: dual player | `view.layout.dual` | both | `⌥⌘7` | `Alt+7` |
 | Prepare layout: simple player | `view.layout.simple` | both | `⌥⌘8` | `Alt+8` |
-| Show / hide the info panel | `view.panel.info` | both | `⌥⌘I` | `Alt+I` |
-| Show / hide similar tracks | `view.panel.similar` | both | `⌥⌘E` | `Alt+E` |
 | Show / hide Tags | `view.panel.user-tag` | both | `⌥⌘G` | `Alt+G` |
 | Show / hide the recording section | `view.panel.rec` | both | `⌥⇧⌘R` | `Alt+Shift+R` |
-| Show / hide the sub-browser | `view.panel.sub-browser` | both | `⌥⌘W` | `Alt+W` |
 | Show / hide the mixer | `perform.mixer.panel` | Perform | `⌥⌘M` | `Alt+M` |
 | Show / hide Mix Preview | `perform.mix-preview.panel` | Perform | `⌥⌘P` | `Alt+P` |
 | Import a library XML (rekordbox-compatible) | `library.import.xml` | both | `⌥⇧⌘X` | `Alt+Shift+X` |

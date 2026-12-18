@@ -412,6 +412,32 @@ pub(crate) fn refresh_soulseek(app: &App) {
     });
 }
 
+/// The Beatport page's state and settings, pushed while the window is open.
+pub(crate) fn refresh_beatport(app: &App) {
+    let p = crate::beatport::prefs(app);
+    with_window(app, |w| {
+        w.set_beatport_state(p.state.into());
+        w.set_beatport_text(p.text.into());
+        w.set_beatport_account(p.account.into());
+        w.set_beatport_client_id(p.client_id.into());
+        w.set_beatport_busy(p.busy);
+        w.set_beatport_signed_in(p.signed_in);
+    });
+}
+
+/// The Spotify page's state and Client ID, pushed while the window is open.
+pub(crate) fn refresh_spotify(app: &App) {
+    let p = crate::spotify::prefs(app);
+    with_window(app, |w| {
+        w.set_spotify_state(p.state.into());
+        w.set_spotify_text(p.text.into());
+        w.set_spotify_client_id(p.client_id.into());
+        w.set_spotify_busy(p.busy);
+        w.set_spotify_signed_in(p.signed_in);
+        w.set_spotify_redirect(od_spotify::REDIRECT_URI.into());
+    });
+}
+
 /// Runs `f` on the Preferences window's theme, if the window exists.
 pub(crate) fn with_theme(app: &App, f: impl FnOnce(&crate::Theme<'_>)) {
     with_window(app, |w| f(&w.global::<crate::Theme>()));
@@ -442,6 +468,8 @@ fn strings(v: Vec<String>) -> slint::ModelRc<SharedString> {
 /// Pushes every setting into the window.
 pub(crate) fn refresh(app: &App) {
     refresh_soulseek(app);
+    refresh_beatport(app);
+    refresh_spotify(app);
     let devices: Vec<String> = od_audio_io::list_devices(od_audio_io::Backend::Default)
         .map(|d| {
             d.into_iter()
@@ -1155,7 +1183,7 @@ fn start_recording(app: &App, id: &str) {
     set_message(app, od_i18n::trf("Press the new keys for {}", &[&title]));
 }
 
-pub(crate) const PAGES: [&str; 8] = [
+pub(crate) const PAGES: [&str; 10] = [
     "audio",
     "view",
     "analysis",
@@ -1164,6 +1192,8 @@ pub(crate) const PAGES: [&str; 8] = [
     "recording",
     "advanced",
     "soulseek",
+    "beatport",
+    "spotify",
 ];
 
 /// Words that find each page in the preferences search (English and
@@ -1324,6 +1354,21 @@ const PAGE_TERMS: &[(&str, &[&str])] = &[
             "peer",
         ],
     ),
+    (
+        "beatport",
+        &[
+            "beatport",
+            "catalogue",
+            "catalog",
+            "charts",
+            "account",
+            "cuenta",
+            "sesion",
+            "sesión",
+            "token",
+        ],
+    ),
+    ("spotify", &["spotify", "liked", "client id"]),
 ];
 
 /// The page a search text points to (first match in page order).
@@ -1357,6 +1402,15 @@ fn select_page(app: &App, page: &str) {
     app.prefs.borrow_mut().recording = None;
     with_window(app, |w| w.set_page(page.into()));
     refresh(app);
+    // The Beatport page renews a stored token when it opens: that is how a
+    // session that expired is found out.
+    if page == "beatport" {
+        crate::beatport::opened(app);
+    }
+    // The Spotify page picks up a stored session, to show whose it is.
+    if page == "spotify" {
+        crate::spotify::resume(app);
+    }
 }
 
 /// Binds `chord` to `id`, or asks before taking it from another action.
@@ -1891,6 +1945,11 @@ fn act(app: &App, what: &str) {
                     }
                     "recording" => s.recording = d.recording.clone(),
                     "soulseek" => s.soulseek = d.soulseek.clone(),
+                    "beatport" => {
+                        // Only the identifier: the session is not a
+                        // preference, and SIGN OUT is its own control.
+                        s.beatport.client_id = d.beatport.client_id.clone();
+                    }
                     "advanced" => {
                         s.advanced = d.advanced.clone();
                         s.update.auto_check = d.update.auto_check;
@@ -2071,6 +2130,25 @@ fn wire_window(app: &Rc<App>, w: &PreferencesWindow) {
         &a,
         p.as_str()
     )));
+    w.on_beatport_sign_in(handler!(app, |a, user: SharedString, pass: SharedString| {
+        // The field keeps no copy of the password once it is used.
+        if let Some(w) = a.prefs.borrow().window.as_ref() {
+            w.set_beatport_pass("".into());
+        }
+        crate::beatport::sign_in(&a, user.as_str(), pass.as_str())
+    }));
+    w.on_beatport_sign_out(handler!(app, |a| crate::beatport::sign_out(&a)));
+    w.on_beatport_check(handler!(app, |a| crate::beatport::check(&a)));
+    w.on_beatport_set_client_id(handler!(app, |a, t: SharedString| {
+        crate::beatport::set_client_id(&a, t.as_str())
+    }));
+    w.on_spotify_connect(handler!(app, |a, t: SharedString| {
+        crate::spotify::connect(&a, t.as_str())
+    }));
+    w.on_spotify_disconnect(handler!(app, |a| crate::spotify::disconnect(&a)));
+    w.on_spotify_set_client_id(handler!(app, |a, t: SharedString| {
+        crate::spotify::set_client_id(&a, t.as_str())
+    }));
     w.on_soulseek_check(handler!(app, |a| crate::soulseek::connect(&a, true)));
     w.on_soulseek_set_socket(handler!(app, |a, t: SharedString| {
         crate::soulseek::set_socket(&a, t.as_str())

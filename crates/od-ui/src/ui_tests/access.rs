@@ -321,7 +321,7 @@ fn every_control_has_a_readable_name() {
     ui.app.ui.invoke_open_preferences();
     ui.pump(300);
     let prefs = ui.app.prefs.borrow().window.as_ref().map(|w| w.clone_strong()).expect("preferences window");
-    for page in ["audio", "view", "analysis", "controller", "keyboard", "recording", "advanced"] {
+    for page in ["audio", "view", "analysis", "controller", "keyboard", "recording", "advanced", "beatport"] {
         prefs.set_page(page.into());
         ui.pump(300);
         for b in bad_names(prefs.window()) {

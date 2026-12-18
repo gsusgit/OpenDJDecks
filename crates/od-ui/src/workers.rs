@@ -14,6 +14,9 @@ use std::time::Duration;
 pub enum WorkerEvent {
     ImportProgress { done: usize, total: usize },
     ImportFinished { added: usize, failed: usize },
+    /// The folder watcher removed tracks whose files were deleted or moved
+    /// out of the music folders.
+    TracksRemoved { removed: usize },
     AnalysisProgress { done: usize, total: usize },
     AnalysisIdle,
     Message(String),
@@ -78,7 +81,191 @@ pub fn import_file(lib: &mut Library, path: &Path) -> anyhow::Result<TrackId> {
     })?)
 }
 
-/// Adds every audio file below `roots` to the library (in a thread).
+/// Meta key with the music folders of the library: a JSON array of
+/// absolute paths. Absent until a folder is added.
+pub const ROOTS_META: &str = "library.roots";
+
+/// The stored music folders (empty when none or unreadable).
+pub fn load_roots(lib: &Library) -> Vec<PathBuf> {
+    lib.meta(ROOTS_META)
+        .ok()
+        .flatten()
+        .and_then(|s| serde_json::from_str::<Vec<String>>(&s).ok())
+        .map(|v| v.into_iter().map(PathBuf::from).collect())
+        .unwrap_or_default()
+}
+
+/// Adds `dir` to `roots`: without a trailing slash or `.` parts (never
+/// resolving symlinks, so it stays comparable with the stored track
+/// paths). A folder inside a stored one is already covered; a folder
+/// holding stored ones replaces them.
+fn add_root(roots: &mut Vec<PathBuf>, dir: &Path) {
+    let dir: PathBuf = dir.components().collect();
+    if !dir.is_absolute() || roots.iter().any(|r| dir.starts_with(r)) {
+        return;
+    }
+    roots.retain(|r| !r.starts_with(&dir));
+    roots.push(dir);
+}
+
+/// Stores the folders just added as music folders of the library.
+fn remember_roots(lib: &mut Library, dirs: &[PathBuf]) {
+    let mut roots = load_roots(lib);
+    for d in dirs {
+        add_root(&mut roots, d);
+    }
+    let json: Vec<String> = roots.iter().map(|r| r.to_string_lossy().into_owned()).collect();
+    let saved = serde_json::to_string(&json)
+        .map_err(anyhow::Error::from)
+        .and_then(|s| lib.set_meta(ROOTS_META, &s).map_err(anyhow::Error::from));
+    if let Err(e) = saved {
+        tracing::warn!(error = %e, "cannot store the music folders");
+    }
+}
+
+/// Lowers the calling thread to idle CPU and I/O priority, so that a
+/// background scan never takes time from the audio threads (Linux only).
+#[cfg(target_os = "linux")]
+pub(crate) fn lower_priority() {
+    // SAFETY: plain system calls on the calling thread with valid arguments.
+    unsafe {
+        let param = libc::sched_param { sched_priority: 0 };
+        if libc::sched_setscheduler(0, libc::SCHED_IDLE, &param) != 0 {
+            tracing::debug!("cannot set SCHED_IDLE for the folder scan");
+        }
+        // I/O class "idle" (3, shifted by 13 bits) for this thread (who 1,
+        // id 0); it only takes effect with a scheduler that honours it.
+        libc::syscall(
+            libc::SYS_ioprio_set,
+            1 as libc::c_long,
+            0 as libc::c_long,
+            (3 << 13) as libc::c_long,
+        );
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn lower_priority() {}
+
+/// Once after start-up: imports the audio files that are in the stored
+/// music folders (`library.roots`) but not in the library. Folders that are
+/// not there (a disk that is not mounted) are skipped. One thread at idle
+/// priority; when something was added it ends with one `ImportFinished`
+/// (the UI reloads the list), otherwise it sends nothing.
+pub fn spawn_startup_scan(
+    library_path: PathBuf,
+    events: Sender<WorkerEvent>,
+    wake_analysis: Sender<()>,
+) {
+    std::thread::Builder::new()
+        .name("od-rescan".into())
+        .spawn(move || {
+            lower_priority();
+            // Let the window and the decks come up first.
+            std::thread::sleep(Duration::from_secs(3));
+            let Ok(mut lib) = Library::open(&library_path) else {
+                return;
+            };
+            let roots = load_roots(&lib);
+            if roots.is_empty() {
+                return;
+            }
+            let known = match lib.track_paths() {
+                Ok(k) => k,
+                Err(e) => {
+                    tracing::warn!(error = %e, "start-up scan: cannot read the library");
+                    return;
+                }
+            };
+            let (mut added, mut failed) = (0usize, 0usize);
+            for root in &roots {
+                if !root.is_dir() {
+                    tracing::info!(root = %root.display(), "start-up scan: folder not available, skipped");
+                    continue;
+                }
+                for path in scan(root) {
+                    if known.contains(&*path.to_string_lossy()) {
+                        continue;
+                    }
+                    match import_file(&mut lib, &path) {
+                        Ok(_) => added += 1,
+                        Err(e) => {
+                            failed += 1;
+                            tracing::warn!(path = %path.display(), error = %e, "start-up scan: import failed");
+                        }
+                    }
+                }
+            }
+            tracing::info!(added, failed, "start-up scan done");
+            if added > 0 {
+                let _ = events.send(WorkerEvent::ImportFinished { added, failed });
+                let _ = wake_analysis.send(());
+            }
+        })
+        .ok();
+}
+
+/// Imports the audio files that downloads just finished (Soulseek) into the
+/// library: one thread at idle priority, like the start-up scan. A path that
+/// is already in the library is skipped (the download folder is inside a
+/// stored music folder, so a later scan must not add it twice either). A
+/// file the daemon is still moving into place is waited for (up to 10 s).
+/// When something was added or failed it ends with one `ImportFinished`.
+pub fn spawn_import_downloads(
+    library_path: PathBuf,
+    paths: Vec<PathBuf>,
+    events: Sender<WorkerEvent>,
+    wake_analysis: Sender<()>,
+) {
+    let paths: Vec<PathBuf> = paths
+        .into_iter()
+        .filter(|p| od_core::AudioFormat::is_supported_extension(p))
+        .collect();
+    if paths.is_empty() {
+        return;
+    }
+    std::thread::Builder::new()
+        .name("od-dl-import".into())
+        .spawn(move || {
+            lower_priority();
+            let Ok(mut lib) = Library::open(&library_path) else {
+                return;
+            };
+            let (mut added, mut failed) = (0usize, 0usize);
+            for path in paths {
+                for _ in 0..10 {
+                    if path.is_file() {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_secs(1));
+                }
+                if !path.is_file() {
+                    tracing::warn!(path = %path.display(), "download import: file not found");
+                    continue;
+                }
+                if lib.track_by_path(&path).ok().flatten().is_some() {
+                    continue;
+                }
+                match import_file(&mut lib, &path) {
+                    Ok(_) => added += 1,
+                    Err(e) => {
+                        failed += 1;
+                        tracing::warn!(path = %path.display(), error = %e, "download import failed");
+                    }
+                }
+            }
+            if added + failed > 0 {
+                let _ = events.send(WorkerEvent::ImportFinished { added, failed });
+                if added > 0 {
+                    let _ = wake_analysis.send(());
+                }
+            }
+        })
+        .ok();
+}
+
+/// Adds every audio file below `roots` to the library (in a thread) and
+/// remembers them as music folders.
 pub fn spawn_import(
     library_path: PathBuf,
     roots: Vec<PathBuf>,
@@ -93,6 +280,9 @@ pub fn spawn_import(
                 return;
             }
         };
+        remember_roots(&mut lib, &roots);
+        // The live folder watcher follows the new folder from now on.
+        crate::folder_watch::sync_roots();
         let files: Vec<PathBuf> = roots.iter().flat_map(|r| scan(r)).collect();
         let total = files.len();
         let (mut added, mut failed) = (0, 0);

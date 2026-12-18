@@ -32,7 +32,24 @@ fn detect_lite() -> bool {
             && cfg!(target_arch = "aarch64")
 }
 
+/// rtkit gives cpal's real-time audio thread a CPU-time limit (RLIMIT_RTTIME)
+/// as long as its buffer, about 2.7 ms. When the output stream is torn down
+/// on exit, that thread spends longer than this without sleeping and the
+/// kernel's SIGXCPU would kill the whole process. Ignoring the signal keeps
+/// the protection that matters: the hard limit (SIGKILL after 200 ms) still
+/// stops a real-time thread that truly runs away.
+#[cfg(target_os = "linux")]
+fn ignore_sigxcpu() {
+    // SAFETY: installing SIG_IGN for a signal is always valid, and nothing
+    // else has installed a handler for it yet.
+    unsafe {
+        libc::signal(libc::SIGXCPU, libc::SIG_IGN);
+    }
+}
+
 fn main() -> anyhow::Result<()> {
+    #[cfg(target_os = "linux")]
+    ignore_sigxcpu();
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),

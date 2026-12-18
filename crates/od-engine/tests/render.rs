@@ -444,6 +444,7 @@ fn slip_returns_to_the_right_position() {
     );
     assert!(!rig.state().decks[0].loop_state.active);
 
+    rig.send(Command::SetQuantize(false));
     rig.deck(0, DeckCommand::SetSlip(true));
     let p0 = rig.state().decks[0].position * SR as f64;
     rig.deck(0, DeckCommand::SetReverse(true));
@@ -779,6 +780,53 @@ fn split_cue_puts_cue_left_and_master_right() {
     let right: Vec<f32> = rig.phones[1..4800 * 2].iter().step_by(2).copied().collect();
     assert!(rms(&left) < 1e-6, "no cue: left silent: {}", rms(&left));
     assert!(rms(&right) > 0.1, "master on the right: {}", rms(&right));
+}
+
+/// Cue/Mix like a DJ mixer: in the centre both the cue and the master are
+/// at full level, and the master in the headphones does not follow the
+/// master level knob (tapped before it, like the booth).
+#[test]
+fn headphone_mix_centre_is_full_and_ignores_master_level() {
+    let mut rig = Rig::new(2);
+    // Deck 1 cued with its fader down (440 Hz), deck 2 on air (1000 Hz).
+    rig.deck(0, DeckCommand::Load(sine_track(1, 10.0, 440.0, 0.3, 120.0)));
+    rig.deck(1, DeckCommand::Load(sine_track(2, 10.0, 1000.0, 0.3, 120.0)));
+    rig.deck(0, DeckCommand::Play);
+    rig.deck(1, DeckCommand::Play);
+    rig.send(Command::Channel(0, ChannelCommand::SetFader(0.0)));
+    rig.send(Command::Channel(0, ChannelCommand::SetCue(true)));
+    rig.send(Command::Mixer(MixerCommand::SetHeadphoneMix(0.5)));
+    rig.render(100);
+    rig.block(4800);
+    let phones = rig.phones[..4800 * 2].to_vec();
+    let cue = tone_level(&phones, 440.0);
+    let master = tone_level(&phones, 1000.0);
+    assert!((cue - 0.3).abs() < 0.02, "cue at full level in the centre: {cue}");
+    assert!(
+        (master - 0.3).abs() < 0.02,
+        "master at full level in the centre: {master}"
+    );
+    assert!(
+        (rms(&rig.master[..4800 * 2]) - 0.3 / 2f32.sqrt()).abs() < 0.01,
+        "master output unchanged"
+    );
+
+    // Master knob down: the speakers go silent, the headphones keep the master.
+    rig.send(Command::Mixer(MixerCommand::SetMasterLevel(0.0)));
+    rig.render(100);
+    rig.block(4800);
+    let phones = rig.phones[..4800 * 2].to_vec();
+    let master = tone_level(&phones, 1000.0);
+    assert!(rms(&rig.master[..4800 * 2]) < 1e-6, "master knob down: speakers silent");
+    assert!(
+        (master - 0.3).abs() < 0.02,
+        "master still at full level in the headphones: {master}"
+    );
+    assert!((tone_level(&phones, 440.0) - 0.3).abs() < 0.02, "cue unchanged");
+    assert!(
+        (rms(&rig.booth[..4800 * 2]) - 0.3 / 2f32.sqrt()).abs() < 0.01,
+        "booth unchanged too"
+    );
 }
 
 #[test]

@@ -223,6 +223,7 @@ fn hot_cue_banks() {
 #[test]
 fn timed_censor_ends_after_its_beats() {
     let mut rig = Rig::new(2);
+    rig.send(Command::SetQuantize(false));
     rig.deck(0, DeckCommand::Load(ramp_track(1, 20.0, 120.0)));
     rig.deck(0, DeckCommand::Play);
     rig.render(375); // 48 000 frames
@@ -244,6 +245,7 @@ fn timed_censor_ends_after_its_beats() {
 #[test]
 fn censor_reverses_and_resumes_where_playback_would_be() {
     let mut rig = Rig::new(2);
+    rig.send(Command::SetQuantize(false));
     rig.deck(0, DeckCommand::Load(ramp_track(1, 20.0, 120.0)));
     rig.deck(0, DeckCommand::Play);
     rig.render(375); // 48 000 frames
@@ -268,6 +270,143 @@ fn censor_reverses_and_resumes_where_playback_would_be() {
     );
     let st = rig.state().decks[0];
     assert!(!st.censor && !st.reverse);
+}
+
+#[test]
+fn quantized_censor_waits_for_next_beat_and_resumes_in_phase() {
+    let mut rig = Rig::new(2);
+    rig.send(Command::SetQuantize(true));
+    rig.deck(0, DeckCommand::Load(ramp_track(1, 20.0, 120.0)));
+    rig.deck(0, DeckCommand::Play);
+    // 1 beat at 120 BPM = 24 000 frames. Advance to beat 1.602083 (38 450
+    // frames) so beat 2.0 (48 000) lands mid-block (74 * 128 + 78 frames ahead).
+    rig.render(300); // 38 400 frames
+    rig.block(50); // 38 450 frames
+    rig.deck(0, DeckCommand::Censor(true));
+
+    // Before beat 2.0: still playing forward, not yet reversing.
+    let pre = rig.render(70); // 8 960 frames -> 47 410
+    assert!(
+        (decode_pos(pre[0]) - 38_450.0).abs() < 0.01,
+        "starts forward: {}",
+        decode_pos(pre[0])
+    );
+    assert!(
+        (decode_pos(pre[8_959 * 2]) - 47_409.0).abs() < 0.01,
+        "still forward before beat 2: {}",
+        decode_pos(pre[8_959 * 2])
+    );
+    assert!(!rig.state().decks[0].reverse);
+
+    // Crosses beat 2.0 at frame 590 of this render (4 blocks + 78 frames).
+    let cross = rig.render(30); // 3 840 frames
+    assert!(
+        (decode_pos(cross[580 * 2]) - 47_990.0).abs() < 0.01,
+        "forward just before beat 2: {}",
+        decode_pos(cross[580 * 2])
+    );
+    assert!(
+        (decode_pos(cross[590 * 2]) - 48_000.0).abs() < 0.01,
+        "turns at beat 2: {}",
+        decode_pos(cross[590 * 2])
+    );
+    assert!(
+        (decode_pos(cross[600 * 2]) - 47_990.0).abs() < 0.01,
+        "reverses after beat 2: {}",
+        decode_pos(cross[600 * 2])
+    );
+    let st = rig.state().decks[0];
+    assert!(st.censor && st.reverse && !st.slip);
+
+    // Release returns to where playback would have been (in phase).
+    rig.deck(0, DeckCommand::Censor(false));
+    let out = rig.render(1);
+    let want = 38_450.0 + 100.0 * BLOCK as f64;
+    assert!(
+        (decode_pos(out[0]) - want).abs() < 0.01,
+        "resumed at {}, want {want}",
+        decode_pos(out[0])
+    );
+    let st = rig.state().decks[0];
+    assert!(!st.censor && !st.reverse);
+}
+
+#[test]
+fn quantized_censor_starts_immediately_when_nearest_beat_is_behind() {
+    let mut rig = Rig::new(2);
+    rig.send(Command::SetQuantize(true));
+    rig.deck(0, DeckCommand::Load(ramp_track(1, 20.0, 120.0)));
+    rig.deck(0, DeckCommand::Seek { seconds: 1.3 * 0.5 }); // beat 1.3 = 31 200 frames
+    rig.deck(0, DeckCommand::Play);
+    rig.deck(0, DeckCommand::Censor(true));
+    let out = rig.render(10);
+    assert!(
+        (decode_pos(out[10 * 2]) - (31_200.0 - 10.0)).abs() < 0.01,
+        "immediate reverse at beat 1.3: {}",
+        decode_pos(out[10 * 2])
+    );
+    let st = rig.state().decks[0];
+    assert!(st.censor && st.reverse);
+}
+
+#[test]
+fn quantized_censor_released_before_beat_cancels_cleanly() {
+    let mut rig = Rig::new(2);
+    rig.send(Command::SetQuantize(true));
+    rig.deck(0, DeckCommand::Load(ramp_track(1, 20.0, 120.0)));
+    rig.deck(0, DeckCommand::Play);
+    rig.render(300); // beat 1.6 = 38 400 frames
+    rig.deck(0, DeckCommand::Censor(true));
+    rig.render(20); // 2 560 frames (still before beat 2.0)
+    rig.deck(0, DeckCommand::Censor(false));
+    let out = rig.render(80); // crosses beat 2.0
+    let last = 80 * BLOCK - 1;
+    let want = 38_400.0 + (20 * BLOCK + last) as f64;
+    assert!(
+        (decode_pos(out[last * 2]) - want).abs() < 0.01,
+        "never reversed: got {} want {want}",
+        decode_pos(out[last * 2])
+    );
+    let st = rig.state().decks[0];
+    assert!(!st.censor && !st.reverse);
+}
+
+#[test]
+fn quantized_reverse_toggle_returns_in_phase_without_slip() {
+    let mut rig = Rig::new(2);
+    rig.send(Command::SetQuantize(true));
+    rig.deck(0, DeckCommand::Load(ramp_track(1, 20.0, 120.0)));
+    rig.deck(0, DeckCommand::SetSlip(false));
+    rig.deck(0, DeckCommand::Play);
+    rig.render(300); // beat 1.6 = 38 400 frames
+    rig.deck(0, DeckCommand::SetReverse(true));
+    // 75 blocks forward to beat 2.0 (48 000), then 25 blocks backwards (to 44 800).
+    let out = rig.render(100);
+    assert!(
+        (decode_pos(out[10 * 2]) - 38_410.0).abs() < 0.01,
+        "forward before beat 2: {}",
+        decode_pos(out[10 * 2])
+    );
+    let after_turn = 75 * BLOCK + 10;
+    assert!(
+        (decode_pos(out[after_turn * 2]) - (48_000.0 - 10.0)).abs() < 0.01,
+        "reversed after beat 2: {}",
+        decode_pos(out[after_turn * 2])
+    );
+    let st = rig.state().decks[0];
+    assert!(st.reverse && !st.slip && !st.censor);
+
+    // Toggling off with quantize on and slip off returns in phase.
+    rig.deck(0, DeckCommand::SetReverse(false));
+    let out = rig.render(1);
+    let want = 38_400.0 + 100.0 * BLOCK as f64;
+    assert!(
+        (decode_pos(out[0]) - want).abs() < 0.01,
+        "resumed at {}, want {want}",
+        decode_pos(out[0])
+    );
+    let st = rig.state().decks[0];
+    assert!(!st.reverse);
 }
 
 #[test]

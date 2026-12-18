@@ -1,0 +1,164 @@
+// Spotify: his own library — Liked Songs, saved albums and playlists — read to
+// find the music in Soulseek. Nothing plays and nothing is downloaded here: a
+// line's SOULSEEK button writes its search in Soulseek's field, as Beatport's
+// does.
+
+import { ListView } from "std-widgets.slint";
+import { Theme } from "tokens.slint";
+import { Caps, PlateButton, PageTitle } from "controls.slint";
+import { SpotifyRow } from "structs.slint";
+import { StatusLine, EmptyState, HandoffKey } from "library_kit.slint";
+
+// The columns, from the row's own width, so the header and the lines agree.
+global SpotifyCols {
+    // Padding (12 + 12), four gaps of 10, the time and the button.
+    public pure function fluid(room: length) -> length {
+        return max(0px, room - 24px - 40px - 54px - 88px);
+    }
+    public pure function title-x(room: length) -> length { return 12px; }
+    public pure function title-w(room: length) -> length { return fluid(room) * 0.42; }
+    public pure function artist-x(room: length) -> length { return title-x(room) + title-w(room) + 10px; }
+    public pure function artist-w(room: length) -> length { return fluid(room) * 0.30; }
+    public pure function album-x(room: length) -> length { return artist-x(room) + artist-w(room) + 10px; }
+    public pure function album-w(room: length) -> length { return fluid(room) * 0.28; }
+    public pure function time-x(room: length) -> length { return album-x(room) + album-w(room) + 10px; }
+    public pure function time-w(room: length) -> length { return 54px; }
+    public pure function send-x(room: length) -> length { return time-x(room) + 54px + 10px; }
+    public pure function send-w(room: length) -> length { return 88px; }
+}
+
+component Line inherits Rectangle {
+    in property <SpotifyRow> item;
+    in property <int> index: -1;
+    callback clicked();
+    callback handoff();
+    // The search waiting in Soulseek (its key stays lit on this line).
+    in property <string> sent-search;
+
+    height: Theme.row-height;
+    background: root.item.selected ? (touch.has-hover ? Theme.plate-raised : Theme.plate)
+        : touch.has-hover ? Theme.ground-band : transparent;
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+
+    Text {
+        x: SpotifyCols.title-x(root.width); y: 0;
+        width: SpotifyCols.title-w(root.width); height: parent.height;
+        text: root.item.title; overflow: elide;
+        font-family: Theme.family; font-size: Theme.body; color: Theme.bone;
+        vertical-alignment: center;
+        accessible-id: "spotify.row\{root.index}.title";
+        accessible-role: AccessibleRole.text;
+        accessible-value: self.text;
+    }
+    Text {
+        x: SpotifyCols.artist-x(root.width); y: 0;
+        width: SpotifyCols.artist-w(root.width); height: parent.height;
+        text: root.item.artist; overflow: elide;
+        font-family: Theme.family; font-size: Theme.control; color: Theme.bone-2;
+        vertical-alignment: center;
+        accessible-id: "spotify.row\{root.index}.artist";
+        accessible-role: AccessibleRole.text;
+        accessible-value: self.text;
+    }
+    Text {
+        x: SpotifyCols.album-x(root.width); y: 0;
+        width: SpotifyCols.album-w(root.width); height: parent.height;
+        text: root.item.album; overflow: elide;
+        font-family: Theme.family; font-size: Theme.control; color: Theme.bone-3;
+        vertical-alignment: center;
+    }
+    Caps {
+        x: SpotifyCols.time-x(root.width); y: 0;
+        width: SpotifyCols.time-w(root.width); height: parent.height;
+        horizontal-alignment: right; vertical-alignment: center;
+        text: root.item.length; overflow: elide; color: Theme.bone-3;
+    }
+    // The handoff: this line's search goes to Soulseek, written.
+    HandoffKey {
+        x: SpotifyCols.send-x(root.width); y: (parent.height - self.height) / 2;
+        width: SpotifyCols.send-w(root.width) - 10px;
+        a11y: "spotify.row\{root.index}.handoff";
+        sent: root.sent-search != "" && root.item.search == root.sent-search;
+        clicked => { root.handoff(); }
+    }
+}
+
+component HeaderLine inherits Rectangle {
+    height: 24px;
+    background: Theme.ground-band;
+    Caps { x: SpotifyCols.title-x(root.width); width: SpotifyCols.title-w(root.width); height: parent.height; text: @tr("TITLE"); vertical-alignment: center; }
+    Caps { x: SpotifyCols.artist-x(root.width); width: SpotifyCols.artist-w(root.width); height: parent.height; text: @tr("ARTIST"); vertical-alignment: center; }
+    Caps { x: SpotifyCols.album-x(root.width); width: SpotifyCols.album-w(root.width); height: parent.height; text: @tr("ALBUM"); vertical-alignment: center; }
+    Caps { x: SpotifyCols.time-x(root.width); width: SpotifyCols.time-w(root.width); height: parent.height; text: @tr("TIME"); horizontal-alignment: right; vertical-alignment: center; }
+}
+
+export component SpotifyPage inherits VerticalLayout {
+    // The list on screen (its name), the line under it and its tracks.
+    in property <string> title;
+    in property <string> line;
+    in property <bool> busy;
+    in property <bool> signed-in;
+    in property <[SpotifyRow]> rows;
+    // The search waiting in Soulseek's field: the line it came from keeps
+    // its SOULSEEK key lit.
+    in property <string> sent;
+
+    callback select-row(int);
+    // A line's button: that track's search goes to Soulseek written.
+    callback handoff(int);
+    callback reload();
+
+    spacing: Theme.s3;
+
+    HorizontalLayout {
+        height: Theme.touch ? 44px : 32px;
+        spacing: Theme.s2;
+        alignment: start;
+        PageTitle { text: root.title != "" ? root.title : @tr("Spotify"); }
+        Rectangle { horizontal-stretch: 1; }
+        PlateButton {
+            accessible-id: "spotify.reload"; accessible-role: AccessibleRole.button;
+            horizontal-stretch: 0;
+            enabled: !root.busy && root.signed-in;
+            label: @tr("RELOAD");
+            tone: Theme.bone-3;
+            tooltip: @tr("Read the lists and this list again from Spotify");
+            clicked => { root.reload(); }
+        }
+    }
+
+    StatusLine {
+        a11y: "spotify.line";
+        text: root.line;
+        tone: root.busy || !root.signed-in ? Theme.attention : Theme.live;
+        tinted: !root.signed-in;
+        busy: root.busy;
+    }
+
+    if root.rows.length > 0: HeaderLine { }
+    if root.rows.length > 0: ListView {
+        accessible-id: "spotify.results"; accessible-role: AccessibleRole.list;
+        accessible-item-count: root.rows.length;
+        vertical-stretch: 1;
+        for row[i] in root.rows: Line {
+            item: row;
+            index: i;
+            sent-search: root.sent;
+            clicked => { root.select-row(i); }
+            handoff => { root.handoff(i); }
+        }
+    }
+
+    if root.rows.length == 0: EmptyState {
+        busy: root.busy;
+        title: root.busy ? @tr("ASKING SPOTIFY…")
+            : root.signed-in ? @tr("PICK A LIST ON THE LEFT")
+            : @tr("CONNECT FROM PREFERENCES › SPOTIFY");
+        hint: root.busy ? ""
+            : root.signed-in ? @tr("Liked Songs, your albums and your playlists are on the left. SOULSEEK › on a track writes its search in Soulseek.")
+            : @tr("Paste your app's Client ID there and press CONNECT: Spotify opens in the browser to allow reading your library.");
+    }
+}

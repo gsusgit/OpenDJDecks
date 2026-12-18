@@ -26,6 +26,9 @@ impl App {
 
     /// Reloads the current list and every view that shows library data.
     pub(crate) fn refresh_library(&self) {
+        // Read before the reload: a change landing meanwhile is seen again.
+        let head = self.state.borrow().lib.change_seq().unwrap_or(0);
+        self.state.borrow_mut().browser.seen_change = head;
         crate::explorer::refresh_library_data(self);
         crate::decks::refresh_analysis(self);
         crate::decks::follow_library(self);
@@ -36,9 +39,90 @@ impl App {
         shell::refresh_status(self);
     }
 
+    /// [Block 2] After a change that may touch only single tracks: when
+    /// every new entry of the change log is a per-track edit (analysis,
+    /// tags, key, grid, cues, phrases) of a few tracks and the list on
+    /// screen keeps its members and order ([AppState::patchable]), reloads
+    /// just those tracks, writes only the rows that changed and returns
+    /// true. Anything else (an import, a deletion, a list or node edit, a
+    /// write without a log entry) returns false: the caller reloads in full.
+    /// `tree`: also rebuild the sidebar (smart list counts follow edits).
+    /// `nothing_written`: no write was seen (an analysis progress whose
+    /// change an earlier tick already patched), so an empty log means
+    /// there is nothing to reload.
+    pub(crate) fn refresh_changed_tracks(&self, tree: bool, nothing_written: bool) -> bool {
+        const KINDS: [&str; 7] = ["analysis", "tags", "key", "grid", "cues", "phrases", "path"];
+        const MAX_TRACKS: usize = 32;
+        const MAX_CHANGES: usize = 200;
+        {
+            let mut guard = self.state.borrow_mut();
+            let st = &mut *guard;
+            let since = st.browser.seen_change;
+            if since == 0 {
+                return false;
+            }
+            let Ok(changes) = st.lib.changes_since(since, MAX_CHANGES) else {
+                return false;
+            };
+            if changes.is_empty() && nothing_written {
+                drop(guard);
+                shell::refresh_status(self);
+                return true;
+            }
+            if changes.is_empty() || changes.len() >= MAX_CHANGES || !st.patchable() {
+                return false;
+            }
+            let mut ids: Vec<od_core::TrackId> = Vec::new();
+            let mut user_tags = false;
+            for (_, kind, track, node) in &changes {
+                match (track, node) {
+                    (Some(t), None) if KINDS.contains(&kind.as_str()) => {
+                        user_tags |= kind == "tags";
+                        if !ids.contains(t) {
+                            ids.push(*t);
+                        }
+                    }
+                    _ => return false,
+                }
+            }
+            if ids.len() > MAX_TRACKS {
+                return false;
+            }
+            let mut records = Vec::with_capacity(ids.len());
+            for id in ids {
+                match st.lib.track(id) {
+                    Ok(r) => records.push(r),
+                    Err(_) => return false,
+                }
+            }
+            if user_tags {
+                let tags = st.lib.all_user_tags().unwrap_or_default();
+                st.browser.user_tags = tags;
+            }
+            for rec in records {
+                for row in st.browser.rows.iter_mut().filter(|r| r.id == rec.id) {
+                    *row = rec.clone();
+                }
+            }
+            st.browser.search_base = None;
+            st.browser.seen_change = changes.last().map_or(since, |c| c.0);
+        }
+        crate::decks::refresh_analysis(self);
+        crate::decks::follow_library(self);
+        if tree {
+            browser::refresh_tree(self);
+        }
+        browser::refresh_tracks(self);
+        player::refresh_detail(self);
+        shell::refresh_status(self);
+        true
+    }
+
     /// After a library edit: refresh and show `label` (if any).
     pub(crate) fn after_edit(&self, label: &str) {
-        self.refresh_library();
+        if !self.refresh_changed_tracks(true, false) {
+            self.refresh_library();
+        }
         if !label.is_empty() {
             self.status(label.to_string());
         }
@@ -266,13 +350,8 @@ pub(crate) fn run(app: &Rc<App>, id: &str) {
         "view.layout.two" => shell::set_prepare_layout(app, "two"),
         "view.layout.dual" => shell::set_prepare_layout(app, "dual"),
         "view.layout.simple" => shell::set_prepare_layout(app, "simple"),
-        "view.panel.info" => ui.set_info_open(!ui.get_info_open()),
         "view.panel.queue" => {
             ui.set_queue_open(!ui.get_queue_open());
-            ui.invoke_panels_changed();
-        }
-        "view.panel.similar" => {
-            ui.set_similar_open(!ui.get_similar_open());
             ui.invoke_panels_changed();
         }
         "view.panel.user-tag" => {
@@ -282,7 +361,6 @@ pub(crate) fn run(app: &Rc<App>, id: &str) {
         "perform.mixer.panel" => shell::toggle_panel(app, "mixer"),
         "perform.mix-preview.panel" => shell::toggle_panel(app, "mix-preview"),
         "view.panel.rec" => shell::toggle_panel(app, "rec"),
-        "view.panel.sub-browser" => browser::sub::toggle(app),
         "browser.duplicates" => browser::open_duplicates(app),
         "browser.stems" => crate::stems_batch::separate_selected(app),
         "browser.stems-list" => crate::stems_batch::separate_list(app),

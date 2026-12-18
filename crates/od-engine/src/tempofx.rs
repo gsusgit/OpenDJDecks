@@ -172,6 +172,13 @@ pub struct FxUnit {
     tape: Tape,
     /// Pending tape start (computed with the block's beat length).
     tape_start: Option<(TapeMode, f32)>,
+    /// The deck quantize setting: Echo Out then waits for the grid.
+    quantize: bool,
+    /// Quantized Echo Out pressed but not scheduled yet: its length in beats.
+    echo_pending: Option<f32>,
+    /// A scheduled quantized Echo Out: the beat it engages on and its
+    /// length in beats.
+    echo_cut: Option<(f64, f32)>,
     release: Option<ExitFxKind>,
     rel_mix: Smoothed,
     /// A tail kind is still ringing after switching off.
@@ -262,6 +269,9 @@ impl FxUnit {
             shifter: PitchShifter::new((sr * SHIFT_WINDOW_S) as usize, sr),
             tape: Tape::new(max),
             tape_start: None,
+            quantize: true,
+            echo_pending: None,
+            echo_cut: None,
             release: None,
             rel_mix: Smoothed::new(0.0, (sr * 0.008) as u32),
             ringing: false,
@@ -289,6 +299,7 @@ impl FxUnit {
     pub fn panic(&mut self) {
         self.kill = true;
         self.on = false;
+        self.cancel_echo();
         self.build = None;
         self.pad.held = false;
     }
@@ -301,6 +312,17 @@ impl FxUnit {
 
     pub fn target(&self) -> FxTarget {
         self.target
+    }
+
+    /// Follows the deck quantize setting (quantized Echo Out).
+    pub fn set_quantize(&mut self, q: bool) {
+        self.quantize = q;
+    }
+
+    /// Drops a quantized Echo Out that has not engaged yet.
+    fn cancel_echo(&mut self) {
+        self.echo_pending = None;
+        self.echo_cut = None;
     }
 
     fn param(&self) -> f32 {
@@ -371,14 +393,27 @@ impl FxUnit {
     fn set_release(&mut self, kind: ExitFxKind, beats: f32, on: bool) {
         if on {
             self.on = false;
+            self.cancel_echo();
             self.release = Some(kind);
-            let mode = match kind {
-                ExitFxKind::VinylBrake => TapeMode::Brake,
-                ExitFxKind::Backspin => TapeMode::Backspin,
-                ExitFxKind::EchoOut => TapeMode::EchoOut,
-            };
-            self.tape_start = Some((mode, beats));
+            if kind == ExitFxKind::EchoOut && self.quantize {
+                // Scheduled on the grid by the next block (unless the clock
+                // does not advance: then it starts at once).
+                self.echo_pending = Some(beats);
+                self.tape_start = None;
+            } else {
+                let mode = match kind {
+                    ExitFxKind::VinylBrake => TapeMode::Brake,
+                    ExitFxKind::Backspin => TapeMode::Backspin,
+                    ExitFxKind::EchoOut => TapeMode::EchoOut,
+                };
+                self.tape_start = Some((mode, beats));
+            }
             self.rel_mix.set(1.0);
+        } else if self.echo_pending.is_some() || self.echo_cut.is_some() {
+            // Let go before the quantized Echo Out engaged: nothing happened.
+            self.cancel_echo();
+            self.release = None;
+            self.rel_mix.reset(0.0);
         } else if self.release.is_some() {
             self.rel_mix.set(0.0);
         }
@@ -533,6 +568,22 @@ impl FxUnit {
         if let Some((mode, beats)) = self.tape_start.take() {
             self.tape.start(mode, beats, beat_frames);
         }
+        // Quantized Echo Out: the nearest beat line is the target; the dry
+        // signal keeps playing and being recorded until the echo length
+        // after it, so the target beat is caught instead of the one before.
+        if let Some(beats) = self.echo_pending.take() {
+            if !self.quantize || clock.beats_per_frame <= 0.0 {
+                self.tape.start(TapeMode::EchoOut, beats, beat_frames);
+            } else {
+                let echo_beats = beats.clamp(1.0 / 32.0, 1.0) as f64;
+                let cut = clock.beat.round() + echo_beats;
+                if clock.beat >= cut {
+                    self.tape.start(TapeMode::EchoOut, beats, beat_frames);
+                } else {
+                    self.echo_cut = Some((cut, beats));
+                }
+            }
+        }
         let cap = self.delay.capacity() as f32;
         let target_len = (self.beats * beat_frames).clamp(16.0, cap);
         let glide_s = if self.kind == TempoFxKind::Spiral {
@@ -582,6 +633,12 @@ impl FxUnit {
             self.param_s += (param_t - self.param_s) * param_a;
             self.delay_len += (target_len - self.delay_len) * glide;
             let beat = clock.beat + i as f64 * clock.beats_per_frame;
+            if let Some((cut, beats)) = self.echo_cut
+                && beat >= cut
+            {
+                self.echo_cut = None;
+                self.tape.start(TapeMode::EchoOut, beats, beat_frames);
+            }
             // LFO phase locked to the beat, cycle = `beats` beats.
             let phase = ((beat / self.beats as f64).rem_euclid(1.0)) as f32;
             let x = [f[0], f[1]];
@@ -697,6 +754,7 @@ impl FxUnit {
         self.release = None;
         self.tape.mode = None;
         self.tape_start = None;
+        self.cancel_echo();
         self.delay.clear();
         self.reverb.clear();
         self.tail_delay.clear();

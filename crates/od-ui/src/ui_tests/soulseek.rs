@@ -23,6 +23,9 @@ fn row(
         access: if slots > 0 { "FREE" } else { "QUEUE" }.into(),
         unsupported: false,
         selected: false,
+        taken: "".into(),
+        taken_text: "".into(),
+        taken_progress: 0.0,
     }
 }
 

@@ -26,6 +26,63 @@ export struct ExplorerRow {
     expanded: bool,
 }
 
+// One line of the Beatport page: a chart, a genre or a track. The fields a
+// line does not use stay empty, so one row type serves the three lenses.
+export struct BeatportRow {
+    // "chart" | "genre" | "track"
+    kind: string,
+    title: string,
+    // The artist, or the chart's author, or the genre's family.
+    sub: string,
+    // The label, or the first genre of a chart.
+    meta: string,
+    bpm: string,
+    key: string,
+    length: string,
+    price: string,
+    year: string,
+    // The shop's page (empty for a genre).
+    page: string,
+    // What to look for in Soulseek: "artist - title (mix)".
+    search: string,
+    // A chart's track count, or a genre's sub-genres.
+    count: int,
+    selected: bool,
+}
+
+// A chip above the catalogue's table: one lens of a genre, or one of its
+// sub-genres. Tapping an active one goes back to all of them.
+export struct BeatportChip {
+    // "mode:top" · "mode:new" · "mode:hype" · "mode:releases" · "sub:218"
+    id: string,
+    label: string,
+    active: bool,
+}
+
+// A node of the Spotify tree in the middle panel: Liked Songs, the Albums
+// and Playlists headings, and each saved album or playlist under them.
+export struct SpotifyNode {
+    id: int,
+    name: string,
+    // "liked" | "albums" | "playlists" | "album" | "playlist"
+    kind: string,
+    depth: int,
+    count: int,
+    has-children: bool,
+    expanded: bool,
+}
+
+// One track of the Spotify page: its own row, never the library's TrackRow.
+export struct SpotifyRow {
+    title: string,
+    artist: string,
+    album: string,
+    length: string,
+    // What to look for in Soulseek: "artist - title (mix)".
+    search: string,
+    selected: bool,
+}
+
 // One file a Soulseek peer offers (a line of the Soulseek results).
 export struct SoulseekRow {
     title: string,
@@ -44,6 +101,12 @@ export struct SoulseekRow {
     // The app cannot decode it (it cannot be imported).
     unsupported: bool,
     selected: bool,
+    // Already taken: the state of our download of this very file ("" = none;
+    // "queued" | "running" | "paused" | "done" | "failed" | "cancelled"),
+    // its short word ("QUEUED", "42 %", "DONE"…) and how far it is (0..1).
+    taken: string,
+    taken-text: string,
+    taken-progress: float,
 }
 
 // One of our Soulseek downloads (a line of the downloads list).
@@ -172,13 +235,11 @@ export struct UserTagChip {
     first: bool,
 }
 
-// A track suggested after the selected one (Similar panel).
-export struct SuggestionRow {
-    id: int,
-    title: string,
-    artist: string,
-    bpm: string,
-    key: string,
+// The cover of the track in the Prepare player (a thumbnail decoded from the
+// file's tags, only while a Prepare layout with a player is on screen).
+export struct TrackInfo {
+    has-artwork: bool,
+    artwork: image,
 }
 
 // A playlist / set the row context menu can add tracks to.
@@ -337,11 +398,8 @@ export struct DeckView {
     bpm: string,
     key: string,
     tempo: string,
-    elapsed: string,
-    remaining: string,
-    // Remaining time at the current tempo (track time / tempo).
-    remaining-real: string,
-    progress: float,
+    // The playhead, the times, the meter and the platter angle are in
+    // DeckLive (they change on every frame).
     // Track length in seconds (to place cue markers on the lanes).
     length: float,
     playing: bool,
@@ -361,7 +419,6 @@ export struct DeckView {
     // REV: playing backwards; CUT IN held on the deck's channel.
     reverse: bool,
     cut-in: bool,
-    level: float,
     fader: float,
     waveform: image,
     overview: image,
@@ -412,8 +469,6 @@ export struct DeckView {
     // GRID panel: the track's grid is locked; your auto-gain correction.
     grid-locked: bool,
     gain-adjust: string,
-    // Platter rotation in degrees.
-    jog-angle: float,
     // Bar.beat counter, e.g. "33.2".
     beat-pos: string,
     // Manual loop: the in point is set and waits for the out point.
@@ -573,13 +628,35 @@ export struct SamplerView {
     step: int,
 }
 
+// The deck values that move on (nearly) every frame while a deck plays,
+// one row per deck (index = deck number - 1). They are kept out of
+// DeckView: writing a DeckView row re-evaluates every binding of the deck
+// plate (texts, layout), so the deck row is now written only when
+// something else changes.
+export struct DeckLiveView {
+    // Playhead as a fraction of the track.
+    progress: float,
+    // Channel meter peak.
+    level: float,
+    // Platter rotation in degrees.
+    jog-angle: float,
+    elapsed: string,
+    remaining: string,
+    // Remaining time at the current tempo (track time / tempo).
+    remaining-real: string,
+}
+
+export global DeckLive {
+    in property <[DeckLiveView]> decks;
+}
+
 // Remaining time on the decks (Preferences › View › Remaining time): the
 // time left in the file ("track"), the real time left at the deck's tempo
 // ("tempo"), or the real time with the track time small beside it ("both").
 export global DeckTime {
     in-out property <string> mode: "tempo";
-    public pure function main(d: DeckView) -> string { return root.mode == "track" ? d.remaining : d.remaining-real; }
-    public pure function track(d: DeckView) -> string { return root.mode == "both" && d.remaining != d.remaining-real ? d.remaining : ""; }
+    public pure function main(d: DeckLiveView) -> string { return root.mode == "track" ? d.remaining : d.remaining-real; }
+    public pure function track(d: DeckLiveView) -> string { return root.mode == "both" && d.remaining != d.remaining-real ? d.remaining : ""; }
     public pure function label() -> string { return root.mode == "track" ? @tr("REMAIN") : @tr("REAL TIME"); }
 }
 
@@ -647,7 +724,7 @@ export global DeckGrid {
 
 // EDIT IN PREPARE: from a Perform deck to its track in the Prepare player,
 // with the editor for what you want to fix, and back to where you were.
-// Targets: "phrases", "grid", "cues", "key", "gain", "info", "stems".
+// Targets: "phrases", "grid", "cues", "key", "gain", "stems".
 // Quick fixes in place: "beat-earlier", "beat-later" (the downbeat one
 // beat), "phrase-earlier", "phrase-later" (the phrase boundary under the
 // playhead one bar), "key-alt" (the likely other key).

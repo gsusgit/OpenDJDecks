@@ -17,7 +17,7 @@
 //! - [`features`]: behaviour tests for features of `tests/parity/features.toml`
 //! - [`prepare`]: Prepare / browser behaviour tests (file drops, controller
 //!   browsing, source rail, layouts, panel toggles, batch separation)
-//! - [`editing`]: phrase display and editing, edit mode, sub-browser
+//! - [`editing`]: phrase display and editing, edit mode
 
 mod access;
 mod help_overlay;

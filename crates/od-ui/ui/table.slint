@@ -264,7 +264,6 @@ component TrackLine inherits Rectangle {
             MenuItem { title: @tr("Sort hot cues by time"); enabled: !root.explorer; activated => { root.menu("sort-hot"); } }
             MenuItem { title: @tr("Set cues like my others"); enabled: !root.explorer; activated => { root.menu("cues-like"); } }
             MenuSeparator { }
-            MenuItem { title: @tr("Show similar tracks"); activated => { root.menu("similar"); } }
             Menu {
                 title: @tr("Colour");
                 MenuItem { title: @tr("Pink"); activated => { root.menu("color:1"); } }
@@ -288,7 +287,6 @@ component TrackLine inherits Rectangle {
             }
             MenuSeparator { }
             MenuItem { title: @tr("Remove from this list"); activated => { root.menu("remove"); } }
-            MenuItem { title: @tr("Show info"); activated => { root.menu("info"); } }
             MenuItem { title: @tr("Show in file manager"); activated => { root.menu("reveal"); } }
         }
         touch := TouchArea {
@@ -551,6 +549,9 @@ export component TrackTable inherits Rectangle {
     callback row-dropped(int, int);
     callback row-rated(int, int);
     callback row-menu(int, string);
+    // The first row on screen and how many fit (the list asks for exactly
+    // those previews and covers).
+    callback rows-visible(int, int);
     in property <[MenuTarget]> playlists;
     in property <[MenuTarget]> recent;
     in property <bool> explorer;
@@ -670,6 +671,10 @@ export component TrackTable inherits Rectangle {
             accessible-id: "browser.rows"; accessible-role: AccessibleRole.list;
             accessible-item-count: root.rows.length;
             vertical-stretch: 1;
+            // The rows on screen, so only those ask for previews and covers.
+            property <int> first-visible: max(0, Math.floor(-self.content-y / Theme.row-height));
+            changed first-visible => { root.rows-visible(self.first-visible, Math.ceil(self.height / Theme.row-height) + 1); }
+            init => { root.rows-visible(self.first-visible, Math.ceil(self.height / Theme.row-height) + 1); }
             property <int> target: root.focus-row;
             changed target => { self.reveal(); }
             function reveal() {

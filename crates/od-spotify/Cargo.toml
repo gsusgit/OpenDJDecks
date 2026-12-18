@@ -1,0 +1,20 @@
+[package]
+name = "od-spotify"
+description = "Spotify library reader for OpenDJDecks (Web API only: no playback)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+# rustls (ureq's default TLS) with bundled roots, like od-beatport.
+ureq = "3"
+# PKCE: the code challenge is the SHA-256 of the verifier, and the verifier
+# and the state are random.
+sha2 = "0.10"
+getrandom = "0.3"
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -19,6 +19,8 @@ mod app;
 mod audio_health;
 mod appearance;
 mod arrange;
+mod beatport;
+mod spotify;
 mod booth;
 mod browser;
 mod club;
@@ -89,6 +91,7 @@ mod touch;
 mod track_edit;
 mod transients;
 mod update;
+mod folder_watch;
 mod workers;
 
 #[cfg(test)]

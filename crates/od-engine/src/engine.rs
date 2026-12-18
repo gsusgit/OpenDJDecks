@@ -613,7 +613,11 @@ impl EngineProcessor {
                 self.channels.iter_mut().for_each(|c| c.color.panic());
             }
             Command::Sampler(c) => self.sampler.apply(c, &mut ctx),
-            Command::SetQuantize(q) => self.quantize = q,
+            Command::SetQuantize(q) => {
+                self.quantize = q;
+                self.tempo_fx.iter_mut().for_each(|u| u.set_quantize(q));
+                self.hold_fx.iter_mut().for_each(|u| u.set_quantize(q));
+            }
             Command::SetMasterDeck(m) => {
                 self.explicit_master = m.filter(|&d| d < self.decks.len());
             }
@@ -977,35 +981,18 @@ impl EngineProcessor {
             b[0] = soft_clip(m[0] * g);
             b[1] = soft_clip(m[1] * g);
         }
-        for f in master_buf.as_chunks_mut::<2>().0 {
-            let g = self.master_gain.next();
-            f[0] *= g;
-            f[1] *= g;
-        }
-        if self.limiter_on {
-            self.limiter.process(master_buf);
-        }
-        self.master_meter.process(master_buf);
-
-        if self.record_enabled {
-            let (pushed, _) = self.record.push_partial_slice(master_buf);
-            self.record_dropped += (len - pushed.len()) as u64;
-            if self.voice_enabled {
-                // The input alone, in the same block as the master: the two
-                // files stay sample-aligned.
-                let _ = self.voice.push_partial_slice(&self.input_buf[..len]);
-            }
-        }
-
         if self.master_cue {
             for (c, m) in cue_buf.iter_mut().zip(master_buf.iter()) {
                 *c += *m;
             }
         }
 
-        // Headphones: cue bus / master blend.
-        let ang = self.hp_mix * std::f32::consts::FRAC_PI_2;
-        let (cg, mg) = (ang.cos(), ang.sin());
+        // Headphones: cue bus / master blend, from the master bus before
+        // master level / limiter (like the booth), so the master knob never
+        // lowers the master in the headphones. DJ-mixer curve: both sides at
+        // full in the centre, only the other side fades towards an end.
+        let cg = (2.0 * (1.0 - self.hp_mix)).min(1.0);
+        let mg = (2.0 * self.hp_mix).min(1.0);
         self.hp_gain.set(level_gain(self.hp_level));
         let split = self.split_cue;
         for (c, m) in cue_buf
@@ -1027,6 +1014,26 @@ impl EngineProcessor {
             }
         }
         self.hp_meter.process(cue_buf);
+
+        for f in master_buf.as_chunks_mut::<2>().0 {
+            let g = self.master_gain.next();
+            f[0] *= g;
+            f[1] *= g;
+        }
+        if self.limiter_on {
+            self.limiter.process(master_buf);
+        }
+        self.master_meter.process(master_buf);
+
+        if self.record_enabled {
+            let (pushed, _) = self.record.push_partial_slice(master_buf);
+            self.record_dropped += (len - pushed.len()) as u64;
+            if self.voice_enabled {
+                // The input alone, in the same block as the master: the two
+                // files stay sample-aligned.
+                let _ = self.voice.push_partial_slice(&self.input_buf[..len]);
+            }
+        }
 
         self.frames_total += n as u64;
     }

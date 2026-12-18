@@ -266,6 +266,27 @@ impl Library {
         Ok(self.seen_data_version.replace(v) != v)
     }
 
+    /// Entries of the change log after `seq`, oldest first, at most
+    /// `limit`: (seq, kind, track, node).
+    pub fn changes_since(
+        &self,
+        seq: i64,
+        limit: usize,
+    ) -> Result<Vec<(i64, String, Option<od_core::TrackId>, Option<NodeId>)>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT seq, kind, track_id, node_id FROM change WHERE seq > ?1 ORDER BY seq LIMIT ?2",
+        )?;
+        let rows = stmt.query_map(rusqlite::params![seq, limit as i64], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, Option<i64>>(2)?.map(od_core::TrackId),
+                r.get::<_, Option<i64>>(3)?.map(NodeId),
+            ))
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Current head of the change log.
     pub fn change_seq(&self) -> Result<i64> {
         Ok(self

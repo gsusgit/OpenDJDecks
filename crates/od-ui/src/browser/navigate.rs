@@ -1,7 +1,7 @@
 //! Browsing from a controller (SPEC §9): the browse encoder moves through
 //! everything in the lists column, top to bottom as it is drawn (the
-//! collection, playlists, the Explorer's folders, similar tracks, sticks,
-//! histories, recordings, the tag list, created tracks and AUTO SORT) or,
+//! collection, playlists, the Explorer's folders, histories, the tag list,
+//! created tracks and AUTO SORT) or,
 //! once a list is entered, through its tracks. Folders stay closed while
 //! the encoder passes over them. A press or a deck's LOAD in the column
 //! goes one level in (opens a closed folder and steps to its first entry,
@@ -9,11 +9,11 @@
 //! loads the track. BACK goes one level out every time: from the tracks to
 //! their list, from an entry to the folder holding it (which closes), an
 //! open folder closes, and from the top level on to the rail of sources at
-//! the column's left edge (all tracks, playlists, similar, sampler, files,
-//! sticks, histories, recordings, tag list), where the encoder steps through
-//! the sources and a press goes back in at the source's first entry. VIEW
-//! enlarges the browser and SIMILAR opens the similar tracks. The part with
-//! focus is marked in the window (`browse-focus`, `browse-rail`).
+//! the column's left edge (all tracks, playlists, files, histories, tag
+//! list, Soulseek, Beatport), where the encoder steps through the sources
+//! and a press goes back in at the source's first entry. VIEW enlarges the
+//! browser. The part with focus is marked in the window (`browse-focus`,
+//! `browse-rail`).
 
 use crate::app::App;
 use crate::decks;
@@ -40,10 +40,6 @@ pub(crate) enum Entry {
         has_children: bool,
         expanded: bool,
     },
-    /// A registered stick.
-    Device { id: i32, name: String },
-    /// The recordings.
-    Recordings,
     /// Soulseek: search and download through the local soulseek-rs daemon.
     Soulseek,
 }
@@ -75,10 +71,7 @@ impl Entry {
 
     fn name(&self) -> String {
         match self {
-            Entry::Node { name, .. } | Entry::Folder { name, .. } | Entry::Device { name, .. } => {
-                name.clone()
-            }
-            Entry::Recordings => od_i18n::tr("Recordings").to_string(),
+            Entry::Node { name, .. } | Entry::Folder { name, .. } => name.clone(),
             Entry::Soulseek => od_i18n::tr("Soulseek").to_string(),
         }
     }
@@ -99,55 +92,32 @@ fn node(r: &crate::TreeRow) -> Entry {
     }
 }
 
-fn special(id: i32, name: &str) -> Entry {
-    Entry::Node {
-        id,
-        name: od_i18n::tr(name).to_string(),
-        depth: 0,
-        has_children: false,
-        expanded: false,
-    }
-}
-
 /// The sources of the rail at the left edge of the lists column, in the
 /// order they are drawn (`ui/sidebar.slint`, `rail-items`): all tracks,
-/// playlists, similar tracks, the Explorer, sticks, histories, recordings,
-/// the tag list and Soulseek. The sampler is not one of them — it is a panel
-/// of Perform and the navbar toggles it.
-pub(crate) const RAIL: [&str; 9] = [
+/// playlists, the Explorer, histories, Soulseek, Beatport and Spotify.
+/// The sampler is not one of them — it is a panel of Perform and the navbar
+/// toggles it.
+pub(crate) const RAIL: [&str; 7] = [
     "All tracks",
     "Playlists",
-    "Similar tracks",
     "Explorer",
-    "Devices",
     "Histories",
-    "Recordings",
-    "Tag list",
     "Soulseek",
+    "Beatport",
+    "Spotify",
 ];
-const RAIL_SOULSEEK: usize = 8;
+const RAIL_SOULSEEK: usize = 4;
+const RAIL_BEATPORT: usize = 5;
+const RAIL_SPOTIFY: usize = 6;
 
 /// Everything in the lists column, in the order it is drawn
 /// (`ui/sidebar.slint`), in groups with the source of the rail each belongs
-/// to (created tracks and AUTO SORT, which have none, go with the tag list).
+/// to. The tag list, created tracks and AUTO SORT are no longer in the
+/// sidebar, so the encoder skips them.
 fn groups(app: &App) -> Vec<(usize, Vec<Entry>)> {
     let tree: Vec<crate::TreeRow> = app.ui.get_tree().iter().collect();
+    // Browsable stick libraries are not part of the lists column any more.
     let stick = |r: &crate::TreeRow| r.kind == "stick" || r.id <= -1_000_000;
-    let mut devices: Vec<Entry> = app
-        .ui
-        .get_devices()
-        .iter()
-        .map(|d| Entry::Device {
-            id: d.id,
-            name: d.name.to_string(),
-        })
-        .collect();
-    devices.extend(tree.iter().filter(|r| stick(r)).map(node));
-    let mut more = vec![
-        special(super::sources::TAG_LIST, "Tag list"),
-        special(super::sources::CREATED, "Created"),
-    ];
-    more.extend(app.ui.get_auto_sort().iter().map(|r| node(&r)));
     vec![
         (0, tree.iter().filter(|r| r.kind == "all").map(node).collect()),
         (
@@ -158,7 +128,7 @@ fn groups(app: &App) -> Vec<(usize, Vec<Entry>)> {
                 .collect(),
         ),
         (
-            3,
+            2,
             app.ui
                 .get_explorer()
                 .iter()
@@ -171,11 +141,7 @@ fn groups(app: &App) -> Vec<(usize, Vec<Entry>)> {
                 })
                 .collect(),
         ),
-        (2, vec![special(super::sources::SIMILAR, "Similar tracks")]),
-        (4, devices),
-        (5, app.ui.get_histories().iter().map(|r| node(&r)).collect()),
-        (6, vec![Entry::Recordings]),
-        (7, more),
+        (3, app.ui.get_histories().iter().map(|r| node(&r)).collect()),
     ]
 }
 
@@ -213,14 +179,12 @@ fn sizes(app: &App) -> Vec<(usize, usize)> {
     groups(app).iter().map(|(r, g)| (*r, g.len())).collect()
 }
 
-/// Where the encoder stands in `entries`: the open recordings, stick, or
-/// Explorer folder, else the open node.
+/// Where the encoder stands in `entries`: the open Explorer folder, else the
+/// open node.
 fn current(app: &App, entries: &[Entry]) -> Option<usize> {
     let section = app.ui.get_section();
     let wanted = |e: &Entry| match e {
-        Entry::Recordings => section == "recordings",
         Entry::Soulseek => section == "soulseek",
-        Entry::Device { id, .. } => section == "devices" && app.ui.get_device_selected() == *id,
         Entry::Folder { id, .. } => {
             section == "library"
                 && app.ui.get_node_kind() == "explorer"
@@ -297,8 +261,6 @@ fn open(app: &App, e: &Entry) {
                 crate::explorer::open_folder_with(app, p, false);
             }
         }
-        Entry::Device { id, .. } => app.ui.invoke_open_device(*id),
-        Entry::Recordings => app.ui.invoke_select_section("recordings".into()),
         Entry::Soulseek => app.ui.invoke_select_section("soulseek".into()),
     }
 }
@@ -401,6 +363,14 @@ pub(crate) fn enter(app: &App) {
 fn enter_source(app: &App, r: usize) {
     if r == RAIL_SOULSEEK {
         app.ui.invoke_select_section("soulseek".into());
+        return;
+    }
+    if r == RAIL_BEATPORT {
+        app.ui.invoke_select_section("beatport".into());
+        return;
+    }
+    if r == RAIL_SPOTIFY {
+        app.ui.invoke_select_section("spotify".into());
         return;
     }
     if let Some(i) = first_of(&sizes(app), r) {
@@ -518,10 +488,8 @@ pub(crate) fn controller(app: &App, action: &BrowseAction) {
                 crate::decks::toggle_browse_layout(app);
             }
         }
-        BrowseAction::Similar => {
-            app.ui.invoke_select_node(super::sources::SIMILAR);
-            set_focus(app, false);
-        }
+        // The Similar list is gone: the controller's SIMILAR key does nothing.
+        BrowseAction::Similar => {}
     }
 }
 
@@ -616,19 +584,15 @@ mod tests {
 
     #[test]
     fn every_entry_has_its_source_in_the_rail() {
-        // All tracks, two playlists, no Explorer roots, similar, one stick,
-        // no histories, recordings, the tag list with created tracks.
-        let groups = [(0, 1), (1, 2), (3, 0), (2, 1), (4, 1), (5, 0), (6, 1), (7, 2)];
+        // All tracks, two playlists, no Explorer roots, one history.
+        let groups = [(0, 1), (1, 2), (2, 0), (3, 1)];
         assert_eq!(rail_of(&groups, 0), 0);
         assert_eq!(rail_of(&groups, 2), 1);
-        assert_eq!(rail_of(&groups, 3), 2, "similar after the empty Explorer");
-        assert_eq!(rail_of(&groups, 4), 4);
-        assert_eq!(rail_of(&groups, 6), 7);
-        assert_eq!(rail_of(&groups, 7), 7, "created goes with the tag list");
+        assert_eq!(rail_of(&groups, 3), 3, "the history after the empty Explorer");
         assert_eq!(first_of(&groups, 0), Some(0));
-        assert_eq!(first_of(&groups, 2), Some(3));
-        assert_eq!(first_of(&groups, 7), Some(6));
-        assert_eq!(first_of(&groups, 3), None, "no Explorer roots");
-        assert_eq!(RAIL.len(), 9, "one per source of the rail");
+        assert_eq!(first_of(&groups, 3), Some(3));
+        assert_eq!(first_of(&groups, 2), None, "no Explorer roots");
+        assert_eq!(RAIL.len(), 7, "one per source of the rail");
+        assert_eq!(RAIL[RAIL_SPOTIFY], "Spotify", "the last source, as sidebar.slint draws it");
     }
 }

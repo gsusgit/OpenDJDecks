@@ -12,7 +12,7 @@ import { DropZone } from "drag.slint";
 import { DeckView, CueMark, HotCueSlot, ChannelView, PhraseMark, LaneMotion, FxUnitView, PadView } from "structs.slint";
 import { FxPanel, ChannelFxSelector, ChoiceList } from "fx.slint";
 import { SamplerPanel } from "sampler.slint";
-import { SamplerPadView, SamplerView, DeckTime, DeckGrid, DeckGridView, GridEdit, DeckMix, EditInPrepare } from "structs.slint";
+import { SamplerPadView, SamplerView, DeckLive, DeckLiveView, DeckTime, DeckGrid, DeckGridView, GridEdit, DeckMix, EditInPrepare } from "structs.slint";
 import { DeckEditMenu } from "edit_menu.slint";
 import { WaveLane, VerticalLane } from "wave.slint";
 import { MicControls } from "mic.slint";
@@ -268,6 +268,8 @@ component LoadingVeil inherits Rectangle {
 // Track overview with progress veil, cue lines, needle search, phrase bar.
 component Overview inherits VerticalLayout {
     in property <DeckView> deck;
+    // The values that change every frame (see DeckLive).
+    property <DeckLiveView> deck-live: DeckLive.decks[root.deck.deck - 1];
     in property <length> wave-height: 36px;
     // Accessible label of the overview strip (layout root: the label sits
     // on the strip that seeks).
@@ -280,11 +282,11 @@ component Overview inherits VerticalLayout {
         accessible-role: slider;
         accessible-id: root.a11y-label;
         accessible-label: TooltipState.name-for(self.accessible-id, @tr("TRACK POSITION"), @tr("Click to jump there")); accessible-enabled: root.deck.loaded;
-        KeyFocus { radius: 0; enabled: root.deck.loaded; arrows: true; step(d) => { root.seek(clamp(root.deck.progress + d * 0.02, 0, 1)); } }
-        accessible-value: root.deck.progress;
+        KeyFocus { radius: 0; enabled: root.deck.loaded; arrows: true; step(d) => { root.seek(clamp(root.deck-live.progress + d * 0.02, 0, 1)); } }
+        accessible-value: root.deck-live.progress;
         background: Theme.ground-band;
         Image { width: parent.width; height: parent.height; source: root.deck.overview; image-fit: fill; }
-        Rectangle { x: 0; width: parent.width * root.deck.progress; height: parent.height; background: Theme.ground.with-alpha(0.55); }
+        Rectangle { x: 0; width: parent.width * root.deck-live.progress; height: parent.height; background: Theme.ground.with-alpha(0.55); }
         for c in root.deck.cues: VLine {
             x: parent.width * c.pos; height: parent.height; weight: c.slot >= 0 ? 2px : 1px;
             tone: c.slot >= 0 ? Theme.cue-tone(c.slot, c.tone) : Theme.bone;
@@ -302,7 +304,7 @@ component Overview inherits VerticalLayout {
             y: 0; height: 3px;
             background: Theme.w546;
         }
-        if root.deck.loaded: Rectangle { x: parent.width * root.deck.progress - 1px; width: 2px; height: parent.height; background: Theme.bone; }
+        if root.deck.loaded: Rectangle { x: parent.width * root.deck-live.progress - 1px; width: 2px; height: parent.height; background: Theme.bone; }
         TouchArea {
             mouse-cursor: crosshair;
             clicked => { root.seek(clamp(self.mouse-x / self.width, 0, 1)); }
@@ -1251,6 +1253,8 @@ component TransportRows inherits VerticalLayout {
 // its parts. Mirrored for the right deck (keys on the left).
 component PlatterGroup inherits Rectangle {
     in property <DeckView> deck;
+    // The values that change every frame (see DeckLive).
+    property <DeckLiveView> deck-live: DeckLive.decks[root.deck.deck - 1];
     in property <color> tone;
     in property <length> base: 30px;
     in property <bool> narrow;
@@ -1289,7 +1293,7 @@ component PlatterGroup inherits Rectangle {
         accessible-value: self.main-text;
         size: root.d;
         x: root.px; y: root.cy - root.d / 2;
-        angle: root.deck.jog-angle; progress: root.deck.progress;
+        angle: root.deck-live.jog-angle; progress: root.deck-live.progress;
         playing: root.deck.playing; loaded: root.deck.loaded; tone: root.tone;
         top-text: root.deck.phrase; main-text: root.deck.loaded ? root.deck.bpm : "—";
         sub-text: root.deck.tempo + "  " + root.deck.tempo-range;
@@ -1417,6 +1421,8 @@ component DeckControls inherits HorizontalLayout {
 // tempo fader and mixer are the controller's.
 component KioskDeck inherits Rectangle {
     in property <DeckView> deck;
+    // The values that change every frame (see DeckLive).
+    property <DeckLiveView> deck-live: DeckLive.decks[root.deck.deck - 1];
     in property <bool> browse;
     // Channel EQ switched to part isolation (the channel's STEM key).
     in property <bool> parts;
@@ -1498,8 +1504,8 @@ component KioskDeck inherits Rectangle {
             VerticalLayout {
                 alignment: center; spacing: 0px;
                 Text { accessible-role: text; accessible-id: "deck\{root.deck.deck}.bpm"; accessible-value: root.deck.bpm; text: root.deck.bpm == "" ? "—" : root.deck.bpm; font-family: Theme.family; font-size: Theme.heading; font-weight: Theme.weight-semi; color: Theme.bone; horizontal-alignment: right; }
-                Text { accessible-role: text; accessible-id: "deck\{root.deck.deck}.time-remaining"; accessible-value: DeckTime.main(root.deck); text: DeckTime.main(root.deck) == "" ? "—" : DeckTime.main(root.deck); font-family: Theme.family; font-size: Theme.heading; font-weight: Theme.weight-semi; color: Theme.bone; horizontal-alignment: right; }
-                Text { accessible-role: text; accessible-id: "deck\{root.deck.deck}.time-elapsed"; accessible-value: root.deck.elapsed; text: root.deck.elapsed; font-family: Theme.family; font-size: Theme.control; color: Theme.bone-2; horizontal-alignment: right; }
+                Text { accessible-role: text; accessible-id: "deck\{root.deck.deck}.time-remaining"; accessible-value: DeckTime.main(root.deck-live); text: DeckTime.main(root.deck-live) == "" ? "—" : DeckTime.main(root.deck-live); font-family: Theme.family; font-size: Theme.heading; font-weight: Theme.weight-semi; color: Theme.bone; horizontal-alignment: right; }
+                Text { accessible-role: text; accessible-id: "deck\{root.deck.deck}.time-elapsed"; accessible-value: root.deck-live.elapsed; text: root.deck-live.elapsed; font-family: Theme.family; font-size: Theme.control; color: Theme.bone-2; horizontal-alignment: right; }
             }
             // EDIT IN PREPARE (beyond the kiosk, which has no Prepare).
             if root.edit-key && !root.two-rows: VerticalLayout { alignment: center; Toggle {
@@ -1570,14 +1576,14 @@ component KioskDeck inherits Rectangle {
             height: root.key;
             spacing: Theme.s1;
             Rectangle {
-                accessible-role: slider; accessible-id: "deck\{root.deck.deck}.overview"; accessible-value: root.deck.progress;
+                accessible-role: slider; accessible-id: "deck\{root.deck.deck}.overview"; accessible-value: root.deck-live.progress;
                 accessible-label: TooltipState.name-for(self.accessible-id, @tr("TRACK POSITION"), @tr("Click to jump there")); accessible-enabled: root.deck.loaded;
-                KeyFocus { radius: 0; enabled: root.deck.loaded; arrows: true; step(d) => { root.seek(clamp(root.deck.progress + d * 0.02, 0, 1)); } }
+                KeyFocus { radius: 0; enabled: root.deck.loaded; arrows: true; step(d) => { root.seek(clamp(root.deck-live.progress + d * 0.02, 0, 1)); } }
                 horizontal-stretch: 1;
                 background: Theme.ground-band;
                 Image { width: parent.width; height: parent.height; source: root.deck.overview; image-fit: fill; }
-                Rectangle { x: 0; width: parent.width * root.deck.progress; height: parent.height; background: Theme.ground.with-alpha(0.55); }
-                if root.deck.loaded: Rectangle { x: parent.width * root.deck.progress - 1px; width: 2px; height: parent.height; background: Theme.bone; }
+                Rectangle { x: 0; width: parent.width * root.deck-live.progress; height: parent.height; background: Theme.ground.with-alpha(0.55); }
+                if root.deck.loaded: Rectangle { x: parent.width * root.deck-live.progress - 1px; width: 2px; height: parent.height; background: Theme.bone; }
                 TouchArea {
                     clicked => { root.seek(clamp(self.mouse-x / self.width, 0, 1)); }
                     moved => { if (self.pressed) { root.seek(clamp(self.mouse-x / self.width, 0, 1)); } }
@@ -1785,6 +1791,8 @@ component SimpleControls inherits HorizontalLayout {
 
 export component DeckPanel inherits Rectangle {
     in property <DeckView> deck;
+    // The values that change every frame (see DeckLive).
+    property <DeckLiveView> deck-live: DeckLive.decks[root.deck.deck - 1];
     in property <bool> compact;
     in property <bool> touch-size;
     // Even decks mirror the order so every deck's inner side faces the mixer.
@@ -1921,7 +1929,7 @@ export component DeckPanel inherits Rectangle {
                 scale-enabled: root.deck.bpm-scalable; a11y: "deck\{root.deck.deck}";
                 scale(f) => { DeckMix.bpm-scale(root.deck.deck, f); }
             }
-            Readout { value-label: "deck\{root.deck.deck}.time-remaining"; sub-label: "deck\{root.deck.deck}.time-elapsed"; sub2-label: "deck\{root.deck.deck}.time-track"; label: DeckTime.label(); template: "-00:00.0"; value: DeckTime.main(root.deck); sub: root.deck.elapsed; sub2: DeckTime.track(root.deck); size: !root.compact ? Theme.hero : root.four ? Theme.body : Theme.heading; }
+            Readout { value-label: "deck\{root.deck.deck}.time-remaining"; sub-label: "deck\{root.deck.deck}.time-elapsed"; sub2-label: "deck\{root.deck.deck}.time-track"; label: DeckTime.label(); template: "-00:00.0"; value: DeckTime.main(root.deck-live); sub: root.deck-live.elapsed; sub2: DeckTime.track(root.deck-live); size: !root.compact ? Theme.hero : root.four ? Theme.body : Theme.heading; }
             // An unsure key says how sure in sodium under it ("41 %"), narrower
             // than the key itself so the header keeps its widths.
             Readout {
@@ -2109,8 +2117,11 @@ export component DeckPanel inherits Rectangle {
 // browser gets the room).
 export global PerformLayout {
     in-out property <string> layout: "standard";
-    // Height of the waveform zone: 0 collapsed, 1 normal, 2 expanded.
+    // Height of the waveform zone: 0 collapsed, 1 normal, 2 expanded. Set
+    // through the callback, so Rust can keep it: the zone he left is the zone
+    // he finds.
     in-out property <int> wave-size: 1;
+    callback wave-size-set(int);
 }
 
 // One key of the waveform zone's column.
@@ -2146,8 +2157,12 @@ component ZoneKey inherits Rectangle {
 component WaveZoneColumn inherits Rectangle {
     callback zoom(float);
     callback zoom-reset();
-    // Its height comes from the lanes, never from the keys.
-    width: Theme.touch ? 3 * Theme.target : root.all-fit ? Theme.target : 2 * Theme.target;
+    // Its height comes from the lanes, never from the keys; its width follows
+    // the shape they take: one key wide in a column, two when they pair up.
+    width: Theme.touch ? 3 * Theme.target
+        : root.fits >= 5 ? Theme.target
+        : root.bands ? 2 * Theme.target
+        : Theme.target;
     min-height: Theme.touch ? 2 * Theme.target : Theme.target;
     preferred-height: self.min-height;
     vertical-stretch: 1;
@@ -2161,44 +2176,58 @@ component WaveZoneColumn inherits Rectangle {
             ZoneKey { id: "zoom-reset"; glyph: ""; tip: @tr("Reset the zoom (all decks)"); act => { root.zoom-reset(); } }
         }
         Row {
-            ZoneKey { id: "collapse"; glyph: "minus"; tip: @tr("Smaller waveform zone"); act => { PerformLayout.wave-size = max(0, PerformLayout.wave-size - 1); } }
-            ZoneKey { id: "expand"; glyph: "plus"; tip: @tr("Larger waveform zone"); act => { PerformLayout.wave-size = min(2, PerformLayout.wave-size + 1); } }
+            ZoneKey { id: "collapse"; glyph: "minus"; tip: @tr("Smaller waveform zone"); act => { PerformLayout.wave-size-set(max(0, PerformLayout.wave-size - 1)); } }
+            ZoneKey { id: "expand"; glyph: "plus"; tip: @tr("Larger waveform zone"); act => { PerformLayout.wave-size-set(min(2, PerformLayout.wave-size + 1)); } }
         }
     }
-    // Desktop: one column, most used first: zoom in, zoom out, centre,
-    // then the zone height keys. Lanes too short for five keys get two
-    // columns in the same order (three rows); shorter still, the height
-    // keys move behind a ⋯ key (a popup beside it). Only whole keys show.
+    // Desktop, three bands and always in the same order: the zoom pair, the
+    // reset on its own, and the pair that grows or shrinks the zone. More is
+    // always on the left — before, the zone growing tall turned the five keys
+    // into a column where the two pairs no longer read as pairs and the minus
+    // of the height sat above its plus.
     property <int> fits: Math.floor(root.height / Theme.target);
-    property <bool> all-fit: root.fits >= 5;
-    property <bool> two-cols: !root.all-fit && root.fits >= 3;
-    if !Theme.touch && !root.two-cols: VerticalLayout {
+    property <bool> bands: root.fits >= 3;
+    // A zone tall enough for the five takes them in one column, centred —
+    // stacked is how a column of keys reads best. Shorter, they pair up.
+    if !Theme.touch && root.fits >= 5: VerticalLayout {
         width: root.width; height: root.height;
         spacing: 0px;
-        alignment: start;
+        alignment: center;
         ZoneKey { id: "zoom-in"; glyph: "plus"; tip: @tr("Zoom in (all decks)"); act => { root.zoom(120); } }
-        if root.fits >= 2: ZoneKey { id: "zoom-out"; glyph: "minus"; tip: @tr("Zoom out (all decks)"); act => { root.zoom(-120); } }
-        if root.all-fit: ZoneKey { id: "zoom-reset"; glyph: ""; tip: @tr("Reset the zoom (all decks)"); act => { root.zoom-reset(); } }
-        if root.all-fit: ZoneKey { id: "collapse"; glyph: "minus"; tip: @tr("Smaller waveform zone"); act => { PerformLayout.wave-size = max(0, PerformLayout.wave-size - 1); } }
-        if root.all-fit: ZoneKey { id: "expand"; glyph: "plus"; tip: @tr("Larger waveform zone"); act => { PerformLayout.wave-size = min(2, PerformLayout.wave-size + 1); } }
-        if !root.all-fit: ZoneKey {
-            id: "more"; glyph: ""; tip: @tr("More waveform keys");
-            act => { overflow.show(); }
-        }
+        ZoneKey { id: "zoom-out"; glyph: "minus"; tip: @tr("Zoom out (all decks)"); act => { root.zoom(-120); } }
+        ZoneKey { id: "zoom-reset"; glyph: ""; tip: @tr("Reset the zoom (all decks)"); act => { root.zoom-reset(); } }
+        ZoneKey { id: "expand"; glyph: "plus"; tip: @tr("Larger waveform zone"); act => { PerformLayout.wave-size-set(min(2, PerformLayout.wave-size + 1)); } }
+        ZoneKey { id: "collapse"; glyph: "minus"; tip: @tr("Smaller waveform zone"); act => { PerformLayout.wave-size-set(max(0, PerformLayout.wave-size - 1)); } }
     }
-    if !Theme.touch && root.two-cols: GridLayout {
-        width: root.width; height: 3 * Theme.target;
+    if !Theme.touch && root.bands && root.fits < 5: VerticalLayout {
+        width: root.width; height: root.height;
         spacing: 0px;
-        Row {
+        // Room for three bands, not five: the pairs side by side, the reset
+        // alone between them, and more on the left in each pair.
+        alignment: center;
+        HorizontalLayout {
             ZoneKey { id: "zoom-in"; glyph: "plus"; tip: @tr("Zoom in (all decks)"); act => { root.zoom(120); } }
             ZoneKey { id: "zoom-out"; glyph: "minus"; tip: @tr("Zoom out (all decks)"); act => { root.zoom(-120); } }
         }
-        Row {
+        HorizontalLayout {
+            alignment: center;
             ZoneKey { id: "zoom-reset"; glyph: ""; tip: @tr("Reset the zoom (all decks)"); act => { root.zoom-reset(); } }
-            ZoneKey { id: "collapse"; glyph: "minus"; tip: @tr("Smaller waveform zone"); act => { PerformLayout.wave-size = max(0, PerformLayout.wave-size - 1); } }
         }
-        Row {
-            ZoneKey { id: "expand"; glyph: "plus"; tip: @tr("Larger waveform zone"); act => { PerformLayout.wave-size = min(2, PerformLayout.wave-size + 1); } }
+        HorizontalLayout {
+            ZoneKey { id: "expand"; glyph: "plus"; tip: @tr("Larger waveform zone"); act => { PerformLayout.wave-size-set(min(2, PerformLayout.wave-size + 1)); } }
+            ZoneKey { id: "collapse"; glyph: "minus"; tip: @tr("Smaller waveform zone"); act => { PerformLayout.wave-size-set(max(0, PerformLayout.wave-size - 1)); } }
+        }
+    }
+    // A zone too short for three bands: the zoom pair, and the rest behind ⋯.
+    if !Theme.touch && !root.bands: VerticalLayout {
+        width: root.width; height: root.height;
+        spacing: 0px;
+        alignment: center;
+        ZoneKey { id: "zoom-in"; glyph: "plus"; tip: @tr("Zoom in (all decks)"); act => { root.zoom(120); } }
+        if root.fits >= 2: ZoneKey { id: "zoom-out"; glyph: "minus"; tip: @tr("Zoom out (all decks)"); act => { root.zoom(-120); } }
+        ZoneKey {
+            id: "more"; glyph: ""; tip: @tr("More waveform keys");
+            act => { overflow.show(); }
         }
     }
     overflow := PopupWindow {
@@ -2208,8 +2237,8 @@ component WaveZoneColumn inherits Rectangle {
             VerticalLayout {
                 if root.fits < 2: ZoneKey { id: "zoom-out"; glyph: "minus"; tip: @tr("Zoom out (all decks)"); act => { root.zoom(-120); } }
                 ZoneKey { id: "zoom-reset"; glyph: ""; tip: @tr("Reset the zoom (all decks)"); act => { root.zoom-reset(); } }
-                ZoneKey { id: "collapse"; glyph: "minus"; tip: @tr("Smaller waveform zone"); act => { PerformLayout.wave-size = max(0, PerformLayout.wave-size - 1); } }
-                ZoneKey { id: "expand"; glyph: "plus"; tip: @tr("Larger waveform zone"); act => { PerformLayout.wave-size = min(2, PerformLayout.wave-size + 1); } }
+                ZoneKey { id: "expand"; glyph: "plus"; tip: @tr("Larger waveform zone"); act => { PerformLayout.wave-size-set(min(2, PerformLayout.wave-size + 1)); } }
+                ZoneKey { id: "collapse"; glyph: "minus"; tip: @tr("Smaller waveform zone"); act => { PerformLayout.wave-size-set(max(0, PerformLayout.wave-size - 1)); } }
             }
         }
     }

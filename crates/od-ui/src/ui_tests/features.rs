@@ -107,32 +107,6 @@ fn row_context_menu_edits_the_library() {
     );
 }
 
-/// Info panel: INFO shows the selected track's tags; editing a field and
-/// pressing Return stores it.
-#[test]
-fn info_panel_edits_tags() {
-    let ui = Ui::open((1440, 900));
-    let (id, title) = ui.fx.tracks[0].clone();
-    ui.click_el(&row(&ui, &title));
-    ui.click("browser.panel.info");
-    assert!(
-        ui.wait_until(5.0, |u| u.has("info.genre")),
-        "info panel open"
-    );
-    assert_eq!(ui.value("info.title"), title);
-    ui.click("info.genre");
-    ui.type_text("Deep House");
-    ui.key(Key::Return);
-    assert!(
-        ui.wait_until(5.0, |u| u.fx.lib().track(id).unwrap().tags.genre
-            == "Deep House"),
-        "genre stored"
-    );
-    // INFO again closes the panel.
-    ui.click("browser.panel.info");
-    assert!(!ui.has("info.genre"));
-}
-
 /// The waveform zone: one stacked full-width lane per deck (2 and 4
 /// decks) with the playhead at the horizontal centre.
 #[test]

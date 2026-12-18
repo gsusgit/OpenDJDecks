@@ -27,6 +27,8 @@ od-ui = { path = "crates/od-ui" }
 od-stems = { path = "crates/od-stems", default-features = false }
 od-update = { path = "crates/od-update" }
 od-soulseek = { path = "crates/od-soulseek" }
+od-beatport = { path = "crates/od-beatport" }
+od-spotify = { path = "crates/od-spotify" }
 od-lighting = { path = "crates/od-lighting" }
 
 anyhow = "1"

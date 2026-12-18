@@ -271,13 +271,8 @@ fn source_rail_switches_sources() {
     let order = [
         "collection",
         "playlists",
-        "similar",
-        "sampler",
         "explorer",
-        "devices",
         "histories",
-        "recordings",
-        "tag-list",
     ];
     let rects: Vec<Rect> = order
         .iter()
@@ -294,12 +289,15 @@ fn source_rail_switches_sources() {
             .all(|r| r.right() <= tree.x + 0.5 && r.w <= 80.0),
         "the rail sits left of the tree, 38 px wide"
     );
-    ui.click("browser.rail.tag-list");
-    assert_eq!(ui.app.ui.get_node_kind(), "taglist");
-    ui.click("browser.rail.similar");
-    assert_eq!(ui.app.ui.get_node_kind(), "similar");
-    ui.click("browser.rail.recordings");
-    assert_eq!(ui.app.ui.get_section(), "recordings");
+    ui.click("browser.rail.histories");
+    ui.pump(200);
+    assert!(ui.find("browser.tree.sessions").is_some(), "HISTORY shows the sessions");
+    assert!(ui.find("browser.tree.all").is_none(), "and not the collection");
+    // The two pages of their own, at the foot of the rail: the click is a
+    // Slint function with one branch per index, so an index added to
+    // `rail-items` and forgotten there does nothing at all (it happened).
+    ui.click("browser.rail.beatport");
+    assert_eq!(ui.app.ui.get_section(), "beatport");
     ui.click("browser.rail.collection");
     assert_eq!(
         (
@@ -313,10 +311,11 @@ fn source_rail_switches_sources() {
         Some(true),
         "the open source is marked"
     );
-    // Perform: the tree pane is short; EXPLORER scrolls it to the folders.
+    // Perform: the tree pane is short; FILES shows the Explorer's folders.
+    // Clicking FILES lights FILES, not the section of the open list.
     ui.app.ui.invoke_set_mode("perform".into());
     ui.pump(300);
-    ui.click("browser.rail.tag-list");
+    ui.click("browser.rail.playlists");
     ui.pump(200);
     ui.click("browser.rail.explorer");
     ui.pump(200);
@@ -326,6 +325,12 @@ fn source_rail_switches_sources() {
         home.y >= tree.y - 0.5 && home.bottom() <= tree.bottom() + 0.5,
         "Explorer roots scrolled into view: {home:?} in {tree:?}"
     );
+    assert_eq!(
+        ui.get("browser.rail.explorer").accessible_checked(),
+        Some(true),
+        "FILES is the marked source"
+    );
+    assert_eq!(ui.get("browser.rail.playlists").accessible_checked(), Some(false));
     // The sampler is a panel of Perform (the navbar toggles it): its command
     // still switches there and opens it from any view.
     ui.app.ui.invoke_set_mode("prepare".into());
@@ -473,7 +478,7 @@ fn mix_preview_starts_the_next_deck() {
 /// Browsing from a controller: BACK moves the encoder to the tree, turning
 /// it steps through the lists, a press on a closed folder opens it and on a list
 /// moves into the tracks; there the encoder steps rows (⇧ by eight), ⇧-press
-/// collects into the tag list, a press loads; SIMILAR and VIEW switch view.
+/// collects into the tag list, a press loads; VIEW switches view.
 #[test]
 fn controller_browses_tree_and_list() {
     use od_controller::BrowseAction as B;
@@ -590,8 +595,9 @@ fn controller_browses_tree_and_list() {
         "VIEW enlarges the browser"
     );
     go(B::ViewToggle);
+    // The Similar list is gone: the controller's SIMILAR key changes nothing.
     go(B::Similar);
-    assert_eq!(ui.app.ui.get_node_kind(), "similar");
+    assert_eq!(ui.app.ui.get_node_kind(), "all");
     go(B::Back);
     go(B::Rotate {
         delta: -20,
@@ -688,19 +694,16 @@ fn controller_reaches_every_list_and_goes_in_and_out() {
         "deck 1: {}",
         deck_title(&ui, 1)
     );
-    // Further down: the recordings are an entry too.
+    // The tag list is no longer in the sidebar: past the Explorer the
+    // encoder stays on its last folder.
     go(B::Back);
-    for _ in 0..30 {
-        if ui.app.ui.get_section() == "recordings" {
-            break;
-        }
-        go(one.clone());
-    }
-    assert_eq!(ui.app.ui.get_section(), "recordings", "the encoder reaches the recordings");
-    // BACK on the top level: on to the rail, at the recordings' source.
+    go(one.clone());
+    go(one.clone());
+    assert_eq!(ui.app.ui.get_node_kind(), "explorer", "clamped at the last folder");
+    // BACK on the top level: on to the rail, at the Explorer's source.
     go(B::Back);
     assert_eq!(ui.app.ui.get_browse_focus(), "rail");
-    assert_eq!(ui.value("browser.rail.recordings"), "controller");
+    assert_eq!(ui.value("browser.rail.explorer"), "controller");
     // A track picked with the mouse: LOAD loads it, not into the lists.
     go(B::Rotate {
         delta: -9,
@@ -718,8 +721,8 @@ fn controller_reaches_every_list_and_goes_in_and_out() {
 /// BACK stopped at the top level of the lists. Now BACK goes out level by
 /// level from the tracks to the rail of sources at the column's left edge
 /// (a folded column unfolds), turning there steps through every source
-/// (ALL to SOULSEEK) and a press or LOAD goes in at the source's first
-/// entry; in the lists turning reaches All tracks and Similar tracks.
+/// (ALL to BEATPORT) and a press or LOAD goes in at the source's first
+/// entry; in the lists turning reaches All tracks.
 #[test]
 fn controller_back_reaches_the_rail_of_sources() {
     use od_controller::{BrowseAction as B, ControlAction, DeckAction};
@@ -771,10 +774,12 @@ fn controller_back_reaches_the_rail_of_sources() {
     turn(-5);
     assert_eq!(ui.value("browser.rail.collection"), "controller");
     turn(20);
-    assert_eq!(ui.app.ui.get_browse_rail(), 9);
-    assert_eq!(ui.value("browser.rail.soulseek"), "controller");
-    turn(-7);
-    assert_eq!(ui.value("browser.rail.similar"), "controller");
+    assert_eq!(ui.app.ui.get_browse_rail(), 5);
+    assert_eq!(ui.value("browser.rail.beatport"), "controller");
+    turn(-2);
+    assert_eq!(ui.value("browser.rail.histories"), "controller");
+    turn(-2);
+    assert_eq!(ui.value("browser.rail.playlists"), "controller");
     // LOAD goes in at the source's first entry.
     crate::controller::handle_action(
         &ui.app,
@@ -784,9 +789,9 @@ fn controller_back_reaches_the_rail_of_sources() {
         },
     );
     ui.pump(100);
-    assert_eq!(ui.app.ui.get_node_kind(), "similar");
+    assert_eq!(ui.app.ui.get_selected_node(), folder, "the first playlist entry, the folder");
     assert_eq!(ui.app.ui.get_browse_focus(), "tree");
-    assert_eq!(ui.value("browser.rail.similar"), "", "the rail mark goes");
+    assert_eq!(ui.value("browser.rail.playlists"), "", "the rail mark goes");
     // In the lists, turning reaches the first entry, All tracks.
     turn(-20);
     assert_eq!(ui.app.ui.get_node_kind(), "all");
@@ -1099,10 +1104,10 @@ fn prepare_layouts_two_dual_and_simple() {
     assert_eq!(ui.app.ui.get_prepare_layout(), "player");
 }
 
-/// Artwork: a track's cover art shows in the info panel and next to the
-/// title in the Prepare player.
+/// Artwork: a track's cover art shows next to the title in the Prepare
+/// player.
 #[test]
-fn artwork_in_info_panel_and_player() {
+fn artwork_in_the_player() {
     let fx = Fixture::new();
     {
         let mut png = Vec::new();
@@ -1119,15 +1124,13 @@ fn artwork_in_info_panel_and_player() {
             .unwrap();
     }
     let ui = Ui::start(fx, (1440, 900), false);
-    ui.app.ui.set_info_open(true);
     ui.click_el(
         &ui.by_value("browser.row", &ui.fx.tracks[0].1.clone())
             .unwrap()
             .1,
     );
-    ui.click("info.tab.artwork");
     assert!(
-        !ui.has("info.artwork") && ui.value("player1.artwork") == "none",
+        ui.value("player1.artwork") == "none",
         "no art, no image (the player keeps an empty frame)"
     );
     ui.click_el(
@@ -1135,10 +1138,7 @@ fn artwork_in_info_panel_and_player() {
             .unwrap()
             .1,
     );
-    assert!(
-        ui.has("info.artwork") && ui.value("player1.artwork") == "cover",
-        "the cover shows"
-    );
+    assert!(ui.value("player1.artwork") == "cover", "the cover shows");
     let size = ui.app.ui.get_track_info().artwork.size();
     assert_eq!((size.width, size.height), (264, 264), "a square thumbnail");
 }

@@ -1,12 +1,14 @@
-// Browser sidebar (the tree DJs know): collection, playlists, USB devices
-// with their sync state, recordings — and the actions to create lists.
+// Browser sidebar: the source rail only navigates, and the middle panel
+// shows one section at a time — the collection (ALL), the playlists (LISTS),
+// the Explorer (FILES) or the histories (HISTORY). SOULSEEK and BEATPORT
+// have their own middle panel too: BEATPORT its
+// lenses, SOULSEEK its two views (Search and Downloads).
 
 import { Theme } from "tokens.slint";
-import { VLine, HLine } from "lines.slint";
-import { Caps, Toggle, PlateButton, Glyph, TipArea, TooltipState, Stepper, Field, Disclosure, KeyFocus } from "controls.slint";
+import { HLine } from "lines.slint";
+import { Caps, Toggle, PlateButton, Glyph, TipArea, TooltipState, Stepper, Disclosure, KeyFocus } from "controls.slint";
 import { TreeItem } from "rail.slint";
-import { TreeRow, DeviceRow, VolumeRow, ExplorerRow } from "structs.slint";
-import { EmergencyKey, Emergency } from "devices.slint";
+import { TreeRow, ExplorerRow, SpotifyNode } from "structs.slint";
 
 component Heading inherits Rectangle {
     in property <string> label;
@@ -52,76 +54,8 @@ component Heading inherits Rectangle {
     }
 }
 
-// A USB stick: state line, name, detail, sync and eject.
-component DeviceItem inherits Rectangle {
-    in property <DeviceRow> device;
-    in property <bool> selected;
-    // Model index (accessible label `browser.tree.device<index>`).
-    in property <int> index;
-    accessible-id: "browser.tree.device\{root.index}";
-    accessible-role: list-item;
-    accessible-value: root.device.name;
-    accessible-item-selectable: true;
-    accessible-item-selected: root.selected;
-    callback open();
-    callback sync();
-    callback eject();
-    height: 46px;
-    background: touch.has-hover ? Theme.ground-band : transparent;
-    property <string> form:
-        device.state == "in-sync" ? "solid" :
-        device.state == "pending" ? "dashed" :
-        device.state == "error" ? "struck" : "half";
-    property <color> tone:
-        device.state == "in-sync" ? Theme.live :
-        device.state == "pending" || device.state == "syncing" ? Theme.attention :
-        device.state == "error" ? Theme.fault : Theme.bone-3;
-    if root.selected: Rectangle { x: 0; y: parent.height / 2 - 1px; width: 8px; height: 2px; background: Theme.attention; }
-    if root.device.state != "syncing": VLine { x: 14px; y: 8px; height: parent.height - 16px; form: root.form; tone: root.tone; }
-    if root.device.state == "syncing": Rectangle {
-        x: 14px; y: 8px; width: 2px; height: parent.height - 16px;
-        VLine { height: parent.height; form: "dashed"; tone: Theme.attention.with-alpha(0.6); }
-        Rectangle {
-            y: parent.height * (1 - clamp(root.device.progress, 0, 1));
-            height: parent.height * clamp(root.device.progress, 0, 1);
-            background: Theme.live;
-            animate y, height { duration: Theme.t-mode; easing: Theme.ease; }
-        }
-    }
-    Glyph { x: 24px; y: 9px; width: 10px; height: 10px; kind: "usb"; tone: root.device.connected ? Theme.bone-2 : Theme.bone-3; }
-    Text {
-        x: 40px; y: 6px; width: parent.width - 100px;
-        text: root.device.name;
-        font-family: Theme.family; font-size: Theme.body; font-weight: Theme.weight-semi;
-        color: root.device.connected ? Theme.bone : Theme.bone-3; overflow: elide;
-    }
-    Text {
-        x: 40px; y: 25px; width: parent.width - 100px;
-        text: root.device.detail;
-        font-family: Theme.family; font-size: Theme.label;
-        color: root.device.state == "error" ? Theme.fault : Theme.bone-3; overflow: elide;
-    }
-    touch := TouchArea { clicked => { root.open(); } }
-    if root.device.connected: Rectangle {
-        accessible-id: "browser.tree.device\{root.index}.sync"; accessible-role: button;
-        x: parent.width - 2 * Theme.target - 12px; y: (parent.height - self.height) / 2; width: Theme.target; height: Theme.target;
-        background: s.has-hover ? Theme.plate : transparent;
-        border-width: 1px; border-color: s.has-hover ? Theme.live : transparent;
-        Glyph { x: 6px; y: 6px; width: 10px; height: 10px; kind: "sync"; tone: Theme.live; }
-        s := TipArea { tooltip: @tr("Sync this stick now"); command: "devices.sync"; mouse-cursor: pointer; clicked => { root.sync(); } }
-    }
-    if root.device.connected: Rectangle {
-        accessible-id: "browser.tree.device\{root.index}.eject"; accessible-role: button;
-        x: parent.width - Theme.target - 8px; y: (parent.height - self.height) / 2; width: Theme.target; height: Theme.target;
-        background: e.has-hover ? Theme.plate : transparent;
-        border-width: 1px; border-color: e.has-hover ? Theme.bone-3 : transparent;
-        Glyph { x: 6px; y: 6px; width: 10px; height: 10px; kind: "eject"; tone: Theme.bone-2; }
-        e := TipArea { tooltip: @tr("Eject this stick"); command: "devices.eject"; mouse-cursor: pointer; clicked => { root.eject(); } }
-    }
-}
-
 // A folder on disk: same rhythm as the list tree, no counts or length
-// bars. Roots carry a remove action (hover button and context menu).
+// bars. Roots (Home, Music, /, volumes) are drawn in semi-bold.
 component ExplorerItem inherits Rectangle {
     in property <ExplorerRow> item;
     in property <bool> selected;
@@ -138,7 +72,6 @@ component ExplorerItem inherits Rectangle {
     accessible-expanded: root.item.expanded;
     callback clicked();
     callback toggled();
-    callback remove();
     height: Theme.touch ? 44px : 26px;
     background: touch.has-hover ? Theme.plate : transparent;
     if root.selected: Rectangle {
@@ -146,16 +79,7 @@ component ExplorerItem inherits Rectangle {
         background: Theme.attention;
     }
     property <length> indent: 24px + root.item.depth * 14px;
-    menu := ContextMenuArea {
-        Menu {
-            MenuItem {
-                title: @tr("Remove from Explorer");
-                enabled: root.item.root;
-                activated => { root.remove(); }
-            }
-        }
-        touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
-    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
     if root.item.has-children: Rectangle {
         accessible-id: root.a11y + ".expand"; accessible-role: button;
         accessible-label: TooltipState.name-for(self.accessible-id, root.item.expanded ? @tr("FOLD {}", root.item.name) : @tr("UNFOLD {}", root.item.name), "");
@@ -176,19 +100,55 @@ component ExplorerItem inherits Rectangle {
         color: root.selected ? Theme.bone : Theme.bone-2;
         vertical-alignment: center;
     }
-    if root.item.root: Rectangle {
-        accessible-id: root.a11y + ".remove"; accessible-role: button;
-        accessible-label: TooltipState.name-for(self.accessible-id, @tr("Remove {} from the Explorer", root.item.name), @tr("Remove this folder from the Explorer"));
-        x: parent.width - 30px; y: 3px; width: 22px; height: parent.height - 6px;
-        // Always visible (a hover-only target vanishes as the pointer
-        // reaches it); it lights up under the pointer.
-        background: rm.has-hover ? Theme.fault : touch.has-hover ? Theme.plate : transparent;
-        border-radius: Theme.r-control;
-        Glyph {
-            x: 6px; y: (parent.height - 10px) / 2; width: 10px; height: 10px; kind: "close";
-            tone: rm.has-hover ? Theme.bone : root.selected ? Theme.bone-2 : Theme.bone-3.with-alpha(0.6);
-        }
-        rm := TipArea { tooltip: @tr("Remove from Explorer"); mouse-cursor: pointer; clicked => { root.remove(); } }
+}
+
+// A node of the Spotify tree: a heading (Liked Songs, Albums, Playlists) or
+// an album or a playlist under one, with how many it holds.
+component SpotifyItem inherits Rectangle {
+    in property <SpotifyNode> item;
+    in property <bool> selected;
+    property <string> a11y: "spotify.tree." + (root.item.depth == 0 ? root.item.kind : root.item.kind + "\{root.item.id}");
+    accessible-id: root.a11y;
+    accessible-role: list-item;
+    accessible-value: root.item.name;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.selected;
+    accessible-expandable: root.item.has-children;
+    accessible-expanded: root.item.expanded;
+    callback clicked();
+    callback toggled();
+    height: Theme.touch ? 44px : 26px;
+    background: touch.has-hover ? Theme.plate : transparent;
+    if root.selected: Rectangle {
+        x: 0; y: parent.height / 2 - 1px; width: 8px; height: 2px;
+        background: Theme.attention;
+    }
+    property <length> indent: 24px + root.item.depth * 14px;
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    if root.item.has-children: Rectangle {
+        accessible-id: root.a11y + ".expand"; accessible-role: button;
+        accessible-label: root.item.expanded ? @tr("FOLD {}", root.item.name) : @tr("UNFOLD {}", root.item.name);
+        accessible-checkable: true; accessible-checked: root.item.expanded;
+        x: root.indent - 16px; y: (parent.height - 12px) / 2; width: 12px; height: 12px;
+        Disclosure { open: root.item.expanded; }
+        TouchArea { clicked => { root.toggled(); } }
+    }
+    Text {
+        x: root.indent;
+        width: parent.width - root.indent - 48px;
+        height: parent.height;
+        text: root.item.name;
+        overflow: elide;
+        font-family: Theme.family;
+        font-size: Theme.body;
+        font-weight: root.item.depth == 0 ? 600 : 400;
+        color: root.selected ? Theme.bone : Theme.bone-2;
+        vertical-alignment: center;
+    }
+    if root.item.count > 0: Caps {
+        x: parent.width - 44px; width: 36px; height: parent.height;
+        horizontal-alignment: right; vertical-alignment: center;
+        text: "\{root.item.count}"; color: Theme.bone-3;
     }
 }
 
@@ -232,6 +192,9 @@ export component RailItem inherits Rectangle {
     in property <bool> marked;
     in property <bool> enabled: true;
     in property <color> tone: Theme.bone-2;
+    // Something under way behind this source (Soulseek downloading): a small
+    // dot in its corner, seen from any section.
+    in property <bool> busy;
     // Narrow rail: the sign instead of the word (the word is the tooltip's
     // first line and the accessible description).
     in property <string> icon;
@@ -271,8 +234,54 @@ export component RailItem inherits Rectangle {
         color: !root.enabled ? Theme.bone-3 : root.current ? Theme.ground : Theme.bone-3;
         horizontal-alignment: center; vertical-alignment: center;
     }
+    if root.busy: Rectangle {
+        x: parent.width - 10px; y: 6px; width: 6px; height: 6px;
+        border-radius: 3px;
+        background: Theme.attention;
+        border-width: 1px;
+        border-color: root.current ? Theme.bone : Theme.ground-band;
+    }
     touch := TipArea { tooltip: root.show-icon ? root.label + " — " + root.tooltip : root.tooltip; command: root.command; enabled: root.enabled; mouse-cursor: root.enabled ? pointer : default; clicked => { root.clicked(); } }
     KeyFocus { enabled: root.enabled; activate => { root.clicked(); } }
+}
+
+// One row of the middle panel's BEATPORT navigation: the rhythm of the
+// tree rows, a rail tick when it is the lens on screen.
+component NavRow inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected;
+    // A count at the right ("" = none): the downloads still under way.
+    in property <string> badge;
+    callback clicked();
+    accessible-role: list-item;
+    accessible-value: root.label;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.selected;
+    height: Theme.touch ? 44px : 26px;
+    background: touch.has-hover ? Theme.plate : transparent;
+    if root.selected: Rectangle {
+        x: 0; y: parent.height / 2 - 1px; width: 8px; height: 2px;
+        background: Theme.attention;
+    }
+    Text {
+        x: 24px; width: parent.width - 36px - (root.badge == "" ? 0px : 32px); height: parent.height;
+        text: root.label; overflow: elide;
+        font-family: Theme.family; font-size: Theme.body;
+        color: root.selected ? Theme.bone : Theme.bone-2;
+        vertical-alignment: center;
+    }
+    if root.badge != "": Rectangle {
+        x: parent.width - self.width - 8px; y: (parent.height - 16px) / 2;
+        width: max(20px, badge-text.preferred-width + 10px); height: 16px;
+        border-radius: 8px;
+        background: Theme.attention;
+        badge-text := Caps {
+            width: parent.width; height: parent.height;
+            horizontal-alignment: center; vertical-alignment: center;
+            text: root.badge; color: Theme.ink-on; font-weight: Theme.weight-semi;
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
 export component Sidebar inherits Rectangle {
@@ -280,18 +289,11 @@ export component Sidebar inherits Rectangle {
     in property <int> selected-node;
     in property <string> section;
     in property <bool> can-add;
-    in property <[DeviceRow]> devices;
-    in property <[VolumeRow]> volumes;
-    in property <string> register-target;
-    in property <int> device-selected;
-    in property <int> recordings-count;
     in property <[ExplorerRow]> explorer;
     in property <int> explorer-selected: -1;
     callback explorer-select(int);
     callback explorer-toggle(int);
-    callback explorer-add-root();
     callback explorer-open-roots();
-    callback explorer-remove-root(int);
     callback select-node(int);
     callback toggle-node(int);
     callback add-to-node(int);
@@ -299,12 +301,6 @@ export component Sidebar inherits Rectangle {
     callback remove-node(int);
     callback create-node(string);
     callback select-section(string);
-    callback open-device(int);
-    callback sync-device(int);
-    callback eject-device(int);
-    callback sync-all-devices();
-    callback tree-filter(string);
-    callback register-volume(int);
     callback import-folder();
     // Histories (play history sessions), the tag list and the drop of a
     // dragged tree node (source id, DragState.target).
@@ -313,7 +309,6 @@ export component Sidebar inherits Rectangle {
     in property <int> history-year-count;
     callback history-year-step(int);
     in property <int> tag-list-count;
-    in property <int> similar-count;
     // [76] Tracks rendered from CREATE.
     in property <int> created-count;
     // AUTO SORT: groups (folder rows) and their lists, computed from the
@@ -321,6 +316,24 @@ export component Sidebar inherits Rectangle {
     in property <[TreeRow]> auto-sort;
     callback add-to-tag-list();
     callback node-dropped(int, int);
+    // SOULSEEK: the view on screen, "search" or "downloads"; choosing one
+    // shows it in the page.
+    in property <string> soulseek-view;
+    callback soulseek-show(string);
+    // Downloads still under way: a count on Downloads and a dot on the rail.
+    in property <int> soulseek-active;
+    // Spotify connected: without it the column says where to connect.
+    in property <bool> spotify-signed-in: true;
+    // BEATPORT: the lens on screen (charts, genres, lists, tracks…) and the
+    // lens switch, moved here from the page's header.
+    in property <string> beatport-lens;
+    callback beatport-load(string);
+    // SPOTIFY: his library's tree (Liked Songs, Albums, Playlists) and the
+    // node on screen.
+    in property <[SpotifyNode]> spotify-tree;
+    in property <int> spotify-node: -1;
+    callback spotify-select-node(int);
+    callback spotify-toggle-node(int);
     // Source rail: the kind of the open list and the sampler source.
     in property <string> node-kind;
     // A controller's browse encoder moves through the tree.
@@ -348,52 +361,70 @@ export component Sidebar inherits Rectangle {
     property <[{ a11y: string, label: string, icon: string, tone: color, tip: string }]> rail-items: [
         { a11y: "browser.rail.collection", label: @tr("ALL"), icon: "record", tone: Theme.w486, tip: @tr("Collection: every track") },
         { a11y: "browser.rail.playlists", label: @tr("LISTS"), icon: "list", tone: Theme.attention, tip: @tr("Playlists, sets and smart lists") },
-        { a11y: "browser.rail.similar", label: @tr("SIMILAR"), icon: "similar", tone: Theme.w546, tip: @tr("Similar tracks: what fits after the master deck") },
         { a11y: "browser.rail.explorer", label: @tr("FILES"), icon: "folder", tone: Theme.bone-2, tip: @tr("Explorer: folders on disk") },
-        { a11y: "browser.rail.devices", label: "USB", icon: "usb", tone: Theme.live, tip: @tr("Devices: USB sticks") },
         { a11y: "browser.rail.histories", label: @tr("HISTORY"), icon: "clock", tone: Theme.bone-2, tip: @tr("Histories: every session you played") },
-        { a11y: "browser.rail.recordings", label: @tr("RECORDINGS"), icon: "mic", tone: Theme.w656, tip: @tr("Recordings: your mixes") },
-        { a11y: "browser.rail.tag-list", label: @tr("TAG LIST"), icon: "bookmark", tone: Theme.attention, tip: @tr("Tag list: tracks collected for later") },
         { a11y: "browser.rail.soulseek", label: "SOULSEEK", icon: "search", tone: Theme.w546, tip: @tr("Soulseek: search the network and download by hand") },
+        { a11y: "browser.rail.beatport", label: "BEATPORT", icon: "bag", tone: Theme.live, tip: @tr("Beatport: charts, genres and search of the catalogue") },
+        { a11y: "browser.rail.spotify", label: "SPOTIFY", icon: "play", tone: Theme.w436, tip: @tr("Spotify: your liked songs, albums and playlists, to find in Soulseek") },
     ];
-    // The open source of the rail.
+    // The middle panel's section: "all", "lists", "files" or "history".
+    // A click on the rail picks it; opening a list, a folder, a session or
+    // the collection from anywhere else (a click, the controller) follows it.
+    property <string> view: "all";
+    property <bool> middle-hidden: root.collapsed;
+    function follow-open() {
+        if (root.section != "library") { return; }
+        if (root.node-kind == "explorer") { root.view = "files"; }
+        else if (root.node-kind == "history") { root.view = "history"; }
+        else if (root.node-kind == "all") { root.view = "all"; }
+        else if (root.selected-node >= 0) { root.view = "lists"; }
+    }
+    changed node-kind => { root.follow-open(); }
+    changed selected-node => { root.follow-open(); }
+    changed section => { root.follow-open(); }
+    // The section the rail lights: the selected one, never the scroll.
     function rail-current(i: int) -> bool {
-        if (i == 0) { return root.section == "library" && root.selected-node == -1 && root.node-kind == "all"; }
-        if (i == 1) { return root.section == "library" && root.selected-node >= 0; }
-        if (i == 2) { return root.section == "library" && root.selected-node == -4; }
-        if (i == 3) { return root.section == "library" && root.node-kind == "explorer"; }
-        if (i == 4) { return root.section == "devices" || root.node-kind == "stick"; }
-        if (i == 5) { return root.section == "library" && root.node-kind == "history"; }
-        if (i == 6) { return root.section == "recordings"; }
-        if (i == 7) { return root.section == "library" && root.selected-node == -3; }
-        if (i == 8) { return root.section == "soulseek"; }
+        if (i == 4) { return root.section == "soulseek"; }
+        if (i == 5) { return root.section == "beatport"; }
+        if (i == 6) { return root.section == "spotify"; }
+        if (root.section != "library") { return false; }
+        if (i == 0) { return root.view == "all"; }
+        if (i == 1) { return root.view == "lists"; }
+        if (i == 2) { return root.view == "files"; }
+        if (i == 3) { return root.view == "history"; }
         return false;
     }
-    // A source of the rail: opens it or scrolls the tree to it.
+    // A source of the rail: the middle panel shows that section only.
     function rail-click(i: int) {
         // Every source opens its lists (a folded column unfolds).
         if (root.collapsed) { root.toggle-collapsed(); }
-        if (i == 0) { root.reveal(coll-h.y); root.select-node(-1); }
-        if (i == 1) { root.reveal(pl-h.y); }
-        if (i == 2) { root.reveal(rel-h.y); root.select-node(-4); }
-        if (i == 3) { root.explorer-open-roots(); root.reveal(ex-h.y); }
-        if (i == 4) { root.reveal(dev-h.y); }
-        if (i == 5) { root.reveal(hist-h.y); }
-        if (i == 6) { root.reveal(rec-h.y); root.select-section("recordings"); }
-        if (i == 7) { root.reveal(tag-h.y); root.select-node(-3); }
-        if (i == 8) { root.select-section("soulseek"); }
+        if (i == 0) {
+            root.view = "all";
+            root.select-node(-1);
+            root.view = "all";
+        }
+        if (i == 1) {
+            if (root.section != "library") { root.select-section("library"); }
+            root.view = "lists";
+        }
+        if (i == 2) {
+            if (root.section != "library") { root.select-section("library"); }
+            root.explorer-open-roots();
+            root.view = "files";
+        }
+        if (i == 3) {
+            if (root.section != "library") { root.select-section("library"); }
+            root.view = "history";
+        }
+        if (i == 4) { root.select-section("soulseek"); }
+        if (i == 5) { root.select-section("beatport"); }
+        if (i == 6) { root.select-section("spotify"); }
     }
 
-    // Scrolls the tree so that `y` (a heading's position) is at the top.
     property <length> tree-row: Theme.touch ? 44px : 26px;
-    function reveal(y: length) {
-        tree.content-y = -max(0px, min(y, tree.content-height - tree.height));
-    }
-    // A source selected elsewhere (controller, menu, view switch) scrolls
-    // into view by no more than needed: above the pane it lands at the top
-    // edge, below it at the bottom edge (one encoder step = one row). A part
-    // taller than the pane shows its top; selecting in the visible tree never
-    // moves it.
+    // A row selected anywhere (the encoder, the menu) at window position
+    // top and h high comes into view; rows hidden by a filter do not move
+    // the tree.
     function show(y: length, end: length) {
         let top = -tree.content-y;
         if (y < top) {
@@ -402,30 +433,10 @@ export component Sidebar inherits Rectangle {
             tree.content-y = -max(0px, min(min(y, end - tree.height), tree.content-height - tree.height));
         }
     }
-    // A row selected anywhere (the encoder, the menu) at window position
-    // `top` and `h` high comes into view; rows hidden by a filter do not move
-    // the tree.
     function show-row(top: length, h: length) {
         if (h > 0) {
             root.show(top - tree-rows.absolute-position.y, top - tree-rows.absolute-position.y + h);
         }
-    }
-    // The encoder steps through the rail: the tree scrolls to that source.
-    changed rail-focus => {
-        if (self.rail-focus == 0) { root.show(coll-h.y, coll-h.y + 2 * root.tree-row); }
-        if (self.rail-focus == 1) { root.show(pl-h.y, pl-h.y + 2 * root.tree-row); }
-        if (self.rail-focus == 2) { root.show(rel-h.y, rel-h.y + 2 * root.tree-row); }
-        if (self.rail-focus == 3) { root.show(ex-h.y, ex-h.y + 2 * root.tree-row); }
-        if (self.rail-focus == 4) { root.show(dev-h.y, dev-h.y + 2 * root.tree-row); }
-        if (self.rail-focus == 5) { root.show(hist-h.y, hist-h.y + 2 * root.tree-row); }
-        if (self.rail-focus == 6) { root.show(rec-h.y, rec-h.y + 2 * root.tree-row); }
-        if (self.rail-focus == 7) { root.show(tag-h.y, tag-h.y + 2 * root.tree-row); }
-    }
-    changed selected-node => {
-        if (self.selected-node == -1) { root.show(coll-h.y, coll-h.y + 2 * root.tree-row); }
-        if (self.selected-node == -4) { root.show(rel-h.y, rel-h.y + 2 * root.tree-row); }
-        if (self.selected-node == -3) { root.show(tag-h.y, tag-h.y + 2 * root.tree-row); }
-        if (self.selected-node == -6) { root.show(cre-h.y, cre-h.y + 2 * root.tree-row); }
     }
 
     VerticalLayout {
@@ -437,6 +448,7 @@ export component Sidebar inherits Rectangle {
         for it[i] in root.rail-items: RailItem {
             row: Math.floor(i / 4); col: Math.mod(i, 4);
             accessible-id: it.a11y; label: it.label; icon: it.icon; iconic: true; tone: it.tone; tooltip: it.tip;
+            busy: i == 4 && root.soulseek-active > 0;
             current: root.rail-current(i);
             marked: root.rail-focus == i;
             clicked => { root.rail-click(i); }
@@ -454,7 +466,7 @@ export component Sidebar inherits Rectangle {
         spacing: 0px;
         for it[i] in root.rail-items: RailItem {
             accessible-id: it.a11y; label: it.label; icon: it.icon; iconic: root.tight; tone: it.tone; tooltip: it.tip;
-            command: i == 6 ? "section.recordings" : "";
+            busy: i == 4 && root.soulseek-active > 0;
             current: root.rail-current(i);
             marked: root.rail-focus == i;
             clicked => { root.rail-click(i); }
@@ -472,21 +484,37 @@ export component Sidebar inherits Rectangle {
             clicked => { root.toggle-collapsed(); }
         }
       }
+      // A hairline between the rail (the sections) and the middle panel (what
+      // the chosen section holds), so the two columns never read as one.
+      if !Theme.touch && !root.middle-hidden: Rectangle {
+          width: Theme.hair;
+          background: Theme.rule;
+      }
       VerticalLayout {
         // Collapsed: only the source rail stays (more room for the list).
-        visible: !root.collapsed;
+        visible: !root.middle-hidden;
         if root.browse-focus: Rectangle { height: 2px; background: Theme.attention; }
-        // Filter the lists by name (folders that hold a match stay open).
+        // The section's title (ALL, LISTS, FILES or HISTORY), and the key
+        // that folds the lists away.
         HorizontalLayout {
             padding: Theme.s2; padding-bottom: Theme.key-gap;
             spacing: Theme.key-gap;
-            Field {
-                accessible-id: "browser.tree.filter"; accessible-role: text-input;
-                accessible-value: self.text; accessible-placeholder-text: self.placeholder;
-                height: Theme.touch ? 44px : 26px;
-                placeholder: @tr("FILTER LISTS");
-                tone: Theme.attention;
-                edited(t) => { root.tree-filter(t); }
+            Caps {
+                accessible-id: "browser.lists.title";
+                accessible-role: text;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                overflow: elide;
+                text: root.section == "soulseek" ? "SOULSEEK"
+                    : root.section == "beatport" ? "BEATPORT"
+                    : root.section == "spotify" ? "SPOTIFY"
+                    : root.view == "lists" ? @tr("LISTS")
+                    : root.view == "files" ? @tr("FILES")
+                    : root.view == "history" ? @tr("HISTORY")
+                    : @tr("ALL");
+                font-size: Theme.control;
+                font-weight: Theme.weight-semi;
+                color: Theme.bone;
             }
             // Folds the lists away to the rail.
             if !root.collapsed && !Theme.touch: RailItem {
@@ -511,23 +539,23 @@ export component Sidebar inherits Rectangle {
             tree-rows := VerticalLayout {
                 width: tree.width;
                 alignment: start;
-                coll-h := Heading { action-label: "browser.tree.add-music"; label: @tr("COLLECTION"); action: "plus"; tooltip: @tr("Add a music folder"); command: "browser.add.music"; act => { root.import-folder(); } }
+                if root.section == "library" && root.view == "all": coll-h := Heading { action-label: "browser.tree.add-music"; label: @tr("COLLECTION"); action: "plus"; tooltip: @tr("Add a music folder"); command: "browser.add.music"; act => { root.import-folder(); } }
                 for r in root.tree: TreeItem {
                     label: "browser.tree.all";
                     labelled: r.kind == "all";
-                    visible: r.kind == "all";
-                    height: r.kind == "all" ? root.tree-row : 0px;
+                    visible: root.section == "library" && root.view == "all" && r.kind == "all";
+                    height: root.section == "library" && root.view == "all" && r.kind == "all" ? root.tree-row : 0px;
                     item: r;
                     selected: root.selected-node == r.id && root.section == "library";
                     changed selected => { if (self.selected) { root.show-row(self.absolute-position.y, self.height); } }
                     can-add: false;
                     clicked => { root.select-node(r.id); }
                 }
-                pl-h := Heading { heading-label: "browser.tree.playlists"; action-label: "browser.tree.add"; label: @tr("PLAYLISTS"); action: "plus"; tooltip: @tr("New playlist"); command: "browser.new.playlist"; act => { root.create-node("playlist"); } }
+                if root.section == "library" && root.view == "lists": pl-h := Heading { heading-label: "browser.tree.playlists"; action-label: "browser.tree.add"; label: @tr("PLAYLISTS"); action: "plus"; tooltip: @tr("New playlist"); command: "browser.new.playlist"; act => { root.create-node("playlist"); } }
                 for r in root.tree: TreeItem {
                     labelled: r.kind != "all" && r.kind != "stick" && r.id > -100;
-                    visible: r.kind != "all" && r.kind != "stick" && r.id > -100;
-                    height: r.kind != "all" && r.kind != "stick" && r.id > -100 ? root.tree-row : 0px;
+                    visible: root.section == "library" && root.view == "lists" && r.kind != "all" && r.kind != "stick" && r.id > -100;
+                    height: root.section == "library" && root.view == "lists" && r.kind != "all" && r.kind != "stick" && r.id > -100 ? root.tree-row : 0px;
                     item: r;
                     selected: root.selected-node == r.id && root.section == "library";
                     changed selected => { if (self.selected) { root.show-row(self.absolute-position.y, self.height); } }
@@ -538,227 +566,128 @@ export component Sidebar inherits Rectangle {
                     remove => { root.remove-node(r.id); }
                     dropped(t) => { root.node-dropped(r.id, t); }
                 }
-                ex-h := Heading {
-                    action-label: "browser.tree.add-explorer"; label: @tr("EXPLORER");
-                    action: "plus"; tooltip: @tr("Add a folder to browse");
-                    act => { root.explorer-add-root(); }
-                    // A plain button for taking a folder out again: the x on
-                    // the row is small, and this one is always in the same
-                    // place.
-                    action2: "close"; action2-label: "browser.tree.remove-explorer";
-                    action2-enabled: root.explorer-selected >= 0;
-                    action2-tooltip: @tr("Remove the selected folder from the Explorer");
-                    act2 => { root.explorer-remove-root(root.explorer-selected); }
-                }
-                if root.explorer.length == 0: Text {
-                    x: 12px; width: root.width - 24px;
-                    text: @tr("Add a folder with + to browse its files here.");
-                    font-family: Theme.family; font-size: Theme.control; color: Theme.bone-3; wrap: word-wrap;
-                }
-                for f[i] in root.explorer: ExplorerItem {
-                    index: i;
-                    item: f;
-                    selected: root.explorer-selected == f.id && root.section == "library";
-                    // Opened elsewhere: the folder scrolls into view.
-                    changed selected => { if (self.selected) { root.show(self.y, self.y + self.height); } }
-                    clicked => { root.explorer-select(f.id); }
-                    toggled => { root.explorer-toggle(f.id); }
-                    remove => { root.explorer-remove-root(f.id); }
-                }
-                // Similar tracks: one row of its own (no heading), below the
-                // Explorer so the short Perform tree pane keeps the Explorer
-                // roots in view.
-                rel-h := TreeItem {
-                    label: "browser.tree.similar";
-                    item: { id: -4, name: @tr("Similar tracks"), kind: "similar", count: root.similar-count };
-                    selected: root.selected-node == -4 && root.section == "library";
-                    clicked => { root.select-node(-4); }
-                }
-                // The rules the similar list follows (elided in a narrow column).
-                Rectangle {
-                    height: 18px;
-                    Caps {
-                        accessible-id: "browser.tree.rules"; accessible-role: text; accessible-value: self.text;
-                        x: 38px; y: 0; height: 18px; width: max(0px, parent.width - 46px); overflow: elide;
-                        text: @tr("TEMPO ±6 % · COMPATIBLE KEY");
-                        font-size: Theme.label; color: Theme.bone-3; vertical-alignment: top;
-                    }
-                }
-                dev-h := Heading {
-                    heading-label: "browser.tree.devices";
-                    label: @tr("DEVICES");
-                    action: "sync"; action-label: "browser.tree.device-sync";
-                    action-enabled: root.devices.length > 0;
-                    tooltip: @tr("Sync every plugged-in stick now");
-                    act => { root.sync-all-devices(); }
-                }
-                if root.devices.length == 0 && root.volumes.length == 0: HorizontalLayout {
-                    padding-left: Theme.s3; padding-right: Theme.s3;
-                    // Wraps to the tree's width, never wider.
-                    Text {
-                        min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
-                        text: @tr("Plug in a USB stick to register it.");
-                        font-family: Theme.family; font-size: Theme.control; color: Theme.bone-3; wrap: word-wrap;
-                    }
-                }
-                for d[i] in root.devices: DeviceItem {
-                    index: i;
-                    device: d;
-                    selected: root.section == "devices" && root.device-selected == d.id;
-                    changed selected => { if (self.selected) { root.show-row(self.absolute-position.y, self.height); } }
-                    open => { root.open-device(d.id); }
-                    sync => { root.sync-device(d.id); }
-                    eject => { root.eject-device(d.id); }
-                }
-                // Browsable stick libraries (read-only).
-                for r in root.tree: TreeItem {
-                    labelled: r.kind == "stick" || r.id <= -1000000;
-                    visible: r.kind == "stick" || r.id <= -1000000;
-                    height: r.kind == "stick" || r.id <= -1000000 ? root.tree-row : 0px;
-                    item: r;
-                    selected: root.selected-node == r.id && root.section == "library";
-                    changed selected => { if (self.selected) { root.show-row(self.absolute-position.y, self.height); } }
-                    can-add: false;
-                    clicked => { root.select-node(r.id); }
-                }
-                for v[i] in root.volumes: Rectangle {
-                    height: 54px;
-                    VLine { x: 14px; y: 8px; height: parent.height - 16px; form: "half"; tone: Theme.bone-2; }
-                    Text {
-                        x: 24px; y: 4px; width: root.width - 36px;
-                        text: @tr("New stick: {}", v.name);
-                        font-family: Theme.family; font-size: Theme.control; font-weight: Theme.weight-semi; color: Theme.bone; overflow: elide;
-                    }
-                    PlateButton {
-                        accessible-id: "browser.tree.volume\{i}.register"; accessible-role: button;
-                        x: 24px; y: 24px; compact: true;
-                        enabled: root.register-target != "";
-                        label: root.register-target == "" ? @tr("SELECT A PLAYLIST FIRST") : @tr("REGISTER WITH {}", root.register-target);
-                        tone: Theme.live;
-                        tooltip: @tr("Keep this stick in sync with the selected playlist");
-                        clicked => { root.register-volume(v.index); }
-                    }
-                }
-                // [28] One press: the open list and the decks' tracks to a
-                // plugged-in stick; its percent while copying, the result
-                // in a line beneath.
-                if Emergency.available || Emergency.stage != "": HorizontalLayout {
-                    padding-left: Theme.s5; padding-right: Theme.s3; padding-top: Theme.s1;
+                if root.section == "library" && root.view == "files": VerticalLayout {
                     alignment: start;
-                    EmergencyKey { accessible-id: "browser.tree.emergency"; }
-                }
-                if Emergency.stage == "done" || Emergency.stage == "failed": Rectangle {
-                    height: 18px;
-                    Caps {
-                        accessible-role: text; accessible-id: "browser.tree.emergency-result"; accessible-value: self.text;
-                        x: 24px; y: 0; height: 18px; width: max(0px, parent.width - 36px); overflow: elide;
-                        text: Emergency.stage == "done" ? @tr("READY ON {}", Emergency.stick) : @tr("FAILED · {}", Emergency.detail);
-                        color: Emergency.stage == "failed" ? Theme.fault : Theme.bone-2;
-                        vertical-alignment: center;
+                    ex-h := Heading { label: @tr("FILES"); }
+                    for f[i] in root.explorer: ExplorerItem {
+                        index: i;
+                        item: f;
+                        selected: root.explorer-selected == f.id && root.section == "library";
+                        // Opened elsewhere: the folder scrolls into view.
+                        changed selected => { if (self.selected) { root.show(self.y, self.y + self.height); } }
+                        clicked => { root.explorer-select(f.id); }
+                        toggled => { root.explorer-toggle(f.id); }
                     }
                 }
-                hist-h := Heading { label: @tr("HISTORIES"); }
-                if root.histories.length == 0: HorizontalLayout {
-                    padding-left: Theme.s3; padding-right: Theme.s3;
-                    // Wraps to the tree's width, never wider.
-                    Text {
-                        min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
-                        text: @tr("Every session you play is listed here.");
-                        font-family: Theme.family; font-size: Theme.control; color: Theme.bone-3; wrap: word-wrap;
+                if root.section == "library" && root.view == "history": VerticalLayout {
+                    alignment: start;
+                    hist-h := Heading { label: @tr("HISTORIES"); }
+                    if root.histories.length == 0: HorizontalLayout {
+                        padding-left: Theme.s3; padding-right: Theme.s3;
+                        // Wraps to the tree's width, never wider.
+                        Text {
+                            min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+                            text: @tr("Every session you play is listed here.");
+                            font-family: Theme.family; font-size: Theme.control; color: Theme.bone-3; wrap: word-wrap;
+                        }
+                    }
+                    // Year, then the sessions played in it (newest first).
+                    HorizontalLayout {
+                        padding-left: Theme.s3; padding-right: Theme.s3;
+                        Stepper {
+                            accessible-role: spinbox;
+                            accessible-id: "browser.tree.years";
+                            accessible-value: root.history-year;
+                            size: Theme.target; font-size: Theme.control; template: "0000";
+                            value: root.history-year == "" ? "—" : root.history-year;
+                            enabled: root.history-year-count > 1;
+                            tooltip: @tr("Year of the sessions shown: earlier / later");
+                            step(d) => { root.history-year-step(d); }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+                    VerticalLayout {
+                        accessible-role: list;
+                        accessible-id: "browser.tree.sessions";
+                        accessible-item-count: root.histories.length;
+                        for h[i] in root.histories: TreeItem {
+                            label: "browser.tree.history\{i}";
+                            item: h;
+                            selected: root.selected-node == h.id && root.section == "library";
+                            changed selected => { if (self.selected) { root.show-row(self.absolute-position.y, self.height); } }
+                            clicked => { root.select-node(h.id); }
+                        }
                     }
                 }
-                // Year, then the sessions played in it (newest first).
-                HorizontalLayout {
-                    padding-left: Theme.s3; padding-right: Theme.s3;
-                    Stepper {
-                        accessible-role: spinbox;
-                        accessible-id: "browser.tree.years";
-                        accessible-value: root.history-year;
-                        size: Theme.target; font-size: Theme.control; template: "0000";
-                        value: root.history-year == "" ? "—" : root.history-year;
-                        enabled: root.history-year-count > 1;
-                        tooltip: @tr("Year of the sessions shown: earlier / later");
-                        step(d) => { root.history-year-step(d); }
-                    }
-                    Rectangle { horizontal-stretch: 1; }
-                }
-                VerticalLayout {
+                // BEATPORT: the lenses the page's header used to switch.
+                if root.section == "beatport": VerticalLayout {
+                    alignment: start;
                     accessible-role: list;
-                    accessible-id: "browser.tree.sessions";
-                    accessible-item-count: root.histories.length;
-                    for h[i] in root.histories: TreeItem {
-                        label: "browser.tree.history\{i}";
-                        item: h;
-                        selected: root.selected-node == h.id && root.section == "library";
-                        changed selected => { if (self.selected) { root.show-row(self.absolute-position.y, self.height); } }
-                        clicked => { root.select-node(h.id); }
+                    accessible-id: "beatport.nav";
+                    NavRow {
+                        accessible-id: "beatport.lens.charts";
+                        label: @tr("Charts");
+                        selected: root.beatport-lens == "charts";
+                        clicked => { root.beatport-load("charts"); }
+                    }
+                    NavRow {
+                        accessible-id: "beatport.lens.genres";
+                        label: @tr("Genres");
+                        selected: root.beatport-lens == "genres";
+                        clicked => { root.beatport-load("genres"); }
+                    }
+                    NavRow {
+                        accessible-id: "beatport.lens.lists";
+                        label: @tr("Lists");
+                        selected: root.beatport-lens == "lists";
+                        clicked => { root.beatport-load("lists"); }
                     }
                 }
-                rec-h := Heading { label: @tr("RECORDINGS"); }
-                Rectangle {
-                    accessible-id: "browser.tree.recordings"; accessible-role: list-item;
-                    property <bool> current: root.section == "recordings";
-                    changed current => { if (self.current) { root.show-row(self.absolute-position.y, self.height); } }
-                    accessible-value: root.recordings-count;
-                    accessible-item-selectable: true; accessible-item-selected: root.section == "recordings";
-                    height: root.tree-row;
-                    background: rt.has-hover ? Theme.ground-band : transparent;
-                    if root.section == "recordings": Rectangle { x: 0; y: parent.height / 2 - 1px; width: 8px; height: 2px; background: Theme.attention; }
-                    Glyph { x: 18px; y: 8px; width: 10px; height: 10px; kind: "play"; tone: Theme.w656; }
-                    Text {
-                        x: 36px; height: parent.height;
-                        text: @tr("Recordings");
-                        font-family: Theme.family; font-size: Theme.body; color: root.section == "recordings" ? Theme.bone : Theme.bone-2;
-                        vertical-alignment: center;
-                    }
-                    Text {
-                        x: parent.width - 40px; width: 32px; height: parent.height; horizontal-alignment: right;
-                        text: root.recordings-count; font-family: Theme.family; font-size: Theme.control; color: Theme.bone-3; vertical-alignment: center;
-                    }
-                    rt := TipArea { tooltip: @tr("Show recordings"); command: "section.recordings"; mouse-cursor: pointer; clicked => { root.select-section("recordings"); } }
-                }
-                tag-h := Heading { action-label: "browser.tree.tag-list.add"; label: @tr("TAG LIST"); action: "plus"; tooltip: @tr("Add the selected tracks to the tag list"); command: "browser.taglist.add"; act => { root.add-to-tag-list(); } }
-                TreeItem {
-                    label: "browser.tree.tag-list";
-                    item: { id: -3, name: @tr("Tag list"), kind: "taglist", count: root.tag-list-count };
-                    selected: root.selected-node == -3 && root.section == "library";
-                    clicked => { root.select-node(-3); }
-                }
-                // [76] CREATED: every track rendered from CREATE, newest
-                // first (marked in the library when it is rendered).
-                cre-h := Heading { label: @tr("CREATED"); }
-                TreeItem {
-                    label: "browser.tree.created";
-                    item: { id: -6, name: @tr("Created"), kind: "created", count: root.created-count };
-                    selected: root.selected-node == -6 && root.section == "library";
-                    clicked => { root.select-node(-6); }
-                }
-                // AUTO SORT: the collection sorted by its analysis — tempo,
-                // energy, mood, character and genre; a group opens on click.
-                Heading { heading-label: "browser.tree.auto-sort"; label: @tr("AUTO SORT"); }
-                if root.auto-sort.length == 0: Text {
-                    x: 12px; width: root.width - 24px;
-                    text: @tr("Analysed tracks are sorted here by tempo, energy, mood, character and genre.");
-                    font-family: Theme.family; font-size: Theme.control; color: Theme.bone-3; wrap: word-wrap;
-                }
-                VerticalLayout {
+                // SPOTIFY: Liked Songs, the saved albums and the playlists.
+                if root.section == "spotify": VerticalLayout {
+                    alignment: start;
                     accessible-role: list;
-                    accessible-id: "browser.tree.auto";
-                    accessible-item-count: root.auto-sort.length;
-                    for r[i] in root.auto-sort: TreeItem {
-                        label: "browser.tree.auto\{i}";
-                        item: r;
-                        selected: root.selected-node == r.id && root.section == "library";
-                        changed selected => { if (self.selected) { root.show-row(self.absolute-position.y, self.height); } }
-                        can-add: false;
-                        clicked => { root.select-node(r.id); }
-                        toggled => { root.toggle-node(r.id); }
+                    accessible-id: "spotify.nav";
+                    // Not connected yet: say where it starts instead of an
+                    // empty column.
+                    if !root.spotify-signed-in: HorizontalLayout {
+                        padding-left: Theme.s3; padding-right: Theme.s3; padding-top: Theme.s1;
+                        Text {
+                            min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+                            text: @tr("Your lists show here once Spotify is connected in Preferences › Spotify.");
+                            font-family: Theme.family; font-size: Theme.control; color: Theme.bone-3; wrap: word-wrap;
+                        }
+                    }
+                    for n in root.spotify-tree: SpotifyItem {
+                        item: n;
+                        selected: root.spotify-node == n.id;
+                        clicked => { root.spotify-select-node(n.id); }
+                        toggled => { root.spotify-toggle-node(n.id); }
+                    }
+                }
+                // SOULSEEK: the search and the downloads, each its own view.
+                if root.section == "soulseek": VerticalLayout {
+                    alignment: start;
+                    accessible-role: list;
+                    accessible-id: "soulseek.nav";
+                    NavRow {
+                        accessible-id: "soulseek.view.search";
+                        label: @tr("Search");
+                        selected: root.soulseek-view == "search";
+                        clicked => { root.soulseek-show("search"); }
+                    }
+                    NavRow {
+                        accessible-id: "soulseek.view.downloads";
+                        label: @tr("Downloads");
+                        badge: root.soulseek-active > 0 ? "\{root.soulseek-active}" : "";
+                        selected: root.soulseek-view == "downloads";
+                        clicked => { root.soulseek-show("downloads"); }
                     }
                 }
             }
         }
-        if !Theme.touch: HLine { tone: Theme.rule; }
-        if !Theme.touch: footer := HorizontalLayout {
+        if !Theme.touch && root.section == "library" && root.view == "lists": HLine { tone: Theme.rule; }
+        if !Theme.touch && root.section == "library" && root.view == "lists": footer := HorizontalLayout {
             padding: Theme.s2;
             spacing: Theme.s1;
             // Reports its smallest width to the column (content-min).
