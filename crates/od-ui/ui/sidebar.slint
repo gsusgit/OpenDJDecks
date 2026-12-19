@@ -1,7 +1,7 @@
 // Browser sidebar: the source rail only navigates, and the middle panel
-// shows one section at a time — the collection (ALL), the playlists (LISTS),
-// the Explorer (FILES) or the histories (HISTORY). SOULSEEK and BEATPORT
-// have their own middle panel too: BEATPORT its
+// shows one section at a time — the collection (ALL) with AUTO SORT, the
+// playlists (LISTS), the Explorer (FILES) or the histories (HISTORY).
+// SOULSEEK and BEATPORT have their own middle panel too: BEATPORT its
 // lenses, SOULSEEK its two views (Search and Downloads).
 
 import { Theme } from "tokens.slint";
@@ -365,7 +365,7 @@ export component Sidebar inherits Rectangle {
         if (root.section != "library") { return; }
         if (root.node-kind == "explorer") { root.view = "files"; }
         else if (root.node-kind == "history") { root.view = "history"; }
-        else if (root.node-kind == "all") { root.view = "all"; }
+        else if (root.node-kind == "all" || root.node-kind == "auto") { root.view = "all"; }
         else if (root.selected-node >= 0) { root.view = "lists"; }
     }
     changed node-kind => { root.follow-open(); }
@@ -543,6 +543,34 @@ export component Sidebar inherits Rectangle {
                     changed selected => { if (self.selected) { root.show-row(self.absolute-position.y, self.height); } }
                     can-add: false;
                     clicked => { root.select-node(r.id); }
+                }
+                // AUTO SORT: the added collection, grouped by analysis.
+                // A group opens on click; a list filters the main table.
+                if root.section == "library" && root.view == "all": VerticalLayout {
+                    alignment: start;
+                    Heading { heading-label: "browser.tree.auto-sort"; label: @tr("AUTO SORT"); }
+                    if root.auto-sort.length == 0: HorizontalLayout {
+                        padding-left: Theme.s3; padding-right: Theme.s3;
+                        Text {
+                            min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+                            text: @tr("Analysed tracks are sorted here by tempo, energy, mood, character and genre.");
+                            font-family: Theme.family; font-size: Theme.control; color: Theme.bone-3; wrap: word-wrap;
+                        }
+                    }
+                    VerticalLayout {
+                        accessible-role: list;
+                        accessible-id: "browser.tree.auto";
+                        accessible-item-count: root.auto-sort.length;
+                        for r[i] in root.auto-sort: TreeItem {
+                            label: "browser.tree.auto\{i}";
+                            item: r;
+                            selected: root.selected-node == r.id && root.section == "library";
+                            changed selected => { if (self.selected) { root.show-row(self.absolute-position.y, self.height); } }
+                            can-add: false;
+                            clicked => { root.select-node(r.id); }
+                            toggled => { root.toggle-node(r.id); }
+                        }
+                    }
                 }
                 if root.section == "library" && root.view == "lists": pl-h := Heading { heading-label: "browser.tree.playlists"; action-label: "browser.tree.add"; label: @tr("PLAYLISTS"); action: "plus"; tooltip: @tr("New playlist"); command: "browser.new.playlist"; act => { root.create-node("playlist"); } }
                 for r in root.tree: TreeItem {
