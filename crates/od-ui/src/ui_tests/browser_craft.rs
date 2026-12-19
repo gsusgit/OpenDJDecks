@@ -68,21 +68,30 @@ fn set_flow_warns_with_reasons_and_selects_the_pair() {
 }
 
 #[test]
-fn fuzzy_search_ranks_and_forgives_typos() {
+fn search_ranks_exact_words_and_rejects_a_wrong_letter() {
     let ui = Ui::open((1440, 900));
     ui.app.ui.invoke_search("brvao".into());
     ui.pump(100);
-    assert_eq!(titles(&ui), ["Bravo Tune"], "two swapped letters in a short word");
+    assert!(titles(&ui).is_empty(), "a swapped letter finds nothing");
+    ui.app.ui.invoke_search("brav".into());
+    ui.pump(100);
+    assert_eq!(titles(&ui), ["Bravo Tune"], "the start of the word");
     ui.app.ui.invoke_search("tune charlie".into());
     ui.pump(100);
     assert_eq!(titles(&ui)[0], "Charlie Tune", "the best match first");
     assert_eq!(titles(&ui).len(), 1, "every word has to match");
     ui.app.ui.invoke_search("test artst".into());
     ui.pump(100);
-    assert_eq!(titles(&ui).len(), 3, "across title and artist, with a typo");
+    assert!(titles(&ui).is_empty(), "a wrong letter in the artist finds nothing");
+    ui.app.ui.invoke_search("test artist".into());
+    ui.pump(100);
+    assert_eq!(titles(&ui).len(), 3, "across title and artist");
     // A list searches the same way.
     ui.app.ui.invoke_select_node(ui.fx.playlist.0 as i32);
     ui.app.ui.invoke_search("alpah".into());
+    ui.pump(100);
+    assert!(titles(&ui).is_empty(), "a swapped letter in a list finds nothing");
+    ui.app.ui.invoke_search("alpha".into());
     ui.pump(100);
     assert_eq!(titles(&ui), ["Alpha Tune"]);
 }
