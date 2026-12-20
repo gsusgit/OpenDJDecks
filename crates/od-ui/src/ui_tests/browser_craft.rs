@@ -186,7 +186,7 @@ fn the_lists_column_folds_to_its_rail() {
 #[test]
 fn narrow_rails_show_signs_not_cut_words() {
     let ui = Ui::open((1040, 800));
-    for label in ["browser.rail.explorer", "browser.rail.histories"] {
+    for label in ["browser.rail.explorer", "browser.rail.histories", "browser.rail.spotify"] {
         let e = ui.get(label);
         assert!(
             e.query_descendants().match_type_name("Glyph").find_first().is_some(),

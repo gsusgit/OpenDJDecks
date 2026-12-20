@@ -76,6 +76,8 @@ export component Glyph inherits Path {
         : kind == "split" ? "M 0.8 0.8 L 9.2 0.8 L 9.2 9.2 L 0.8 9.2 Z M 0.8 5 L 9.2 5"
         : kind == "decks" ? "M 3 1.5 A 2.5 2.5 0 1 0 3 6.5 A 2.5 2.5 0 1 0 3 1.5 M 7 3.5 A 2.5 2.5 0 1 0 7 8.5 A 2.5 2.5 0 1 0 7 3.5"
         : kind == "search" ? "M 4 0.8 A 3.2 3.2 0 1 0 4 7.2 A 3.2 3.2 0 1 0 4 0.8 M 6.4 6.4 L 9.4 9.4"
+        // Spotify: circle and three waves, same hairline as the other rail signs.
+        : kind == "spotify" ? "M 5 0.8 A 4.2 4.2 0 1 0 5 9.2 A 4.2 4.2 0 1 0 5 0.8 M 1.75 3.38 Q 4.55 2.95 8.30 4.02 M 2.25 4.88 Q 4.70 4.52 7.60 5.32 M 2.80 6.28 Q 4.75 6.02 7.05 6.62"
         : "M 0 5 L 10 5 M 6 1 L 10 5 L 6 9";
 }
 
