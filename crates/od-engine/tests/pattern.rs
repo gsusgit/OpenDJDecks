@@ -187,3 +187,93 @@ fn groove_change_waits_for_the_bar_and_stays_on_its_player() {
     assert_eq!(st.pattern[0].pending_groove, None);
     assert_eq!(st.pattern[0].steps[0], 0x0010);
 }
+
+fn steps_seen(rig: &mut Rig, blocks: usize) -> u16 {
+    let mut mask = 0u16;
+    for _ in 0..blocks {
+        rig.render(1);
+        mask |= 1 << rig.state().pattern[0].step;
+    }
+    mask
+}
+
+fn playing_pattern() -> Rig {
+    let mut rig = clock_rig();
+    load(&mut rig, 0, 0, 0.5);
+    rig.send(Command::Pattern(
+        0,
+        PatternCommand::StoreGroove {
+            groove: 0,
+            steps: [0xFFFF, 0, 0, 0, 0, 0, 0, 0],
+            swing: 0.0,
+            half_time: false,
+        },
+    ));
+    rig.send(Command::Pattern(0, PatternCommand::PlayFrom(Some(0.0))));
+    rig.render(4);
+    rig
+}
+
+#[test]
+fn master_loop_does_not_shorten_the_pattern() {
+    let mut rig = playing_pattern();
+    rig.deck(0, DeckCommand::AutoLoop { beats: 2.0 });
+    // Two bars of wall time: a 2-beat loop wraps twice, the pattern must
+    // still visit every step.
+    let mask = steps_seen(&mut rig, 192_000 / BLOCK);
+    assert_eq!(mask, 0xFFFF, "2-beat master loop kept steps {mask:#06x}");
+}
+
+#[test]
+fn master_cue_jump_does_not_rewind_the_pattern() {
+    let mut rig = playing_pattern();
+    // Into the second half of the bar, then jump the master back to the start.
+    rig.render(60_000 / BLOCK);
+    let before = rig.state().pattern[0].step;
+    assert!(before >= 8, "pattern should be past step 8, got {before}");
+    rig.deck(0, DeckCommand::Seek { seconds: 0.0 });
+    rig.render(2);
+    let after = rig.state().pattern[0].step;
+    assert!(
+        after >= before,
+        "cue jump rewound the pattern from {before} to {after}"
+    );
+    let mask = steps_seen(&mut rig, 96_000 / BLOCK);
+    assert_eq!(mask, 0xFFFF, "after the jump steps were {mask:#06x}");
+}
+
+#[test]
+fn groove_change_still_waits_for_the_bar_during_a_master_loop() {
+    let mut rig = clock_rig();
+    load(&mut rig, 0, 0, 0.5);
+    rig.send(Command::Pattern(
+        0,
+        PatternCommand::StoreGroove {
+            groove: 0,
+            steps: [0x0001, 0, 0, 0, 0, 0, 0, 0],
+            swing: 0.0,
+            half_time: false,
+        },
+    ));
+    rig.send(Command::Pattern(
+        0,
+        PatternCommand::StoreGroove {
+            groove: 1,
+            steps: [0x0010, 0, 0, 0, 0, 0, 0, 0],
+            swing: 0.0,
+            half_time: false,
+        },
+    ));
+    rig.send(Command::Pattern(0, PatternCommand::PlayFrom(Some(0.0))));
+    rig.render(10);
+    rig.deck(0, DeckCommand::AutoLoop { beats: 2.0 });
+    rig.send(Command::Pattern(0, PatternCommand::SetGroove(1)));
+    rig.render(1);
+    assert_eq!(rig.state().pattern[0].groove, 0);
+    assert_eq!(rig.state().pattern[0].pending_groove, Some(1));
+    // Next bar of the continuous clock is beat 4 = 96 000 frames.
+    rig.render(96_000 / BLOCK + 4);
+    let st = rig.state();
+    assert_eq!(st.pattern[0].groove, 1);
+    assert_eq!(st.pattern[0].pending_groove, None);
+}

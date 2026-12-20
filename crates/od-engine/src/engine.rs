@@ -291,6 +291,16 @@ pub struct EngineProcessor {
     master: Option<usize>,
     master_bpm: f64,
     free_beat: f64,
+    /// Pattern Player beat at the start of the current block.
+    pattern_beat: f64,
+    /// Beats the previous block advanced on the Pattern Player clock.
+    pattern_advance: f64,
+    /// Master beat at the start of the previous block, while that deck plays.
+    pattern_master_beat: f64,
+    /// The master deck was playing on the previous block.
+    pattern_master_playing: bool,
+    /// Pattern Player clock is glued to the master deck beat.
+    pattern_locked: bool,
     /// EQ swap waiting for its beat: the request and the master-clock beat
     /// it happens on (set on the first block after the request).
     pending_swap: Option<(PendingSwap, Option<f64>)>,
@@ -381,6 +391,11 @@ impl EngineProcessor {
             master: None,
             master_bpm: 120.0,
             free_beat: 0.0,
+            pattern_beat: 0.0,
+            pattern_advance: 0.0,
+            pattern_master_beat: 0.0,
+            pattern_master_playing: false,
+            pattern_locked: false,
             pending_swap: None,
             pending_start: [None; MAX_DECKS],
             crossfader: 0.0,
@@ -735,6 +750,47 @@ impl EngineProcessor {
         }
     }
 
+    /// Clock for the Pattern Players. Tempo follows the master. While the
+    /// master deck plays forward the beat stays glued to it; a loop, cue,
+    /// jump or reverse leaves this beat running so the pattern keeps its
+    /// length. The deck clock used by sync and FX is unchanged.
+    fn pattern_clock(&mut self, master_info: Option<(f64, bool)>, bpf: f64, n: usize) -> BeatClock {
+        let advance = bpf * n as f64;
+        let playing = matches!(master_info, Some((_, true)));
+        let master_beat = master_info.and_then(|(beat, on)| on.then_some(beat));
+        let beat = if let Some(mb) = master_beat.filter(|b| b.is_finite()) {
+            if !self.pattern_master_playing {
+                self.pattern_locked = true;
+                mb
+            } else if self.pattern_locked {
+                let delta = mb - self.pattern_master_beat;
+                let max_forward = self.pattern_advance.abs() * 4.0 + 0.02;
+                if delta >= -1e-3 && delta <= max_forward {
+                    mb
+                } else {
+                    self.pattern_locked = false;
+                    self.pattern_beat + self.pattern_advance
+                }
+            } else {
+                self.pattern_beat + self.pattern_advance
+            }
+        } else {
+            self.pattern_locked = false;
+            self.pattern_beat + self.pattern_advance
+        };
+        self.pattern_beat = beat;
+        self.pattern_advance = advance;
+        self.pattern_master_playing = playing;
+        if let Some(mb) = master_beat {
+            self.pattern_master_beat = mb;
+        }
+        BeatClock {
+            bpm: self.master_bpm,
+            beat,
+            beats_per_frame: bpf,
+        }
+    }
+
     fn render_block(&mut self, n: usize) {
         self.select_master();
         let sr = self.sr;
@@ -758,6 +814,7 @@ impl EngineProcessor {
             },
         };
         self.free_beat = clock.beat + bpf * n as f64;
+        let pattern_clock = self.pattern_clock(master_info, bpf, n);
         self.run_pending_swap(&clock, n, matches!(master_info, Some((_, true))));
         self.run_pending_starts(&clock, n, matches!(master_info, Some((_, true))));
         let master_key = self.master.and_then(|m| self.decks[m].key_pitch());
@@ -943,7 +1000,7 @@ impl EngineProcessor {
             }
         }
         self.sampler.mix_audition(master_buf, cue_buf, &clock);
-        self.pattern.mix_into(master_buf, &clock);
+        self.pattern.mix_into(master_buf, &pattern_clock);
         // Mic / aux after the decks and sampler (talkover ducks them).
         self.input
             .process(&mut self.input_buf[..len], master_buf, cue_buf);

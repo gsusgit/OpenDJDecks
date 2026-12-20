@@ -1,5 +1,6 @@
 //! Pattern Players: one per MX2 deck, eight kit voices, a bank of whole-kit
-//! grooves, locked to the master beat clock.
+//! grooves, locked to a continuous master clock. A deck loop, cue or jump
+//! does not rewind that clock, so the pattern keeps its full length.
 //!
 //! CREATE writes grooves into the bank. Play starts on the next beat; a
 //! groove change while playing waits for the next bar. Each player keeps
