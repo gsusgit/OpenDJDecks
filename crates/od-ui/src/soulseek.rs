@@ -54,10 +54,99 @@ pub(crate) enum Phase {
 pub(crate) enum Search {
     #[default]
     Idle,
-    /// Collecting answers for `query` until `until`.
-    Collecting { query: String, until: Instant },
+    /// Collecting answers for `query` until `until`. `generation` is this search's
+    /// generation: a later STOP or a new search bumps it, so a late answer
+    /// of the previous one is dropped even when the query is the same.
+    Collecting {
+        query: String,
+        until: Instant,
+        generation: u64,
+    },
     /// The window closed; the results stay on screen.
-    Done { query: String },
+    Done { query: String, generation: u64 },
+}
+
+/// Columns the results can be sorted by. Empty = arrival order.
+const SORT_COLUMNS: &[&str] = &[
+    "title", "artist", "format", "bitrate", "size", "user", "slot",
+];
+
+/// First click on a numeric or slot column: highest / FREE first.
+fn default_descending(column: &str) -> bool {
+    matches!(column, "bitrate" | "size" | "slot")
+}
+
+/// Generation of the search on screen, if any.
+fn search_generation(search: &Search) -> Option<u64> {
+    match search {
+        Search::Collecting { generation, .. } | Search::Done { generation, .. } => {
+            Some(*generation)
+        }
+        Search::Idle => None,
+    }
+}
+
+/// Whether an answer belongs to the search on screen.
+fn results_ours(search: &Search, query: &str, generation: u64) -> bool {
+    match search {
+        Search::Collecting {
+            query: q,
+            generation: g,
+            ..
+        }
+        | Search::Done {
+            query: q,
+            generation: g,
+        } => *q == query && *g == generation,
+        Search::Idle => false,
+    }
+}
+
+/// Closes the collecting window and keeps the hits already found.
+fn stop_collecting(rt: &mut Runtime) -> bool {
+    let Search::Collecting {
+        query, generation, ..
+    } = &rt.search
+    else {
+        return false;
+    };
+    rt.search = Search::Done {
+        query: query.clone(),
+        generation: *generation,
+    };
+    rt.note = od_i18n::tr("Search stopped.").to_string();
+    rt.error.clear();
+    true
+}
+
+/// Order of two hits for `column` (always ascending; the caller reverses).
+fn cmp_hit(a: &Hit, b: &Hit, column: &str) -> std::cmp::Ordering {
+    match column {
+        "title" => a.title.to_lowercase().cmp(&b.title.to_lowercase()),
+        "artist" => a.artist.to_lowercase().cmp(&b.artist.to_lowercase()),
+        "format" => a.format.cmp(&b.format),
+        "bitrate" => a
+            .file
+            .bitrate_kbps()
+            .unwrap_or(0)
+            .cmp(&b.file.bitrate_kbps().unwrap_or(0)),
+        "size" => a.file.size.cmp(&b.file.size),
+        "user" => a.username.to_lowercase().cmp(&b.username.to_lowercase()),
+        "slot" => a.slots.cmp(&b.slots),
+        _ => std::cmp::Ordering::Equal,
+    }
+}
+
+/// Sorts the visible hit indices. Arrival order is the tie-breaker.
+fn sort_visible(hits: &[Hit], visible: &mut [usize], column: &str, descending: bool) {
+    if column.is_empty() || !SORT_COLUMNS.contains(&column) {
+        return;
+    }
+    visible.sort_by(|&ia, &ib| {
+        let ord = cmp_hit(&hits[ia], &hits[ib], column);
+        let ord = if descending { ord.reverse() } else { ord };
+        ord.then(ia.cmp(&ib))
+    });
 }
 
 /// The quality filter of the results.
@@ -304,11 +393,12 @@ fn transfer_row(t: &Transfer) -> crate::SoulseekTransfer {
 enum Msg {
     Status(Result<DaemonStatus, String>),
     Started {
-        query: String,
+        generation: u64,
         result: Result<(), String>,
     },
     Results {
         query: String,
+        generation: u64,
         result: Result<Vec<od_soulseek::PeerResults>, String>,
     },
     Downloaded {
@@ -326,6 +416,13 @@ enum Msg {
 pub(crate) struct Runtime {
     pub phase: Phase,
     pub search: Search,
+    /// Generation of the search on screen. Bumped on every new search so a
+    /// late answer of a stopped one is dropped, even for the same query.
+    search_generation: u64,
+    /// Column the results are sorted by ("" = arrival order).
+    pub sort_column: String,
+    /// Sort direction of `sort_column`.
+    pub sort_descending: bool,
     /// Every file found for the search, in arrival order.
     pub hits: Vec<Hit>,
     /// Peers that have answered it.
@@ -369,6 +466,9 @@ impl Default for Runtime {
         Self {
             phase: Phase::Unknown,
             search: Search::Idle,
+            search_generation: 0,
+            sort_column: String::new(),
+            sort_descending: false,
             hits: Vec::new(),
             peers: HashSet::new(),
             filter: Filter::default(),
@@ -549,13 +649,17 @@ pub(crate) fn search_text(rt: &Runtime) -> String {
         Search::Done { .. } => {
             let shown = rt.hits.iter().filter(|h| h.passes(rt.filter)).count();
             let base = if rt.hits.is_empty() {
-                od_i18n::tr("Nothing answered this search.").to_string()
+                if rt.note.is_empty() {
+                    od_i18n::tr("Nothing answered this search.").to_string()
+                } else {
+                    rt.note.clone()
+                }
             } else if shown < rt.hits.len() {
                 od_i18n::trf("{} of {} files match the filter", &[&shown, &rt.hits.len()])
             } else {
                 od_i18n::trf("{} files from {} peers", &[&rt.hits.len(), &rt.peers.len()])
             };
-            if rt.note.is_empty() {
+            if rt.note.is_empty() || rt.hits.is_empty() {
                 base
             } else {
                 format!("{base} · {}", rt.note)
@@ -685,7 +789,7 @@ pub(crate) fn search(app: &App) {
     if matches!(app.soulseek.borrow().search, Search::Collecting { .. }) {
         return;
     }
-    {
+    let generation = {
         let mut rt = app.soulseek.borrow_mut();
         rt.hits.clear();
         rt.peers.clear();
@@ -695,19 +799,27 @@ pub(crate) fn search(app: &App) {
         rt.error.clear();
         rt.note.clear();
         rt.handed = false;
+        rt.search_generation = rt.search_generation.saturating_add(1);
+        let generation = rt.search_generation;
         rt.search = Search::Collecting {
             query: query.clone(),
             until: Instant::now() + WINDOW,
+            generation,
         };
         rt.polled = None;
-    }
+        generation
+    };
+    app.state.borrow_mut().change_settings(|s| {
+        crate::settings::remember_soulseek_search(&mut s.soulseek.recent_searches, &query);
+    });
     let socket = socket(app);
     let tx = app.soulseek.borrow().tx.clone();
+    let started_query = query.clone();
     if let Err(e) = spawn("od-soulseek-search", move || {
         let result = Client::from_setting(&socket)
-            .start_search(&query)
+            .start_search(&started_query)
             .map_err(|e| e.to_string());
-        let _ = tx.send(Msg::Started { query, result });
+        let _ = tx.send(Msg::Started { generation, result });
     }) {
         fail(app, e.to_string());
         return;
@@ -716,14 +828,55 @@ pub(crate) fn search(app: &App) {
     refresh(app);
 }
 
+/// Stops the search in flight: SEARCH comes back, the files already found stay.
+pub(crate) fn stop(app: &App) {
+    if stop_collecting(&mut app.soulseek.borrow_mut()) {
+        refresh(app);
+    }
+}
+
+/// A previous search: put it in the field and run it. A search still
+/// collecting is stopped first, so the wait does not block the reuse.
+fn pick_history(app: &App, query: &str) {
+    let q = query.trim();
+    if q.is_empty() {
+        return;
+    }
+    app.ui.set_soulseek_query(q.into());
+    if matches!(app.soulseek.borrow().search, Search::Collecting { .. }) {
+        stop_collecting(&mut app.soulseek.borrow_mut());
+    }
+    search(app);
+}
+
+/// Click on a results header: sort by that column, or reverse it.
+fn sort_by(app: &App, column: &str) {
+    if !SORT_COLUMNS.contains(&column) {
+        return;
+    }
+    {
+        let mut rt = app.soulseek.borrow_mut();
+        if rt.sort_column == column {
+            rt.sort_descending = !rt.sort_descending;
+        } else {
+            rt.sort_column = column.to_string();
+            rt.sort_descending = default_descending(column);
+        }
+    }
+    refresh(app);
+}
+
 /// Asks the daemon for everything that has answered the collecting search.
 fn poll_results(app: &App) {
-    let (query, socket, tx) = {
+    let (query, generation, socket, tx) = {
         let rt = app.soulseek.borrow();
-        let Search::Collecting { query, .. } = &rt.search else {
+        let Search::Collecting {
+            query, generation, ..
+        } = &rt.search
+        else {
             return;
         };
-        (query.clone(), socket(app), rt.tx.clone())
+        (query.clone(), *generation, socket(app), rt.tx.clone())
     };
     app.soulseek.borrow_mut().polled = Some(Instant::now());
     if let Err(e) = spawn("od-soulseek-results", move || {
@@ -731,7 +884,11 @@ fn poll_results(app: &App) {
             .search_results(&query)
             .map(|r| r.results)
             .map_err(|e| e.to_string());
-        let _ = tx.send(Msg::Results { query, result });
+        let _ = tx.send(Msg::Results {
+            query,
+            generation,
+            result,
+        });
     }) {
         fail(app, e.to_string());
     }
@@ -954,11 +1111,13 @@ pub(crate) fn poll(app: &App) {
         let mut rt = app.soulseek.borrow_mut();
         if let Search::Collecting { until, .. } = rt.search {
             if Instant::now() >= until {
-                let query = match &rt.search {
-                    Search::Collecting { query, .. } => query.clone(),
-                    _ => String::new(),
+                let (query, generation) = match &rt.search {
+                    Search::Collecting {
+                        query, generation, ..
+                    } => (query.clone(), *generation),
+                    _ => (String::new(), 0),
                 };
-                rt.search = Search::Done { query };
+                rt.search = Search::Done { query, generation };
                 changed = true;
             } else if rt.polled.is_none_or(|t| t.elapsed() >= POLL) {
                 fetch = true;
@@ -1032,21 +1191,26 @@ fn apply(app: &App, msg: Msg) -> bool {
             sync_folder(app);
             true
         }
-        Msg::Started { query, result } => {
+        Msg::Started {
+            generation, result, ..
+        } => {
+            // An answer to a search that was replaced meanwhile is dropped.
+            if search_generation(&app.soulseek.borrow().search) != Some(generation) {
+                return false;
+            }
             if let Some(why) = result.err() {
                 fail(app, why);
                 return true;
             }
-            // An answer to a search that was replaced meanwhile is dropped.
-            !matches!(&app.soulseek.borrow().search, Search::Collecting { query: q, .. } if *q == query)
+            false
         }
-        Msg::Results { query, result } => {
+        Msg::Results {
+            query,
+            generation,
+            result,
+        } => {
             let mut rt = app.soulseek.borrow_mut();
-            let ours = match &rt.search {
-                Search::Collecting { query: q, .. } | Search::Done { query: q } => *q == query,
-                Search::Idle => false,
-            };
-            if !ours {
+            if !results_ours(&rt.search, &query, generation) {
                 return false;
             }
             let peers = match result {
@@ -1192,16 +1356,31 @@ fn apply(app: &App, msg: Msg) -> bool {
 /// Pushes the results and the transfers into the tab, and the connection's
 /// state and settings into the Preferences page.
 pub(crate) fn refresh(app: &App) {
-    let (transfers, line, searching, flac, kbps, state, active, finished, summary) = {
+    let (
+        transfers,
+        line,
+        searching,
+        flac,
+        kbps,
+        state,
+        active,
+        finished,
+        summary,
+        sort_column,
+        sort_descending,
+    ) = {
         let mut rt = app.soulseek.borrow_mut();
-        let selected = rt.selected.as_ref();
+        let selected = rt.selected.clone();
         let mut visible = Vec::new();
-        let mut rows = Vec::new();
         for (i, h) in rt.hits.iter().enumerate() {
-            if !h.passes(rt.filter) {
-                continue;
+            if h.passes(rt.filter) {
+                visible.push(i);
             }
-            visible.push(i);
+        }
+        sort_visible(&rt.hits, &mut visible, &rt.sort_column, rt.sort_descending);
+        let mut rows = Vec::new();
+        for &i in &visible {
+            let h = &rt.hits[i];
             let (taken_state, taken_text, taken_progress) = rt
                 .transfers
                 .iter()
@@ -1224,7 +1403,9 @@ pub(crate) fn refresh(app: &App) {
                 }
                 .into(),
                 unsupported: h.unsupported,
-                selected: selected.is_some_and(|(u, n)| u == &h.username && n == &h.file.name),
+                selected: selected
+                    .as_ref()
+                    .is_some_and(|(u, n)| u == &h.username && n == &h.file.name),
                 taken: taken_state.into(),
                 taken_text: taken_text.into(),
                 taken_progress,
@@ -1242,8 +1423,19 @@ pub(crate) fn refresh(app: &App) {
             rt.transfers.iter().filter(|t| t.state.active()).count(),
             rt.transfers.iter().filter(|t| !t.state.active()).count(),
             downloads_line(&rt.transfers),
+            rt.sort_column.clone(),
+            rt.sort_descending,
         )
     };
+    let history: Vec<SharedString> = app
+        .state
+        .borrow()
+        .settings
+        .soulseek
+        .recent_searches
+        .iter()
+        .map(|q| SharedString::from(q.as_str()))
+        .collect();
     app.ui.set_soulseek_transfers(model(transfers));
     app.ui.set_soulseek_search_text(line.into());
     app.ui.set_soulseek_searching(searching);
@@ -1253,6 +1445,9 @@ pub(crate) fn refresh(app: &App) {
     app.ui.set_soulseek_active(active as i32);
     app.ui.set_soulseek_finished(finished as i32);
     app.ui.set_soulseek_downloads_line(summary.into());
+    app.ui.set_soulseek_history(model(history));
+    app.ui.set_soulseek_sort_column(sort_column.into());
+    app.ui.set_soulseek_sort_descending(sort_descending);
     crate::preferences::refresh_soulseek(app);
 }
 
@@ -1404,6 +1599,15 @@ fn select_row(app: &App, row: i32) {
 pub(crate) fn wire(app: &Rc<App>) {
     let ui = &app.ui;
     ui.on_soulseek_search(handler!(app, |a| search(&a)));
+    ui.on_soulseek_stop(handler!(app, |a| stop(&a)));
+    ui.on_soulseek_pick_history(handler!(app, |a, q: SharedString| pick_history(
+        &a,
+        q.as_str()
+    )));
+    ui.on_soulseek_sort(handler!(app, |a, column: SharedString| sort_by(
+        &a,
+        column.as_str()
+    )));
     ui.on_soulseek_set_filter(handler!(
         app,
         |a, which: SharedString, on: bool| set_filter(&a, which.as_str(), on)
@@ -1472,6 +1676,7 @@ mod tests {
             "Could not set the download folder: {}",
             "Choose the download folder",
             "soulseek-rs is not installed (looked in PATH and ~/.cargo/bin).",
+            "Search stopped.",
         ] {
             assert!(od_i18n::has_german(s), "no German for {s:?}");
         }
@@ -1563,6 +1768,7 @@ mod tests {
         rt.search = Search::Collecting {
             query: "q".into(),
             until: Instant::now(),
+            generation: 1,
         };
         rt.hits
             .push(hit("p", 1, 0, &remote("a/flac.flac", None)).unwrap());
@@ -1570,7 +1776,10 @@ mod tests {
             .push(hit("p", 1, 0, &remote("a/low.mp3", Some(192))).unwrap());
         rt.peers.insert("p".into());
         assert!(search_text(&rt).contains('2'));
-        rt.search = Search::Done { query: "q".into() };
+        rt.search = Search::Done {
+            query: "q".into(),
+            generation: 1,
+        };
         assert!(search_text(&rt).contains('2'));
         rt.filter.kbps320 = true;
         assert!(search_text(&rt).contains('1'));
@@ -1693,5 +1902,120 @@ mod tests {
         assert_eq!(row.state, "running");
         assert!((row.progress - 0.5).abs() < 0.001);
         assert!(row.detail.contains("50 %"));
+    }
+
+    #[test]
+    fn history_keeps_the_newest_unique_queries() {
+        let mut h = Vec::new();
+        crate::settings::remember_soulseek_search(&mut h, "  bicep glue  ");
+        crate::settings::remember_soulseek_search(&mut h, "andre");
+        crate::settings::remember_soulseek_search(&mut h, "bicep glue");
+        assert_eq!(h, vec!["bicep glue", "andre"]);
+        crate::settings::remember_soulseek_search(&mut h, "   ");
+        assert_eq!(h, vec!["bicep glue", "andre"]);
+        for i in 0..25 {
+            crate::settings::remember_soulseek_search(&mut h, &format!("q{i}"));
+        }
+        assert_eq!(h.len(), crate::settings::SOULSEEK_HISTORY);
+        assert_eq!(h[0], "q24");
+        assert_eq!(h[19], "q5");
+    }
+
+    #[test]
+    fn stored_history_is_cleaned_without_reversing() {
+        let mut h = vec!["  a  ".into(), "".into(), "a".into(), "b".into()];
+        crate::settings::clean_soulseek_history(&mut h);
+        assert_eq!(h, vec!["a", "b"]);
+        let mut long: Vec<String> = (0..25).map(|i| format!("q{i}")).collect();
+        crate::settings::clean_soulseek_history(&mut long);
+        assert_eq!(long.len(), crate::settings::SOULSEEK_HISTORY);
+        assert_eq!(long[0], "q0");
+    }
+
+    #[test]
+    fn history_survives_a_settings_round_trip() {
+        let mut s = crate::settings::Settings::default();
+        s.soulseek.recent_searches = vec!["bicep glue".into(), "andre".into()];
+        let back = crate::settings::Settings::from_json(&s.to_json());
+        assert_eq!(back.soulseek.recent_searches, s.soulseek.recent_searches);
+    }
+
+    #[test]
+    fn stop_keeps_the_hits_and_frees_search() {
+        let mut rt = Runtime::default();
+        rt.search = Search::Collecting {
+            query: "q".into(),
+            until: Instant::now() + WINDOW,
+            generation: 1,
+        };
+        rt.hits
+            .push(hit("p", 1, 0, &remote("a/flac.flac", None)).unwrap());
+        assert!(stop_collecting(&mut rt));
+        assert!(matches!(rt.search, Search::Done { generation: 1, .. }));
+        assert_eq!(rt.hits.len(), 1);
+        assert_eq!(rt.note, "Search stopped.");
+        assert!(search_text(&rt).contains("Search stopped."));
+        assert!(!matches!(rt.search, Search::Collecting { .. }));
+        assert!(!stop_collecting(&mut rt), "already stopped");
+    }
+
+    #[test]
+    fn a_late_answer_of_a_stopped_search_is_dropped_after_a_new_one() {
+        let stopped = Search::Done {
+            query: "q".into(),
+            generation: 1,
+        };
+        assert!(results_ours(&stopped, "q", 1));
+        let next = Search::Collecting {
+            query: "q".into(),
+            until: Instant::now(),
+            generation: 2,
+        };
+        assert!(
+            !results_ours(&next, "q", 1),
+            "same query, previous generation"
+        );
+        assert!(results_ours(&next, "q", 2));
+        assert!(!results_ours(&Search::Idle, "q", 2));
+    }
+
+    #[test]
+    fn slot_sort_puts_free_files_first() {
+        let hits = vec![
+            hit("qpeer", 0, 0, &remote("a/queued.flac", None)).unwrap(),
+            hit("fpeer", 2, 0, &remote("a/free.flac", None)).unwrap(),
+            hit("one", 1, 0, &remote("a/one.flac", None)).unwrap(),
+        ];
+        let mut visible = vec![0, 1, 2];
+        sort_visible(&hits, &mut visible, "slot", true);
+        let slots: Vec<u8> = visible.iter().map(|&i| hits[i].slots).collect();
+        assert_eq!(slots, vec![2, 1, 0]);
+        sort_visible(&hits, &mut visible, "slot", false);
+        let slots: Vec<u8> = visible.iter().map(|&i| hits[i].slots).collect();
+        assert_eq!(slots, vec![0, 1, 2]);
+    }
+
+    #[test]
+    fn bitrate_and_size_sort_as_numbers() {
+        let mut low = hit("p", 1, 0, &remote("a/low.mp3", Some(192))).unwrap();
+        let mut high = hit("p", 1, 0, &remote("a/high.flac", Some(1411))).unwrap();
+        let mut vbr = hit("p", 1, 0, &remote("a/vbr.mp3", None)).unwrap();
+        low.file.size = 9_000_000;
+        high.file.size = 40_000_000;
+        vbr.file.size = 15_000_000;
+        let hits = vec![low, high, vbr];
+        let mut visible = vec![0, 1, 2];
+        sort_visible(&hits, &mut visible, "bitrate", true);
+        let rates: Vec<u32> = visible
+            .iter()
+            .map(|&i| hits[i].file.bitrate_kbps().unwrap_or(0))
+            .collect();
+        assert_eq!(rates, vec![1411, 192, 0]);
+        sort_visible(&hits, &mut visible, "size", true);
+        let sizes: Vec<u64> = visible.iter().map(|&i| hits[i].file.size).collect();
+        assert_eq!(sizes, vec![40_000_000, 15_000_000, 9_000_000]);
+        sort_visible(&hits, &mut visible, "title", false);
+        let titles: Vec<&str> = visible.iter().map(|&i| hits[i].title.as_str()).collect();
+        assert_eq!(titles, vec!["high", "low", "vbr"]);
     }
 }
