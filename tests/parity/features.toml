@@ -2797,6 +2797,25 @@ evidence = ["preferences.rs::apply_live", "shell.rs::apply_theme"]
 note = "Preferences > View, applied live in both windows; UI scale (75–200 %) after restart"
 
 [[feature]]
+id = "prefs-theme"
+area = "preferences"
+name = "Built-in colour themes"
+scope = "in"
+status = "done"
+prio = "P2"
+tests = [
+  "od-ui::palette::tests::every_palette_keeps_text_and_signals_readable",
+  "od-ui::palette::tests::unknown_theme_falls_back_to_default",
+  "od-ui::settings::tests::missing_and_broken_values_fall_back",
+  "od-ui::settings::tests::json_round_trip",
+  "od-ui::ui_tests::design::contrast_table_holds_in_every_palette",
+  "od-ui::ui_tests::features::theme_card_changes_ground_and_is_stored",
+]
+evidence = ["crates/od-ui/src/palette.rs", "preferences.rs::apply_live", "shell.rs::apply_theme"]
+note = "Preferences > View > Theme: Default, Tokyo Night, Nord, Gruvbox, Catppuccin, Solarized, Darcula, Monokai, One Dark, Kanagawa, Everforest and Ristretto; each with a dark and a light variant. Appearance chooses the variant. Applied live and stored in view.theme; an unknown id falls back to Default."
+spec = "SPEC §12"
+
+[[feature]]
 id = "prefs-waveform-options"
 area = "preferences"
 name = "Waveform options (zoom default, phrase display)"

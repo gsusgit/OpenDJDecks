@@ -291,6 +291,57 @@ fn colour_blind_and_high_contrast() {
     );
 }
 
+/// Preferences > View: picking another theme card paints that palette
+/// and stores `view.theme`.
+#[test]
+fn theme_card_changes_ground_and_is_stored() {
+    let ui = Ui::open((1440, 900));
+    ui.click("topbar.settings");
+    let prefs = ui
+        .app
+        .prefs
+        .borrow()
+        .window
+        .as_ref()
+        .map(|w| w.clone_strong())
+        .expect("Preferences open");
+    prefs.set_page("view".into());
+    prefs
+        .window()
+        .set_size(slint::LogicalSize::new(1000.0, 1600.0));
+    ui.pump(200);
+    let before = ui.app.ui.global::<crate::Theme>().get_ground();
+    assert_eq!(
+        (before.red(), before.green(), before.blue()),
+        (0x15, 0x15, 0x14),
+        "Default is the default ground"
+    );
+    let nord = super::harness::find_all(&prefs, "prefs.view.theme.nord")
+        .next()
+        .expect("Nord card");
+    nord.mock_single_click(slint::platform::PointerEventButton::Left);
+    ui.pump(200);
+    let after = ui.app.ui.global::<crate::Theme>().get_ground();
+    assert_eq!(
+        (after.red(), after.green(), after.blue()),
+        (0x2E, 0x34, 0x40),
+        "Nord paints its dark ground"
+    );
+    assert_eq!(
+        prefs.global::<crate::Theme>().get_ground(),
+        after,
+        "Preferences follows the same palette"
+    );
+    let stored = ui
+        .fx
+        .lib()
+        .meta(crate::settings::META_SETTINGS)
+        .unwrap()
+        .unwrap();
+    let s = crate::settings::Settings::from_json(&stored);
+    assert_eq!(s.view.theme, "nord", "stored in the settings");
+}
+
 /// Top bar FX / SAMPLER toggles show and hide their panels.
 #[test]
 fn panel_toggles_show_panels() {

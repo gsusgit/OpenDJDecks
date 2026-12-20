@@ -7556,7 +7556,7 @@ source = "SPEC §12 layout"
 sizes = ["desktop", "laptop"]
 bands = ["prefs"]
 note = "Deviation: each page is one scrolling page with section headings instead of tabs; every page fits a screen, and prefs.search opens the page that holds a setting."
-features = ["prefs-window", "prefs-display", "prefs-browser-font", "prefs-waveform-options"]
+features = ["prefs-window", "prefs-display", "prefs-theme", "prefs-browser-font", "prefs-waveform-options"]
 
 [[view.region]]
 id = "prefs.nav"
@@ -7585,6 +7585,19 @@ elements = [
   "prefs.view.font-size",
   "prefs.view.scale",
   "prefs.view.line-space",
+  "prefs.view.appearance",
+  "prefs.view.theme.default",
+  "prefs.view.theme.tokyo-night",
+  "prefs.view.theme.nord",
+  "prefs.view.theme.gruvbox",
+  "prefs.view.theme.catppuccin",
+  "prefs.view.theme.solarized",
+  "prefs.view.theme.darcula",
+  "prefs.view.theme.monokai",
+  "prefs.view.theme.one-dark",
+  "prefs.view.theme.kanagawa",
+  "prefs.view.theme.everforest",
+  "prefs.view.theme.ristretto",
   "prefs.view.phrase-enlarged",
   "prefs.view.phrase-overview",
   "prefs.view.phrase-types",

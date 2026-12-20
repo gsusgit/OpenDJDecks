@@ -159,8 +159,9 @@ pub(crate) fn apply(theme: &crate::Theme<'_>, appearance: &str) {
 fn changed(app: &App, light: bool) {
     if LIGHT.swap(light, Ordering::Relaxed) != light {
         tracing::debug!(light, "appearance");
-        // Re-render the pixel images (waveforms) in the new palette.
-        app.refresh_all();
+        // The tokens no longer recompute themselves: paint the other
+        // variant, then redraw the waveform images.
+        crate::preferences::refresh_live(app);
     }
 }
 
@@ -188,7 +189,7 @@ pub(crate) fn set(app: &App, appearance: &str) {
     let a = app.state.borrow().settings.view.appearance.clone();
     apply(&app.ui.global::<crate::Theme>(), &a);
     crate::preferences::with_theme(app, |t| apply(t, &a));
-    crate::preferences::refresh(app);
+    crate::preferences::refresh_live(app);
 }
 
 pub(crate) fn wire(app: &Rc<App>) {

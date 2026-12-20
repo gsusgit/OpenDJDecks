@@ -36,6 +36,8 @@ Unter Windows läuft Audio über WASAPI, unter macOS über CoreAudio und unter L
 
 Sprache, Tonart-Schreibweise (**Camelot**, **Open Key** oder **musikalisch**), die Darstellung (dunkel, hell oder wie das System), **Skalierung** von 75 bis 200 % (gilt sofort) und die **Wellenform-Farbe**: 3 Bänder, einfarbig oder RGB. Unter **EIGENE FARBEN** wählst du die Farben für Tiefen, Mitten und Höhen selbst; **STANDARDFARBEN** stellt die vorgegebenen wieder her.
 
+**Farbschema**, unter Darstellung, listet die eingebauten Paletten: **Default** (Vorgabe), **Tokyo Night**, **Nord**, **Gruvbox**, **Catppuccin**, **Solarized**, **Darcula**, **Monokai**, **One Dark**, **Kanagawa**, **Everforest** und **Ristretto**. Jede Karte zeigt den Namen und einen Streifen dieser Palette. Darstellung wählt die dunkle oder die helle Variante. Die Wahl färbt die ganze Oberfläche sofort, einschließlich Decks, Cues, Statuslinien und Wellenformen, und wird gespeichert. **EIGENE FARBEN** überschreibt weiter die drei Wellenform-Bänder; leere Bänder nehmen die Farben des Farbschemas.
+
 **VORSCHAU** oben auf der Seite zeigt, was die Einstellungen darunter ändern, während du sie änderst: eine Wellenform mit deiner **Wellenform-Farbe** und der Einstellung **Ruhige Wellenform**, die vier Deckfarben und die Statuslinien (sie folgen **Palette für Farbenblinde** und **Hoher Kontrast (helles Licht)**), einen Wert in deiner **Skalierung** und einen Plan des **Deck-Layouts**. **Deck-Layout** wählt **EINFACH**, **STANDARD** oder **VOLL** für die Decks in Perform, genau wie **Ansicht › Deck-Layout**.
 
 Die Seiten sehen aus wie der Rest der App: Jeder Abschnitt beginnt auf einem eigenen Band, der gewählte Wert einer Auswahl ist gefüllt, und Schalter sind gefüllte Spuren.

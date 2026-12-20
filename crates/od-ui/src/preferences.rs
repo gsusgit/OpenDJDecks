@@ -616,15 +616,37 @@ pub(crate) fn refresh(app: &App) {
             &crate::settings::APPEARANCES,
             &s.view.appearance.as_str(),
         ));
+        let light = w.global::<crate::Theme>().get_light();
+        let cards: Vec<crate::ThemeCard> = crate::palette::IDS
+            .iter()
+            .zip(crate::palette::NAMES)
+            .map(|(id, name)| {
+                let p = crate::palette::resolve(id, light, s.view.high_contrast, s.view.colorblind_safe);
+                let c = |rgb: crate::palette::Rgb| slint::Color::from_rgb_u8(rgb.0, rgb.1, rgb.2);
+                crate::ThemeCard {
+                    id: (*id).into(),
+                    name: (*name).into(),
+                    ground: c(p.ground),
+                    band: c(p.ground_band),
+                    plate: c(p.plate),
+                    ink: c(p.bone),
+                    live: c(p.w546),
+                    attention: c(p.w589),
+                    fault: c(p.w656),
+                }
+            })
+            .collect();
+        w.set_theme_cards(model(cards));
+        w.set_theme(crate::palette::index_of(&s.view.theme) as i32);
         w.set_waveform(index_of(
             &["3band", "mono", "rgb"],
             &s.view.waveform.as_str(),
         ));
         let swatch = |stored: &str, standard: &str| {
-            let hex = if stored.is_empty() { standard } else { stored };
+            let hex = if stored.is_empty() { standard.to_string() } else { stored.to_string() };
             crate::settings::WAVEFORM_SWATCHES
                 .iter()
-                .position(|c| c.eq_ignore_ascii_case(hex))
+                .position(|c| c.eq_ignore_ascii_case(&hex))
                 .map_or(-1, |i| i as i32)
         };
         w.set_waveform_swatches(model(
@@ -634,9 +656,13 @@ pub(crate) fn refresh(app: &App) {
                 .map(|[r, g, b]| slint::Color::from_rgb_u8(r, g, b))
                 .collect(),
         ));
-        w.set_waveform_low(swatch(&s.view.waveform_low, crate::render::LOW_HEX));
-        w.set_waveform_mid(swatch(&s.view.waveform_mid, crate::render::MID_HEX));
-        w.set_waveform_high(swatch(&s.view.waveform_high, crate::render::HIGH_HEX));
+        let bands = crate::palette::active();
+        let low = bands.wave_low.css();
+        let mid = bands.wave_mid.css();
+        let high = bands.wave_high.css();
+        w.set_waveform_low(swatch(&s.view.waveform_low, &low));
+        w.set_waveform_mid(swatch(&s.view.waveform_mid, &mid));
+        w.set_waveform_high(swatch(&s.view.waveform_high, &high));
         w.set_phrases(s.view.phrases);
         w.set_tooltips(s.view.tooltips);
         w.set_club_other_beat(s.view.club_other_beat);
@@ -1246,6 +1272,10 @@ const PAGE_TERMS: &[(&str, &[&str])] = &[
             "font",
             "line",
             "appearance",
+            "theme",
+            "palette",
+            "tema",
+            "paleta",
             "dark",
             "light",
             "phrase",
@@ -1512,6 +1542,14 @@ fn apply_live(app: &App) {
     with_window(app, |w| {
         shell::apply_theme(&w.global::<crate::Theme>(), &settings, lite)
     });
+    let lighting = app
+        .lighting_window
+        .borrow()
+        .as_ref()
+        .map(|w| w.clone_strong());
+    if let Some(w) = lighting {
+        shell::apply_theme(&w.global::<crate::Theme>(), &settings, lite);
+    }
     app.ui
         .global::<crate::TooltipState>()
         .set_enabled(settings.view.tooltips);
@@ -1545,6 +1583,8 @@ fn apply_live(app: &App) {
     let _ = app.analysis.wake.send(());
     crate::low_cpu::apply(app);
     crate::engine::show_message(app);
+    app.ui
+        .set_ground_texture(crate::render::ground_texture());
     app.refresh_all();
     crate::decks::refresh_analysis(app);
 }
@@ -1726,6 +1766,16 @@ fn choose(app: &App, key: &str, i: i32) {
         "view.appearance" => {
             crate::appearance::set(app, crate::settings::APPEARANCES.get(i).unwrap_or(&"dark"));
             return;
+        }
+        "view.theme" => {
+            change(app, |s| {
+                s.view.theme = crate::palette::IDS
+                    .get(i)
+                    .copied()
+                    .unwrap_or(crate::palette::DEFAULT)
+                    .to_string()
+            });
+            redraw_waveforms(app);
         }
         "view.waveform" => {
             change(app, |s| {

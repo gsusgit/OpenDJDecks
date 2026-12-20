@@ -296,6 +296,11 @@ pub struct ViewSettings {
     pub reduced_motion: bool,
     /// "dark", "light" or "system" (follow the OS appearance).
     pub appearance: String,
+    /// Built-in palette: "default", "tokyo-night", "nord", "gruvbox",
+    /// "catppuccin", "solarized", "darcula", "monokai", "one-dark",
+    /// "kanagawa", "everforest" or "ristretto". Appearance picks the dark
+    /// or light variant.
+    pub theme: String,
     /// "3band", "mono" or "rgb".
     pub waveform: String,
     /// Colours of the three bands as `#RRGGBB`; empty keeps the palette's.
@@ -613,6 +618,7 @@ impl Default for ViewSettings {
             gig_restore: None,
             reduced_motion: false,
             appearance: "dark".into(),
+            theme: "default".into(),
             waveform: "3band".into(),
             waveform_low: String::new(),
             waveform_mid: String::new(),
@@ -746,6 +752,7 @@ impl Settings {
         if !APPEARANCES.contains(&v.appearance.as_str()) {
             v.appearance = "dark".into();
         }
+        v.theme = crate::palette::canonical(&v.theme).to_string();
         if !["3band", "mono", "rgb"].contains(&v.waveform.as_str()) {
             v.waveform = "3band".into();
         }
@@ -1150,6 +1157,7 @@ mod tests {
         s.view.scale = 1.25;
         s.view.high_contrast = true;
         s.view.appearance = "system".into();
+        s.view.theme = "gruvbox".into();
         s.analysis.bpm_min = 78;
         s.analysis.bpm_max = 155;
         s.recording.format = "flac".into();
@@ -1220,6 +1228,30 @@ mod tests {
                 .view
                 .appearance,
             "light"
+        );
+        assert_eq!(
+            Settings::from_json(r#"{"view": {"theme": "sepia"}}"#)
+                .view
+                .theme,
+            "default"
+        );
+        assert_eq!(
+            Settings::from_json(r#"{"view": {"theme": "instrument"}}"#)
+                .view
+                .theme,
+            "default"
+        );
+        assert_eq!(
+            Settings::from_json(r#"{"view": {"theme": "nord"}}"#)
+                .view
+                .theme,
+            "nord"
+        );
+        assert_eq!(
+            Settings::from_json(r#"{"view": {"theme": "ristretto"}}"#)
+                .view
+                .theme,
+            "ristretto"
         );
         assert_eq!(s.audio.buffer, 512);
         assert_eq!(s.audio.headphones, "auto");
