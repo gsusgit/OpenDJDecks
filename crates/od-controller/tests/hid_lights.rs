@@ -80,8 +80,9 @@ fn first_report_is_whole_and_every_light_dim() {
     for (offset, dim) in CHANNEL_FX_LIGHTS {
         assert_eq!(r[offset], dim, "Channel FX offset 0x{offset:02X}");
     }
+    assert_eq!(r[0x4A], 0x48, "microphone key dim");
     let mut lit = LIGHTS.iter().flat_map(|l| [l.0, l.1]).collect::<Vec<_>>();
-    lit.extend([0x0C, 0x2A]);
+    lit.extend([0x0C, 0x2A, 0x4A]);
     lit.extend(CHANNEL_FX_LIGHTS.iter().map(|l| l.0));
     for (i, b) in r.iter().enumerate().skip(1) {
         if !lit.contains(&i) {
@@ -472,4 +473,18 @@ fn browser_lights_follow_the_browser_and_the_preview() {
     let r = out.last().expect("a report");
     assert_eq!((r[0x08], r[0x26]), (0x2C, 0x2C), "VIEW dim again");
     assert_eq!((r[0x07], r[0x25]), (0x2C, 0x2C), "PREVIEW dim again");
+}
+
+/// The microphone key is white: dim while MIC is off, full while on.
+#[test]
+fn microphone_light_follows_mic() {
+    let mut s = mx2();
+    let t = Instant::now();
+    s.poll_hid_output(t);
+    s.feedback(&ControlFeedback::led(FeedbackTarget::Mic, true));
+    let r = &s.poll_hid_output(ms(t, 30))[0];
+    assert_eq!(r[0x4A], 0x4A, "MIC on: full white");
+    s.feedback(&ControlFeedback::led(FeedbackTarget::Mic, false));
+    let r = &s.poll_hid_output(ms(t, 60))[0];
+    assert_eq!(r[0x4A], 0x48, "MIC off: dim white");
 }

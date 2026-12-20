@@ -415,6 +415,7 @@ pub(crate) fn handle_action(app: &App, action: ControlAction) {
         }
         ControlAction::Browse(b) => browser::navigate::controller(app, &b),
         ControlAction::RecordingToggle => recorder::toggle_from_controller(app),
+        ControlAction::MicToggle => crate::mic::toggle(app),
         ControlAction::Lighting(l) => crate::lighting::controller(app, l),
         ControlAction::BoothLevel(v) => {
             engine::send(app, Command::Mixer(MixerCommand::SetBoothLevel(v)))
@@ -1089,6 +1090,10 @@ pub(crate) fn feedback(app: &App) {
     ctrl.send_feedback(
         None,
         ControlFeedback::led(FeedbackTarget::Recording, recording),
+    );
+    ctrl.send_feedback(
+        None,
+        ControlFeedback::led(FeedbackTarget::Mic, state.input.on),
     );
     // Units know classic and Camelot names only; Open Key is a number
     // notation too, so it shows as Camelot.

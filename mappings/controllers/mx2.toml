@@ -35,7 +35,8 @@
 # keys under each TRIM (Tempo FX unit on this channel, again: back to
 # master), the FX key under each filter knob (Channel FX on / off, the
 # knob stays), FILTER (filter or the last Channel FX slot), Channel FX
-# 1-4 (slots, default ECHO, DUB ECHO, SPACE, SWEEP) and each deck's FX
+# 1-4 (slots, default ECHO, DUB ECHO, SPACE, SWEEP), the microphone key
+# under FILTER (MIC on / off) and each deck's FX
 # section (deck 1: Tempo FX unit 1, deck 2: unit 2): knob 1 dry/wet,
 # knob 2 PARAM, button 1 ON, buttons 2 / 3 beat down / up (with shift:
 # previous / next effect), button 4 Echo Out while held,
@@ -46,7 +47,8 @@
 # the headphone cue keys, REV, FLX, the four pad mode buttons, TT / JOG,
 # the FX 1 / FX 2 keys, the filter FX keys (yellow, dim off / full on),
 # FILTER (orange) and Channel FX 1-4 (red, Mixxx green 0x20/0x22, blue,
-# yellow), FX ON and FX button 4 (Echo Out), VIEW and PREVIEW
+# yellow), the microphone key (white, dim off / full on), FX ON and FX
+# button 4 (Echo Out), VIEW and PREVIEW
 # around the browser encoders, dim when off and
 # full when on; the pads in the deck's pad mode (HOT CUE: set cues blue,
 # empty dim white; ROLL: dim green, full while that roll plays; STEMS:
@@ -1118,6 +1120,15 @@ mask = 0x01
 action = "channel_fx.filter_toggle"
 verify = true
 
+# Microphone key under FILTER [M]: the bar's MIC on / off.
+[[hid_input]]
+name = "Microphone"
+report = 0x01
+byte = 0x0A
+mask = 0x02
+action = "mic.toggle"
+verify = true
+
 [[hid_input]]
 name = "Channel FX 1"
 report = 0x01
@@ -1751,6 +1762,16 @@ target = "channel_fx.slot"
 args = { slot = 4 }
 on = 0x16
 off = 0x14
+verify = true
+
+# Microphone key [M]: white, dim while MIC is off, full while on.
+[[hid_output]]
+name = "Microphone light"
+report = 0x80
+offset = 0x4A
+target = "mic"
+on = 0x4A
+off = 0x48
 verify = true
 
 [[hid_output]]

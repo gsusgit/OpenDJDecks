@@ -133,6 +133,8 @@ pub enum FeedbackTarget {
     ChannelFxSlot(u8),
     SamplerCue,
     Recording,
+    /// Microphone / aux input is on.
+    Mic,
     /// Keys are shown in Camelot notation (on) or classic (off).
     KeyCamelot,
     /// The browser is maximized (full browser in Prepare, the browse layout

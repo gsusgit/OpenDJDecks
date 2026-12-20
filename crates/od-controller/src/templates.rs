@@ -263,6 +263,7 @@ pub const ACTION_NAMES: &[&str] = &[
     "sampler.volume",
     "sampler.cue",
     "recording.toggle",
+    "mic.toggle",
     "lighting.look",
     "lighting.strobe",
     "lighting.flash",
@@ -871,6 +872,7 @@ pub fn parse_action(name: &str, args: &Table) -> Result<ActionTemplate, MappingE
             on_press(|_| ControlAction::Sampler(SamplerAction::CueToggle)),
         ),
         "recording.toggle" => (Button, on_press(|_| ControlAction::RecordingToggle)),
+        "mic.toggle" => (Button, on_press(|_| ControlAction::MicToggle)),
         "lighting.look" => {
             let look = a.u8("look")?.min(5);
             (

@@ -249,6 +249,7 @@ release.
 | `sampler.bank_next`, `sampler.bank_prev`, `sampler.cue` | press | | |
 | `sampler.volume` | absolute | | |
 | `recording.toggle` | press | | |
+| `mic.toggle` | press | | microphone / aux input on or off (the bar's MIC) |
 | `lighting.look` | press | `look` (0–5: static, pulse, chase, sweep, breathe, build) | switches the light show to Easy with that look |
 | `lighting.strobe`, `lighting.flash`, `lighting.fog` | hold | | on while held |
 | `lighting.blackout` | press | | toggles blackout |
@@ -430,7 +431,7 @@ deck = 1
 | `channel_fx.part` | `stem` = `vocals` / `drums` / `bass` / `inst`: on while the Channel FX acts on that part; every part on while it acts on the whole channel |
 | `channel_fx.filter` | on while the CH FX knobs drive the filter |
 | `channel_fx.slot` | `slot` = `1`–`4`: on while that slot is the current Channel FX |
-| `sampler.cue`, `recording` | |
+| `sampler.cue`, `recording`, `mic` (on while the microphone / aux input is on) | |
 | `deck.time_remaining` | on while the jog display shows the remaining time, off for the elapsed time |
 | `key_camelot` | on for Camelot key names, off for classic names (the Key notation preference; Open Key shows as Camelot) |
 | `view.browser` | on while the browser is maximized: FULL BROWSER in Prepare, the browse layout in Perform, the browse screen in kiosk |
