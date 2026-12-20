@@ -8,18 +8,13 @@ use od_analysis::transients::{BeatError, Transient};
 use od_core::{Beatgrid, Phrase, PhraseKind, Waveform, WaveformColumn};
 use slint::{Image, Rgba8Pixel, SharedPixelBuffer};
 
-const GROUND: [u8; 3] = [0x1A, 0x1A, 0x19];
-/// Band colours of the emission-line palette, as stored in the settings.
-pub const LOW_HEX: &str = "#8B6CFF";
-pub const MID_HEX: &str = "#2FC4B2";
-pub const HIGH_HEX: &str = "#F5CE4A";
-const LOW: [u8; 3] = [0x8B, 0x6C, 0xFF];
-const MID: [u8; 3] = [0x2F, 0xC4, 0xB2];
-const HIGH: [u8; 3] = [0xF5, 0xCE, 0x4A];
 /// Colour-blind-safe bands (Okabe–Ito blue, orange, white).
 const LOW_CB: [u8; 3] = [0x00, 0x72, 0xB2];
 const MID_CB: [u8; 3] = [0xE6, 0x9F, 0x00];
 const HIGH_CB: [u8; 3] = [0xFF, 0xFF, 0xFF];
+const LOW_CB_LIGHT: [u8; 3] = [0x00, 0x5F, 0xA0];
+const MID_CB_LIGHT: [u8; 3] = [0xD5, 0x7A, 0x00];
+const HIGH_CB_LIGHT: [u8; 3] = [0xA0, 0xA0, 0xA0];
 
 static COLORBLIND: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -65,6 +60,11 @@ pub fn waveform_generation() -> u32 {
     GENERATION.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// The theme palette changed; cached waveform tiles redraw.
+pub fn bump_generation() {
+    GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// Waveform style by its settings name ("3band", "mono", "rgb").
 pub fn set_waveform_style(name: &str) {
     let v = match name {
@@ -100,15 +100,9 @@ pub fn set_waveform_colours(colours: [&str; 3]) {
 pub fn set_colorblind_safe(on: bool) {
     COLORBLIND.store(on, std::sync::atomic::Ordering::Relaxed);
 }
-/// Beatgrid: beats, bar starts and 16-bar starts, drawn behind the waveform.
-const DOWNBEAT: [u8; 3] = [0xB7, 0xB1, 0xA4];
-const DOWNBEAT_MARK: [u8; 3] = [0xE6, 0xE0, 0xD2];
-const PHRASE_MARK: [u8; 3] = [0xF5, 0xCE, 0x4A];
-/// 589 nm, dimmed: phrase ticks on the overview.
-const TICK: [u8; 3] = [0xB8, 0x9B, 0x3A];
-
-/// Colours of one appearance (dark, or light on paper).
+/// Colours of the active theme, for the pixels this module draws.
 struct Pal {
+    light: bool,
     ground: [u8; 3],
     downbeat: [u8; 3],
     downbeat_mark: [u8; 3],
@@ -124,41 +118,30 @@ struct Pal {
     transient: [u8; 3],
 }
 
-const DARK: Pal = Pal {
-    ground: GROUND,
-    downbeat: DOWNBEAT,
-    downbeat_mark: DOWNBEAT_MARK,
-    phrase_mark: PHRASE_MARK,
-    tick: TICK,
-    bands: [LOW, MID, HIGH],
-    bands_cb: [LOW_CB, MID_CB, HIGH_CB],
-    fit_ok: [0xE6, 0xE0, 0xD2],
-    fit_warn: [0xF5, 0xCE, 0x4A],
-    fit_bad: [0xEF, 0x5A, 0x5A],
-    transient: [0xB7, 0xB1, 0xA4],
-};
+fn mix(a: [u8; 3], b: [u8; 3], t: f32) -> [u8; 3] {
+    std::array::from_fn(|i| (a[i] as f32 + (b[i] as f32 - a[i] as f32) * t).round() as u8)
+}
 
-/// Light appearance: paper ground, deep violet lows, dark teal mids and
-/// ochre highs.
-const LIGHT: Pal = Pal {
-    ground: [0xE9, 0xE5, 0xDA],
-    downbeat: [0x6E, 0x6A, 0x62],
-    downbeat_mark: [0x1D, 0x1C, 0x1A],
-    phrase_mark: [0x85, 0x63, 0x00],
-    tick: [0xB0, 0x8A, 0x2A],
-    bands: [[0x5B, 0x3F, 0xC8], [0x0E, 0x8A, 0x7D], [0xB0, 0x84, 0x10]],
-    bands_cb: [[0x00, 0x5F, 0xA0], [0xD5, 0x7A, 0x00], [0xA0, 0xA0, 0xA0]],
-    fit_ok: [0x1D, 0x1C, 0x1A],
-    fit_warn: [0x85, 0x63, 0x00],
-    fit_bad: [0xC2, 0x34, 0x34],
-    transient: [0x4A, 0x47, 0x40],
-};
-
-fn pal() -> &'static Pal {
-    if crate::appearance::is_light() {
-        &LIGHT
-    } else {
-        &DARK
+fn pal() -> Pal {
+    let p = crate::palette::active();
+    let ground = p.ground_band.hex();
+    Pal {
+        light: p.light,
+        ground,
+        downbeat: p.bone_3.hex(),
+        downbeat_mark: p.bone.hex(),
+        phrase_mark: p.w589.hex(),
+        tick: mix(p.w589.hex(), ground, 0.35),
+        bands: [p.wave_low.hex(), p.wave_mid.hex(), p.wave_high.hex()],
+        bands_cb: if p.light {
+            [LOW_CB_LIGHT, MID_CB_LIGHT, HIGH_CB_LIGHT]
+        } else {
+            [LOW_CB, MID_CB, HIGH_CB]
+        },
+        fit_ok: p.bone.hex(),
+        fit_warn: p.w589.hex(),
+        fit_bad: p.w656.hex(),
+        transient: p.bone_2.hex(),
     }
 }
 
@@ -179,24 +162,7 @@ fn bands() -> [[u8; 3]; 3] {
 
 /// Colour of a phrase kind (shared by the phrase bar in the UI).
 pub fn phrase_rgb(kind: PhraseKind) -> [u8; 3] {
-    if crate::appearance::is_light() {
-        return match kind {
-            PhraseKind::Intro | PhraseKind::Outro => [0x4F, 0x56, 0xD6],
-            PhraseKind::Up => [0x2E, 0x7A, 0x1F],
-            PhraseKind::Down => [0x1A, 0x72, 0xA6],
-            PhraseKind::Chorus => [0xA5, 0x4E, 0x0E],
-            PhraseKind::Verse => [0x4A, 0x47, 0x40],
-            PhraseKind::Bridge => [0x6A, 0x4B, 0xD8],
-        };
-    }
-    match kind {
-        PhraseKind::Intro | PhraseKind::Outro => [0x7C, 0x83, 0xFF],
-        PhraseKind::Up => [0x82, 0xD1, 0x6B],
-        PhraseKind::Down => [0x4F, 0xB8, 0xF0],
-        PhraseKind::Chorus => [0xF0, 0x8A, 0x3C],
-        PhraseKind::Verse => [0xE6, 0xE0, 0xD2],
-        PhraseKind::Bridge => [0xB0, 0x7C, 0xF0],
-    }
+    crate::palette::phrase_rgb(kind).hex()
 }
 
 /// The phrase kind's initial, shown where its name does not fit or when
@@ -262,7 +228,7 @@ fn vline(buf: &mut SharedPixelBuffer<Rgba8Pixel>, x: u32, y0: u32, y1: u32, rgb:
 /// The played part: darker on the dark ground, faded toward the paper in
 /// light mode.
 fn dim(rgb: [u8; 3]) -> [u8; 3] {
-    if crate::appearance::is_light() {
+    if pal().light {
         let g = pal().ground;
         return std::array::from_fn(|i| ((rgb[i] as u16 * 2 + g[i] as u16 * 3) / 5) as u8);
     }
@@ -309,7 +275,7 @@ fn styled_column(
     let mut layers = [(c.low, lo), (c.mid, mi), (c.high, hi)];
     // On paper the bands nest, widest first, so every band stays in view;
     // on the dark ground the bright highs sit on top as the core.
-    if crate::appearance::is_light() {
+    if pal().light {
         layers.sort_by(|a, b| b.0.cmp(&a.0));
     }
     for (v, rgb) in layers {
@@ -851,12 +817,13 @@ pub fn ground_texture() -> Image {
         if seed % 9 == 0 {
             level = (level + if seed & 0x100 == 0 { 1 } else { -1 }).clamp(-3, 3);
         }
-        let v = |base: i32| (base + level).clamp(0, 255) as u8;
+        let ground = crate::palette::active().ground.hex();
+        let v = |base: u8| (base as i32 + level).clamp(0, 255) as u8;
         for y in 0..h {
             px[(y * w + x) as usize] = Rgba8Pixel {
-                r: v(0x15),
-                g: v(0x15),
-                b: v(0x14),
+                r: v(ground[0]),
+                g: v(ground[1]),
+                b: v(ground[2]),
                 a: 255,
             };
         }
@@ -971,7 +938,7 @@ mod tests {
     #[test]
     fn three_bands_stack_by_amplitude() {
         let mut buf = SharedPixelBuffer::<Rgba8Pixel>::new(1, 41);
-        fill(&mut buf, GROUND);
+        fill(&mut buf, pal().ground);
         column(
             &mut buf,
             0,
@@ -990,9 +957,10 @@ mod tests {
             [p.r, p.g, p.b]
         };
         // Outermost: only the low band reaches; then mids; the centre is highs.
-        assert_eq!(at(1), LOW);
-        assert_eq!(at(14), MID);
-        assert_eq!(at(20), HIGH);
+        let bands = pal().bands;
+        assert_eq!(at(1), bands[0]);
+        assert_eq!(at(14), bands[1]);
+        assert_eq!(at(20), bands[2]);
     }
 
     /// The calm option: every beat line is fainter and shorter than its
@@ -1008,16 +976,17 @@ mod tests {
             assert!(calm_tick <= tick && calm_wide <= wide, "no larger at the edges");
             if !downbeat {
                 assert_eq!(calm_through, 0.0, "plain beats leave the wave alone");
-                assert!(lum(calm) < lum(DOWNBEAT));
+                assert!(lum(calm) < lum(pal().downbeat));
             }
         }
         let spread = |c: [u8; 3]| c.iter().max().unwrap() - c.iter().min().unwrap();
-        for band in [LOW, MID, HIGH] {
+        let bands = pal().bands;
+        for band in bands {
             let soft = calm_rgb(band);
             assert!(spread(soft) < spread(band), "less saturated: {band:?} → {soft:?}");
             assert!((lum(soft) as i64 - lum(band) as i64).abs() < 300, "same lightness");
         }
-        assert!(lum(calm_rgb(HIGH)) > lum(calm_rgb(MID)) && lum(calm_rgb(MID)) > lum(calm_rgb(LOW)));
+        assert!(lum(calm_rgb(bands[2])) > lum(calm_rgb(bands[1])) && lum(calm_rgb(bands[1])) > lum(calm_rgb(bands[0])));
     }
 
     #[test]
@@ -1037,18 +1006,19 @@ mod tests {
         // Ticks along the top and bottom edges: beat 0 (bar 1, a 16-bar
         // start) amber at x = 0, beat 8 (bar 3) at x = 200, a plain beat 25 px
         // later, the next bar at x = 300.
-        assert_eq!(px(0, 2), PHRASE_MARK);
-        assert_eq!(px(200, 2), DOWNBEAT_MARK);
-        assert_eq!(px(200, 82), DOWNBEAT_MARK);
-        assert_eq!(px(225, 2), DOWNBEAT);
-        assert_eq!(px(300, 2), DOWNBEAT_MARK);
+        let marks = pal();
+        assert_eq!(px(0, 2), marks.phrase_mark);
+        assert_eq!(px(200, 2), marks.downbeat_mark);
+        assert_eq!(px(200, 82), marks.downbeat_mark);
+        assert_eq!(px(225, 2), marks.downbeat);
+        assert_eq!(px(300, 2), marks.downbeat_mark);
         // Through the wave: translucent lines, bars stronger than beats,
         // the ground between beats untouched.
         let lum = |p: [u8; 3]| p[0] as u32 + p[1] as u32 + p[2] as u32;
         let ground = lum(px(212, 40));
         assert!(lum(px(225, 40)) > ground, "beat line over the ground");
         assert!(lum(px(200, 40)) > lum(px(225, 40)), "bar line brighter than a beat line");
-        assert_ne!(px(0, 40), PHRASE_MARK, "the 16-bar line is translucent");
+        assert_ne!(px(0, 40), marks.phrase_mark, "the 16-bar line is translucent");
         assert!(lum(px(0, 40)) > ground);
     }
 
@@ -1176,17 +1146,17 @@ mod tests {
         let px = |x: u32, y: u32| img.as_slice()[(y * 400 + x) as usize];
         // Beat 8 (4.0 s, the centre) is far off: fault red on its top tick.
         let p = px(200, 1);
-        assert_eq!([p.r, p.g, p.b], DARK.fit_bad);
+        assert_eq!([p.r, p.g, p.b], pal().fit_bad);
         // Beat 6 (3.0 s) fits: bone.
         let p = px(150, 1);
-        assert_eq!([p.r, p.g, p.b], DARK.fit_ok);
+        assert_eq!([p.r, p.g, p.b], pal().fit_ok);
         // The kick at 4.25 s rises from the bottom edge of the wave.
         let strip = (90 / 18).max(3);
         let p = px(212, 90 - strip - 3);
-        assert_ne!([p.r, p.g, p.b], DARK.ground);
+        assert_ne!([p.r, p.g, p.b], pal().ground);
         // The drift strip marks beat 8 in red, up from the centre.
         let d = drift_strip(&errors, &g, 8.0, 160, 14).to_rgba8().unwrap();
         let p = d.as_slice()[(2 * 160 + 80) as usize];
-        assert_eq!([p.r, p.g, p.b], DARK.fit_bad);
+        assert_eq!([p.r, p.g, p.b], pal().fit_bad);
     }
 }

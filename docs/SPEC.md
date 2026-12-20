@@ -573,6 +573,14 @@ window (detachable, second screen).
   Preferences and the top bar; the emission-line identity holds in both
   (light mode: paper ground, ink legends, the same wavelengths darkened for
   contrast).
+- **Theme:** Preferences › View › Theme lists the built-in palettes
+  (Default, plus Tokyo Night, Nord, Gruvbox, Catppuccin, Solarized,
+  Darcula, Monokai, One Dark, Kanagawa, Everforest and Ristretto). Each
+  has a dark and a light variant; Appearance chooses which one is shown.
+  The choice applies at once to the main window, Preferences and the
+  booth, and is stored in `view.theme`. An unknown id falls back to
+  Default. The role of each emission line stays fixed; the theme sets
+  the hue.
 
 ## 13. Performance targets
 

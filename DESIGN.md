@@ -182,7 +182,7 @@ The world refuses grey dashboards, neon glow and boxed widgets on boxed widgets.
 
 ## Colors
 
-A charcoal continuum with bone ink and seven narrow spectral lines; each wavelength is a fixed role, not a decoration.
+A charcoal continuum with bone ink and seven narrow spectral lines; each wavelength is a fixed role, not a decoration. Default is the default palette. Preferences › View › Theme also offers Tokyo Night, Nord, Gruvbox, Catppuccin, Solarized, Darcula, Monokai, One Dark, Kanagawa, Everforest and Ristretto, each with a dark and a light variant. Appearance chooses the variant. The role of each line stays the same; the theme sets the hue.
 
 ### Primary
 - **Sodium 589** (w589-sodium): the attention line. Playheads and preview cursors (doubled), selection ticks, pending sync (dashed), loaded-on-deck marker (doubled), set kind marker, LOCKED legend, armed keys, muted stems and loops that are running, analysis progress.
@@ -213,7 +213,7 @@ A charcoal continuum with bone ink and seven narrow spectral lines; each wavelen
 ### Named Rules
 **The Second Channel Rule.** Colour never carries state alone. Every coloured line also has a form, every deck colour sits beside its numeral, every cue colour beside its letter.
 
-**The Fixed Wavelength Rule.** Each wavelength keeps its role across the product: deck 1 = 486, deck 2 = 615, deck 3 = 546, deck 4 = 405; live = 546, attention = 589, fault = 656. Never introduce an eighth hue or a tint between lines.
+**The Fixed Wavelength Rule.** Each wavelength keeps its role across the product: deck 1 = 486, deck 2 = 615, deck 3 = 546, deck 4 = 405; live = 546, attention = 589, fault = 656. The theme may change the hue of a line; it never changes the role. Never introduce an eighth hue or a tint between lines.
 
 **The Doubled Sodium Rule.** A doubled sodium line means "this is where now is" or "this needs you": playheads and preview cursors, changes from players awaiting review. A master deck is its own deck line doubled. Do not double anything else.
 

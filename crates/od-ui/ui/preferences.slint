@@ -11,6 +11,19 @@ import { TooltipLayer } from "tooltip.slint";
 import { ComboBox } from "std-widgets.slint";
 import { FxNames } from "fx.slint";
 
+// One built-in palette, previewed with the variant Appearance currently shows.
+export struct ThemeCard {
+    id: string,
+    name: string,
+    ground: color,
+    band: color,
+    plate: color,
+    ink: color,
+    live: color,
+    attention: color,
+    fault: color,
+}
+
 export struct KeyRow {
     // Empty for group headers.
     id: string,
@@ -74,6 +87,57 @@ component Heading inherits VerticalLayout {
             Rectangle { horizontal-stretch: 1; }
         }
     }
+}
+
+// A palette card: the name and a strip of the theme's own colours.
+// The selected card keeps a sodium tick so the preview stays visible.
+component ThemePick inherits Rectangle {
+    in property <ThemeCard> card;
+    in property <bool> current;
+    callback picked();
+    accessible-role: button;
+    accessible-id: "prefs.view.theme." + root.card.id;
+    accessible-label: root.card.name;
+    accessible-checkable: true;
+    accessible-checked: root.current;
+    accessible-action-default => { root.picked(); }
+    height: 64px;
+    border-radius: Theme.r-control;
+    background: touch.has-hover ? Theme.plate-raised : Theme.plate;
+    VLine {
+        x: 4px;
+        y: 10px;
+        height: parent.height - 20px;
+        weight: 2px;
+        tone: root.current ? Theme.attention : Theme.rule-strong;
+        form: root.current ? "double" : "half";
+    }
+    Text {
+        x: 16px;
+        y: 8px;
+        width: parent.width - 24px;
+        height: 20px;
+        text: root.card.name;
+        font-family: Theme.family;
+        font-size: Theme.control;
+        font-weight: Theme.weight-semi;
+        color: Theme.bone;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+    HorizontalLayout {
+        x: 16px;
+        y: 34px;
+        width: parent.width - 28px;
+        height: 18px;
+        spacing: 3px;
+        for c in [root.card.ground, root.card.band, root.card.plate, root.card.ink, root.card.live, root.card.attention, root.card.fault]: Rectangle {
+            horizontal-stretch: 1;
+            background: c;
+            border-radius: 2px;
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.picked(); } }
 }
 
 // A labelled setting row.
@@ -452,6 +516,8 @@ export component PreferencesWindow inherits Window {
     in property <bool> high-contrast;
     in property <bool> reduced-motion;
     in property <int> appearance;
+    in property <[ThemeCard]> theme-cards;
+    in property <int> theme;
     // 0 countdown to phrase end, 1 to the next memory cue, 2 count up.
     in property <int> bar-counter;
     in property <int> deck-time;
@@ -778,6 +844,18 @@ export component PreferencesWindow inherits Window {
                         Row { label: @tr("UI scale"); Choice { name: @tr("UI scale"); accessible-id: "prefs.view.scale"; options: root.scale-options; selected: root.scale; picked(i) => { root.choose("view.scale", i); } } }
                         Row { label: @tr("Line spacing"); Choice { name: @tr("Line spacing"); accessible-id: "prefs.view.line-space"; options: [@tr("COMPACT"), @tr("NORMAL"), @tr("ROOMY")]; selected: root.line-spacing; picked(i) => { root.choose("view.line-spacing", i); } } }
                         Row { label: @tr("Appearance"); Choice { name: @tr("Appearance"); accessible-id: "prefs.view.appearance"; options: [@tr("DARK"), @tr("LIGHT"), @tr("SYSTEM")]; selected: root.appearance; picked(i) => { root.choose("view.appearance", i); } } }
+                        Heading { text: @tr("Theme"); }
+                        GridLayout {
+                            spacing: Theme.s2;
+                            for card[i] in root.theme-cards: ThemePick {
+                                row: Math.floor(i / 3);
+                                col: Math.mod(i, 3);
+                                card: card;
+                                current: i == root.theme;
+                                picked => { root.choose("view.theme", i); }
+                            }
+                        }
+                        Note { text: @tr("Each theme has a dark and a light variant. Appearance chooses which one is shown."); }
                         Heading { text: @tr("Waveforms and phrases"); }
                         Row { label: @tr("Phrases"); Switch { accessible-id: "prefs.view.phrase-enlarged"; label: @tr("Show phrases on the enlarged waveforms"); on: root.phrases; toggled(v) => { root.flag("view.phrases", v); } } }
                         Row { label: ""; Switch { accessible-id: "prefs.view.phrase-overview"; label: @tr("Show the phrase bar under the overviews"); on: root.phrases-overview; toggled(v) => { root.flag("view.phrases-overview", v); } } }

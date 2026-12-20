@@ -2193,6 +2193,14 @@ msgctxt "PreferencesWindow"
 msgid "Appearance"
 msgstr "Darstellung"
 
+msgctxt "PreferencesWindow"
+msgid "Theme"
+msgstr "Farbschema"
+
+msgctxt "PreferencesWindow"
+msgid "Each theme has a dark and a light variant. Appearance chooses which one is shown."
+msgstr "Jedes Farbschema hat eine dunkle und eine helle Variante. Darstellung wählt, welche gezeigt wird."
+
 #: ui/preferences.slint:390
 msgctxt "PreferencesWindow"
 msgid "DARK"

@@ -168,6 +168,16 @@ pub(crate) fn apply_theme(theme: &crate::Theme<'_>, settings: &Settings, lite: b
     theme.set_motion(!settings.view.reduced_motion && !lite && !settings.view.low_cpu);
     theme.set_phrase_names(settings.view.phrase_types != "colors");
     crate::appearance::apply(theme, &settings.view.appearance);
+    crate::palette::paint(theme, &settings.view);
+    let palette = crate::palette::resolve(
+        &settings.view.theme,
+        theme.get_light(),
+        settings.view.high_contrast,
+        settings.view.colorblind_safe,
+    );
+    if crate::palette::set_active(palette) {
+        crate::render::bump_generation();
+    }
     crate::render::set_colorblind_safe(settings.view.colorblind_safe);
     theme.set_calm_wave(settings.view.calm_waveform);
     theme.set_touch_mode(settings.view.touch_layout);

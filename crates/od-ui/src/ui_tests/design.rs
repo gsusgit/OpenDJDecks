@@ -114,150 +114,58 @@ fn contrast(a: &str, b: &str) -> f64 {
     (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
 }
 
-/// Evaluates a colour expression of `tokens.slint` for the given switches:
-/// `#HEX`, `name` (another token) or `cond ? a : b` with parentheses.
-fn eval(expr: &str, flags: &BTreeMap<&str, bool>, tokens: &BTreeMap<String, String>) -> String {
-    let e = expr.trim();
-    if let Some(inner) = unwrap_parens(e) {
-        return eval(inner, flags, tokens);
-    }
-    if let Some((cond, a, b)) = split_ternary(e) {
-        return if truth(cond, flags) {
-            eval(a, flags, tokens)
-        } else {
-            eval(b, flags, tokens)
-        };
-    }
-    if e.starts_with('#') {
-        return e[..7].to_string();
-    }
-    let e = e.strip_prefix("root.").unwrap_or(e);
-    eval(
-        tokens.get(e).unwrap_or_else(|| panic!("unknown token {e}")),
-        flags,
-        tokens,
-    )
-}
-
-fn truth(cond: &str, flags: &BTreeMap<&str, bool>) -> bool {
-    let c = cond.trim();
-    if let Some(rest) = c.strip_prefix('!') {
-        return !truth(rest, flags);
-    }
-    flags[c]
-}
-
-fn unwrap_parens(e: &str) -> Option<&str> {
-    if !e.starts_with('(') || !e.ends_with(')') {
-        return None;
-    }
-    let mut depth = 0;
-    for (i, ch) in e.char_indices() {
-        match ch {
-            '(' => depth += 1,
-            ')' => {
-                depth -= 1;
-                if depth == 0 && i != e.len() - 1 {
-                    return None;
-                }
-            }
-            _ => {}
-        }
-    }
-    Some(&e[1..e.len() - 1])
-}
-
-fn split_ternary(e: &str) -> Option<(&str, &str, &str)> {
-    let mut depth = 0;
-    let mut q = None;
-    let mut nest = 0;
-    for (i, ch) in e.char_indices() {
-        match ch {
-            '(' => depth += 1,
-            ')' => depth -= 1,
-            '?' if depth == 0 => {
-                if q.is_none() {
-                    q = Some(i);
-                } else {
-                    nest += 1;
-                }
-            }
-            ':' if depth == 0 => {
-                if nest > 0 {
-                    nest -= 1;
-                } else {
-                    let q = q?;
-                    return Some((&e[..q], &e[q + 1..i], &e[i + 1..]));
-                }
-            }
-            _ => {}
-        }
-    }
-    None
-}
-
-/// The colour tokens of `tokens.slint`.
-fn colour_tokens() -> BTreeMap<String, String> {
-    let src = std::fs::read_to_string(ui_dir().join("tokens.slint")).unwrap();
-    let mut out = BTreeMap::new();
-    for line in src.lines() {
-        let line = strip_comment(line).trim();
-        if let Some(rest) = line.strip_prefix("out property <color> ") {
-            if let Some((name, value)) = rest.split_once(':') {
-                out.insert(
-                    name.trim().to_string(),
-                    value.trim().trim_end_matches(';').to_string(),
-                );
-            }
-        }
-    }
-    out
-}
-
-fn palettes() -> Vec<BTreeMap<&'static str, bool>> {
-    let mut all = vec![];
-    for light in [false, true] {
-        for hc in [false, true] {
-            for cb in [false, true] {
-                all.push(BTreeMap::from([
-                    ("light", light),
-                    ("high-contrast", hc),
-                    ("colorblind-safe", cb),
-                ]));
-            }
-        }
-    }
-    all
-}
-
-const SURFACES: [&str; 4] = ["ground", "ground-band", "plate", "plate-raised"];
-const TONES: [&str; 7] = ["w405", "w436", "w486", "w546", "w589", "w615", "w656"];
-
 /// Each ink reaches 4.5:1 on every surface it may sit on, in every
-/// palette; so does the ink on anything filled in a tone.
+/// built-in palette; so does the ink on anything filled in a tone.
 #[test]
 fn contrast_table_holds_in_every_palette() {
-    let tokens = colour_tokens();
     let mut problems = vec![];
-    for flags in palettes() {
-        for ink in ["bone", "bone-2", "bone-3"] {
-            for surface in SURFACES {
-                let c = contrast(&eval(ink, &flags, &tokens), &eval(surface, &flags, &tokens));
-                if c < 4.5 {
-                    problems.push(format!("{ink} on {surface} {flags:?}: {c:.2}"));
+    for id in crate::palette::IDS {
+        for light in [false, true] {
+            for high_contrast in [false, true] {
+                for colorblind in [false, true] {
+                    let p = crate::palette::resolve(id, light, high_contrast, colorblind);
+                    let hex = |c: crate::palette::Rgb| c.css();
+                    let surfaces = [
+                        ("ground", p.ground),
+                        ("ground-band", p.ground_band),
+                        ("plate", p.plate),
+                        ("plate-raised", p.plate_raised),
+                    ];
+                    for (ink_name, ink) in [("bone", p.bone), ("bone-2", p.bone_2), ("bone-3", p.bone_3)] {
+                        for (surface_name, surface) in surfaces {
+                            let c = contrast(&hex(ink), &hex(surface));
+                            if c < 4.5 {
+                                problems.push(format!(
+                                    "{id} light={light} hc={high_contrast} cb={colorblind}: {ink_name} on {surface_name} {c:.2}"
+                                ));
+                            }
+                        }
+                    }
+                    for (tone_name, tone) in [
+                        ("w405", p.w405),
+                        ("w436", p.w436),
+                        ("w486", p.w486),
+                        ("w546", p.w546),
+                        ("w589", p.w589),
+                        ("w615", p.w615),
+                        ("w656", p.w656),
+                    ] {
+                        let c = contrast(&hex(p.ground), &hex(tone));
+                        if c < 4.5 {
+                            problems.push(format!(
+                                "{id} light={light} hc={high_contrast} cb={colorblind}: ground on {tone_name} {c:.2}"
+                            ));
+                        }
+                    }
+                    for (fill_name, fill) in [("bone", p.bone), ("bone-2", p.bone_2)] {
+                        let c = contrast(&hex(p.ground), &hex(fill));
+                        if c < 4.5 {
+                            problems.push(format!(
+                                "{id} light={light} hc={high_contrast} cb={colorblind}: ground on {fill_name} {c:.2}"
+                            ));
+                        }
+                    }
                 }
-            }
-        }
-        for tone in TONES {
-            let c = contrast(&eval("ground", &flags, &tokens), &eval(tone, &flags, &tokens));
-            if c < 4.5 {
-                problems.push(format!("ground on {tone} {flags:?}: {c:.2}"));
-            }
-        }
-        for fill in ["bone", "bone-2"] {
-            let c = contrast(&eval("ground", &flags, &tokens), &eval(fill, &flags, &tokens));
-            if c < 4.5 {
-                problems.push(format!("ground on {fill} {flags:?}: {c:.2}"));
             }
         }
     }
