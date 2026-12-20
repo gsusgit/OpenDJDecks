@@ -29,7 +29,7 @@ fn ms(t: Instant, n: u64) -> Instant {
 }
 
 /// (deck 1 offset, deck 2 offset, dim, full) of the transport lights.
-const LIGHTS: [(usize, usize, u8, u8); 20] = [
+const LIGHTS: [(usize, usize, u8, u8); 21] = [
     (0x0D, 0x2B, 0x48, 0x4A), // SHIFT, white
     (0x0E, 0x2C, 0x2C, 0x2E), // SYNC, blue
     (0x0F, 0x2D, 0x2C, 0x2E), // MASTER, blue
@@ -37,6 +37,7 @@ const LIGHTS: [(usize, usize, u8, u8); 20] = [
     (0x1D, 0x3B, 0x2C, 0x2E), // CUE, blue
     (0x1E, 0x3C, 0x1C, 0x1E), // PLAY, green
     (0x40, 0x44, 0x48, 0x4A), // headphone cue, white
+    (0x3F, 0x43, 0x14, 0x16), // filter FX, yellow dim / full
     (0x09, 0x27, 0x04, 0x06), // FLX, red
     (0x0A, 0x28, 0x04, 0x06), // REV, red
     (0x11, 0x2F, 0x2C, 0x2E), // HOTCUE mode, blue
@@ -50,6 +51,15 @@ const LIGHTS: [(usize, usize, u8, u8); 20] = [
     (0x04, 0x22, 0x0C, 0x0E), // FX Echo Out (unit 1 / 2), orange
     (0x07, 0x25, 0x2C, 0x2E), // PREVIEW (browser), blue
     (0x08, 0x26, 0x2C, 0x2E), // VIEW (maximize library), blue
+];
+
+/// FILTER and Channel FX 1-4: (offset, dim). Full colours are in the mapping.
+const CHANNEL_FX_LIGHTS: [(usize, u8); 5] = [
+    (0x49, 0x0C), // FILTER, orange
+    (0x45, 0x04), // 1, red
+    (0x46, 0x20), // 2, Mixxx green
+    (0x47, 0x2C), // 3, blue
+    (0x48, 0x14), // 4, yellow
 ];
 
 #[test]
@@ -67,8 +77,12 @@ fn first_report_is_whole_and_every_light_dim() {
     }
     // JOG shows CD mode: lit while the vinyl state is off (here: unknown).
     assert_eq!((r[0x0C], r[0x2A]), (0x2E, 0x2E), "JOG full");
+    for (offset, dim) in CHANNEL_FX_LIGHTS {
+        assert_eq!(r[offset], dim, "Channel FX offset 0x{offset:02X}");
+    }
     let mut lit = LIGHTS.iter().flat_map(|l| [l.0, l.1]).collect::<Vec<_>>();
     lit.extend([0x0C, 0x2A]);
+    lit.extend(CHANNEL_FX_LIGHTS.iter().map(|l| l.0));
     for (i, b) in r.iter().enumerate().skip(1) {
         if !lit.contains(&i) {
             assert_eq!(*b, 0, "unmapped byte 0x{i:02X} stays off");
@@ -102,6 +116,7 @@ fn feedback_lights_full_and_is_rate_limited() {
     assert_eq!(out.len(), 1, "several changes, one report");
     let r = &out[0];
     assert_eq!((r[0x2C], r[0x2D], r[0x10], r[0x44]), (0x2E, 0x2E, 0x2E, 0x4A));
+    assert_eq!((r[0x3F], r[0x43]), (0x14, 0x14), "filter FX still dim");
     // The same values again: nothing to write.
     s.feedback(&ControlFeedback::deck_led(1, DeckElement::Play, true));
     assert!(s.poll_hid_output(ms(t, 100)).is_empty());
@@ -250,6 +265,54 @@ fn tt_and_jog_show_the_jog_mode() {
     let r = &s.poll_hid_output(ms(t, 30))[0];
     assert_eq!((r[0x0B], r[0x0C]), (0x2E, 0x2C), "deck 1 vinyl: TT full, JOG dim");
     assert_eq!((r[0x29], r[0x2A]), (0x2C, 0x2E), "deck 2 CD: TT dim, JOG full");
+}
+
+#[test]
+fn filter_fx_lights_follow_channel_fx() {
+    let mut s = mx2();
+    let t = Instant::now();
+    s.poll_hid_output(t);
+    let fx = |channel, on| {
+        ControlFeedback::led(
+            FeedbackTarget::Mixer {
+                channel,
+                element: MixerElement::ChannelFx,
+            },
+            on,
+        )
+    };
+    s.feedback(&fx(1, true));
+    s.feedback(&fx(2, false));
+    let r = &s.poll_hid_output(ms(t, 30))[0];
+    assert_eq!((r[0x3F], r[0x43]), (0x16, 0x14), "channel 1 on, channel 2 off");
+    s.feedback(&fx(1, false));
+    s.feedback(&fx(2, true));
+    let r = &s.poll_hid_output(ms(t, 60))[0];
+    assert_eq!((r[0x3F], r[0x43]), (0x14, 0x16), "channel 1 off, channel 2 on");
+}
+
+#[test]
+fn channel_fx_mode_lights_follow_filter_and_slots() {
+    let mut s = mx2();
+    let t = Instant::now();
+    s.poll_hid_output(t);
+    s.feedback(&ControlFeedback::led(FeedbackTarget::ChannelFxFilter, true));
+    for slot in 1..=4 {
+        s.feedback(&ControlFeedback::led(FeedbackTarget::ChannelFxSlot(slot), false));
+    }
+    let r = &s.poll_hid_output(ms(t, 30))[0];
+    assert_eq!(r[0x49], 0x0E, "FILTER full in filter mode");
+    assert_eq!(&r[0x45..=0x48], &[0x04, 0x20, 0x2C, 0x14], "slots dim");
+    s.feedback(&ControlFeedback::led(FeedbackTarget::ChannelFxFilter, false));
+    s.feedback(&ControlFeedback::led(FeedbackTarget::ChannelFxSlot(2), true));
+    let r = &s.poll_hid_output(ms(t, 60))[0];
+    assert_eq!(r[0x49], 0x0C, "FILTER dim in effect mode");
+    assert_eq!(r[0x46], 0x22, "slot 2 full Mixxx green");
+    assert_eq!((r[0x45], r[0x47], r[0x48]), (0x04, 0x2C, 0x14), "the other slots dim");
+    s.feedback(&ControlFeedback::led(FeedbackTarget::ChannelFxSlot(2), false));
+    s.feedback(&ControlFeedback::led(FeedbackTarget::ChannelFxSlot(1), true));
+    let r = &s.poll_hid_output(ms(t, 90))[0];
+    assert_eq!((r[0x45], r[0x46]), (0x06, 0x20), "slot 1 full red");
 }
 
 #[test]

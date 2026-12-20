@@ -370,6 +370,12 @@ pub(crate) fn handle_action(app: &App, action: ControlAction) {
                     return;
                 }
                 MixerAction::ChannelFx(v) => ChannelCommand::SetChannelFxAmount(v),
+                MixerAction::ChannelFxToggle => {
+                    let on = engine::snapshot(app)
+                        .map(|s| s.channels[c].channel_fx_enabled)
+                        .unwrap_or(true);
+                    ChannelCommand::SetChannelFxEnabled(!on)
+                }
                 MixerAction::EqKill(band) => {
                     crate::mixer::toggle_kill(app, c, band.index());
                     return;
@@ -443,6 +449,8 @@ pub(crate) fn handle_action(app: &App, action: ControlAction) {
             // One button cycles through the effects (two-deck controllers).
             ChannelFxAction::Next | ChannelFxAction::Toggle => fx::step_channel_fx(app, 1),
             ChannelFxAction::Part(p) => fx::toggle_channel_fx_part(app, stem_of(p)),
+            ChannelFxAction::FilterToggle => fx::toggle_channel_fx_filter(app),
+            ChannelFxAction::Slot(slot) => fx::select_channel_fx_slot(app, slot),
         },
         ControlAction::Sampler(a) => sampler_action(app, a),
         ControlAction::Ignored => {}
@@ -489,7 +497,8 @@ fn pattern_player_action(app: &App, u: usize, action: PatternPlayerAction) {
 
 /// Channel FX index (settings order) of a mapping name.
 pub(crate) fn channel_fx_by_name(name: &str) -> Option<usize> {
-    crate::settings::CHANNEL_FX.iter().position(|n| *n == name)
+    let key = crate::fx::channel_fx_key(name);
+    crate::settings::CHANNEL_FX.iter().position(|n| *n == key)
 }
 
 /// A Tempo FX unit's controls (FX section of the controller).
@@ -836,7 +845,14 @@ pub(crate) fn feedback(app: &App) {
     if app.controller.borrow().manager.is_none() {
         return;
     }
-    let channel_fx = app.state.borrow().settings.perform.channel_fx.clone();
+    let (channel_fx, channel_fx_slots, channel_fx_slot) = {
+        let s = app.state.borrow();
+        (
+            s.settings.perform.channel_fx.clone(),
+            s.settings.perform.channel_fx_slots.clone(),
+            s.settings.perform.channel_fx_slot,
+        )
+    };
     let (deck_time, notation) = {
         let st = app.state.borrow();
         (st.settings.view.deck_time.clone(), st.settings.key_notation())
@@ -972,6 +988,16 @@ pub(crate) fn feedback(app: &App) {
                 state.channels[d].cue,
             ),
         );
+        ctrl.send_feedback(
+            None,
+            ControlFeedback::led(
+                FeedbackTarget::Mixer {
+                    channel: deck,
+                    element: MixerElement::ChannelFx,
+                },
+                state.channels[d].channel_fx_enabled,
+            ),
+        );
     }
     for u in 0..TEMPO_FX_UNITS {
         let unit = u as u8 + 1;
@@ -1021,7 +1047,24 @@ pub(crate) fn feedback(app: &App) {
     for name in crate::settings::CHANNEL_FX {
         ctrl.send_feedback(
             None,
-            ControlFeedback::led(FeedbackTarget::ChannelFx(name.to_string()), name == channel_fx),
+            ControlFeedback::led(
+                FeedbackTarget::ChannelFx(name.to_string()),
+                crate::fx::channel_fx_key(name) == crate::fx::channel_fx_key(&channel_fx),
+            ),
+        );
+    }
+    ctrl.send_feedback(
+        None,
+        ControlFeedback::led(
+            FeedbackTarget::ChannelFxFilter,
+            fx::channel_fx_filter_lit(&channel_fx),
+        ),
+    );
+    let active_slot = fx::matching_channel_fx_slot(&channel_fx, &channel_fx_slots, channel_fx_slot);
+    for slot in 1..=4 {
+        ctrl.send_feedback(
+            None,
+            ControlFeedback::led(FeedbackTarget::ChannelFxSlot(slot), active_slot == Some(slot)),
         );
     }
     // Every channel's Channel FX goes on the same part (fx::toggle_channel_fx_part).
@@ -1195,6 +1238,8 @@ mod tests {
             assert!(channel_fx_by_name(n).is_some(), "{n}");
         }
         assert_eq!(channel_fx_by_name("laser"), None);
+        assert_eq!(channel_fx_by_name("smart"), channel_fx_by_name("auto"));
+        assert!(channel_fx_by_name("smart").is_some());
         // Every Tempo FX name of that mapping resolves to an effect.
         for n in [
             "low_cut_echo",

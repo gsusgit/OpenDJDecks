@@ -472,6 +472,40 @@ fn every_channel_fx_runs_and_returns_to_dry() {
     }
 }
 
+/// Off leaves the channel dry and keeps the knob; on brings that knob back.
+#[test]
+fn channel_fx_off_keeps_the_knob_and_goes_dry() {
+    let mut wet = rich_rig();
+    let mut dry = rich_rig();
+    color(&mut wet, 0, ChannelCommand::SetChannelFx(ChannelFxKind::Filter));
+    color(&mut wet, 0, ChannelCommand::SetChannelFxAmount(-0.8));
+    let a = dry.render(80);
+    let b = wet.render(80);
+    assert!(
+        max_abs_diff(&a[BLOCK * 40..], &b[BLOCK * 40..]) > 0.01,
+        "filter audible"
+    );
+    color(&mut wet, 0, ChannelCommand::SetChannelFxEnabled(false));
+    color(&mut wet, 0, ChannelCommand::SetChannelFxAmount(-0.4));
+    dry.render(40);
+    wet.render(40);
+    let a = dry.render(40);
+    let b = wet.render(40);
+    let ch = wet.state().channels[0];
+    assert!((ch.channel_fx_amount + 0.4).abs() < 1e-6, "knob kept");
+    assert!(!ch.channel_fx_enabled);
+    assert_eq!(a, b, "dry while off");
+    color(&mut wet, 0, ChannelCommand::SetChannelFxEnabled(true));
+    dry.render(40);
+    wet.render(40);
+    let a = dry.render(40);
+    let b = wet.render(40);
+    let ch = wet.state().channels[0];
+    assert!(ch.channel_fx_enabled);
+    assert!((ch.channel_fx_amount + 0.4).abs() < 1e-6);
+    assert!(max_abs_diff(&a, &b) > 0.01, "filter back");
+}
+
 #[test]
 fn dub_echo_tail_rings_after_the_knob_returns() {
     let mut rig = Rig::new(2);

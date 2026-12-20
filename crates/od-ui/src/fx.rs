@@ -131,9 +131,14 @@ pub(crate) fn kind_from_name(name: &str) -> Option<TempoFxKind> {
     })
 }
 
+/// Settings name of Auto Channel FX. Older stores wrote `"auto"`.
+pub(crate) fn channel_fx_key(name: &str) -> &str {
+    if name == "auto" { "smart" } else { name }
+}
+
 /// Settings name → engine Channel FX (unknown names: filter).
 pub(crate) fn channel_fx_kind(name: &str) -> ChannelFxKind {
-    match name {
+    match channel_fx_key(name) {
         "echo" => ChannelFxKind::Echo,
         "noise" => ChannelFxKind::Noise,
         "space" => ChannelFxKind::Space,
@@ -141,7 +146,7 @@ pub(crate) fn channel_fx_kind(name: &str) -> ChannelFxKind {
         "pitch" => ChannelFxKind::Pitch,
         "dub_echo" => ChannelFxKind::DubEcho,
         "sweep" => ChannelFxKind::Sweep,
-        "auto" => ChannelFxKind::Auto,
+        "smart" => ChannelFxKind::Auto,
         _ => ChannelFxKind::Filter,
     }
 }
@@ -158,7 +163,7 @@ pub(crate) fn channel_fx_name(kind: ChannelFxKind) -> &'static str {
         ChannelFxKind::Pitch => "pitch",
         ChannelFxKind::DubEcho => "dub_echo",
         ChannelFxKind::Sweep => "sweep",
-        ChannelFxKind::Auto => "auto",
+        ChannelFxKind::Auto => "smart",
     }
 }
 
@@ -194,7 +199,33 @@ pub(crate) fn kind_name(kind: TempoFxKind) -> &'static str {
 
 /// Index of a Channel FX name in [`CHANNEL_FX`] (the panel order).
 pub(crate) fn channel_fx_index(name: &str) -> usize {
-    CHANNEL_FX.iter().position(|n| *n == name).unwrap_or(0)
+    let key = channel_fx_key(name);
+    CHANNEL_FX.iter().position(|n| *n == key).unwrap_or(0)
+}
+
+/// FILTER is lit while the CH FX knobs drive the filter.
+pub(crate) fn channel_fx_filter_lit(name: &str) -> bool {
+    channel_fx_kind(name) == ChannelFxKind::Filter
+}
+
+/// Slot 1–4 whose effect is `name`. Prefers `last` when that slot still
+/// matches; otherwise the first match. Filter lights no slot.
+pub(crate) fn matching_channel_fx_slot(name: &str, slots: &[String], last: u8) -> Option<u8> {
+    if channel_fx_filter_lit(name) {
+        return None;
+    }
+    let key = channel_fx_key(name);
+    let last = last.clamp(1, 4);
+    if slots
+        .get((last - 1) as usize)
+        .is_some_and(|s| channel_fx_key(s) == key)
+    {
+        return Some(last);
+    }
+    slots
+        .iter()
+        .position(|s| channel_fx_key(s) == key)
+        .map(|i| i as u8 + 1)
 }
 
 /// Target → panel channel number (0 = master).
@@ -617,9 +648,16 @@ pub(crate) fn set_xy_mode(app: &App, u: usize, on: bool) {
 /// Selects the Channel FX of the CH FX knobs (index into [`CHANNEL_FX`]).
 pub(crate) fn select_channel_fx(app: &App, index: usize) {
     let name = CHANNEL_FX[index.min(CHANNEL_FX.len() - 1)];
-    app.state
-        .borrow_mut()
-        .change_settings(|s| s.perform.channel_fx = name.to_string());
+    app.state.borrow_mut().change_settings(|s| {
+        s.perform.channel_fx = name.to_string();
+        if let Some(slot) = matching_channel_fx_slot(
+            name,
+            &s.perform.channel_fx_slots,
+            s.perform.channel_fx_slot,
+        ) {
+            s.perform.channel_fx_slot = slot;
+        }
+    });
     app.ui.set_channel_fx(index as i32);
     engine::ensure_engine(app);
     for c in 0..decks::DECKS {
@@ -628,6 +666,41 @@ pub(crate) fn select_channel_fx(app: &App, index: usize) {
             Command::Channel(c, ChannelCommand::SetChannelFx(channel_fx_kind(name))),
         );
     }
+}
+
+/// FILTER: from the filter, the last slot; from an effect, the filter.
+/// The last slot stays remembered.
+pub(crate) fn toggle_channel_fx_filter(app: &App) {
+    let (filter, slot) = {
+        let s = app.state.borrow();
+        (
+            channel_fx_filter_lit(&s.settings.perform.channel_fx),
+            s.settings.perform.channel_fx_slot,
+        )
+    };
+    if filter {
+        select_channel_fx_slot(app, slot);
+    } else {
+        select_channel_fx(app, 0);
+    }
+}
+
+/// Slot 1–4: that slot's Channel FX, and remember the slot.
+pub(crate) fn select_channel_fx_slot(app: &App, slot: u8) {
+    let slot = slot.clamp(1, 4);
+    let name = app
+        .state
+        .borrow()
+        .settings
+        .perform
+        .channel_fx_slots
+        .get((slot - 1) as usize)
+        .cloned()
+        .unwrap_or_else(|| crate::settings::CHANNEL_FX_SLOTS[(slot - 1) as usize].to_string());
+    app.state
+        .borrow_mut()
+        .change_settings(|s| s.perform.channel_fx_slot = slot);
+    select_channel_fx(app, channel_fx_index(&name));
 }
 
 /// The part the Channel FX goes on after pressing `part`'s button: that
@@ -944,7 +1017,31 @@ mod tests {
             assert_eq!(channel_fx_index(n), i);
         }
         assert_eq!(channel_fx_kind("sweep"), ChannelFxKind::Sweep);
+        assert_eq!(channel_fx_kind("smart"), ChannelFxKind::Auto);
+        assert_eq!(channel_fx_kind("auto"), ChannelFxKind::Auto);
+        assert_eq!(channel_fx_name(ChannelFxKind::Auto), "smart");
+        assert_eq!(channel_fx_index("auto"), channel_fx_index("smart"));
         assert_eq!(channel_fx_kind("nope"), ChannelFxKind::Filter);
+    }
+
+    #[test]
+    fn channel_fx_slots_prefer_the_last_match() {
+        let slots = vec![
+            "echo".into(),
+            "echo".into(),
+            "space".into(),
+            "sweep".into(),
+        ];
+        assert_eq!(matching_channel_fx_slot("filter", &slots, 1), None);
+        assert!(channel_fx_filter_lit("filter"));
+        assert!(!channel_fx_filter_lit("echo"));
+        assert_eq!(matching_channel_fx_slot("echo", &slots, 2), Some(2));
+        assert_eq!(matching_channel_fx_slot("echo", &slots, 3), Some(1));
+        assert_eq!(matching_channel_fx_slot("space", &slots, 1), Some(3));
+        assert_eq!(matching_channel_fx_slot("noise", &slots, 1), None);
+        assert_eq!(matching_channel_fx_slot("smart", &slots, 1), None);
+        let auto = vec!["smart".into(), "dub_echo".into(), "space".into(), "sweep".into()];
+        assert_eq!(matching_channel_fx_slot("auto", &auto, 1), Some(1));
     }
 
     #[test]

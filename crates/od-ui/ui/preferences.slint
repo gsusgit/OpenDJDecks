@@ -9,6 +9,7 @@ import { VLine, HLine } from "lines.slint";
 import { Caps, PlateButton, Field, Glyph, TipArea, TooltipState, KeyFocus } from "controls.slint";
 import { TooltipLayer } from "tooltip.slint";
 import { ComboBox } from "std-widgets.slint";
+import { FxNames } from "fx.slint";
 
 export struct KeyRow {
     // Empty for group headers.
@@ -483,6 +484,10 @@ export component PreferencesWindow inherits Window {
     in property <int> fader-curve;
     in property <int> crossfader-curve;
     in property <bool> auto-gain;
+    in property <int> channel-fx-1;
+    in property <int> channel-fx-2;
+    in property <int> channel-fx-3;
+    in property <int> channel-fx-4;
 
     // Analysis.
     in property <[string]> bpm-options;
@@ -879,6 +884,11 @@ export component PreferencesWindow inherits Window {
                         Row { label: @tr("Channel fader curve"); Choice { name: @tr("Channel fader curve"); accessible-id: "prefs.controller.fader-curve"; options: [@tr("LINEAR"), @tr("SMOOTH"), @tr("SHARP")]; selected: root.fader-curve; picked(i) => { root.choose("mixer.fader-curve", i); } } }
                         Row { label: @tr("Crossfader curve"); Choice { name: @tr("Crossfader curve"); accessible-id: "prefs.controller.crossfader-curve"; options: [@tr("CONSTANT POWER"), @tr("LINEAR"), @tr("CUT")]; selected: root.crossfader-curve; picked(i) => { root.choose("mixer.crossfader-curve", i); } } }
                         Row { label: @tr("Auto gain"); Switch { accessible-id: "prefs.controller.auto-gain"; label: @tr("Level tracks by their analysed loudness"); on: root.auto-gain; toggled(v) => { root.flag("mixer.auto-gain", v); } } }
+                        Row { label: @tr("CH FX 1"); ComboBox { accessible-id: "prefs.controller.channel-fx-1"; horizontal-stretch: 1; model: FxNames.color; current-index: root.channel-fx-1; selected => { root.choose("mixer.channel-fx-1", self.current-index); } } }
+                        Row { label: @tr("CH FX 2"); ComboBox { accessible-id: "prefs.controller.channel-fx-2"; horizontal-stretch: 1; model: FxNames.color; current-index: root.channel-fx-2; selected => { root.choose("mixer.channel-fx-2", self.current-index); } } }
+                        Row { label: @tr("CH FX 3"); ComboBox { accessible-id: "prefs.controller.channel-fx-3"; horizontal-stretch: 1; model: FxNames.color; current-index: root.channel-fx-3; selected => { root.choose("mixer.channel-fx-3", self.current-index); } } }
+                        Row { label: @tr("CH FX 4"); ComboBox { accessible-id: "prefs.controller.channel-fx-4"; horizontal-stretch: 1; model: FxNames.color; current-index: root.channel-fx-4; selected => { root.choose("mixer.channel-fx-4", self.current-index); } } }
+                        Note { text: @tr("CH FX 1–4 are the four Channel FX buttons. FILTER puts the knobs back on the filter."); }
                         Note { text: @tr("Deck and mixer settings apply at once and every time audio starts."); }
                         Heading { a11y: "prefs.controller.guided-setup"; text: @tr("Guided setup"); }
                         HorizontalLayout {

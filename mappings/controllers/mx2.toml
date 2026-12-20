@@ -33,15 +33,20 @@
 # STEM and FLUX LOOP pad mode buttons (HOT CUE, STEMS, ROLL), key lock,
 # REV, FLX, the jog mode buttons (TT: vinyl, JOG: CD) and the FX 1 / FX 2
 # keys under each TRIM (Tempo FX unit on this channel, again: back to
-# master) and each deck's FX section (deck 1: Tempo FX unit 1, deck 2: unit
-# 2): knob 1 dry/wet, knob 2 PARAM, button 1 ON, buttons 2 / 3 beat down /
-# up (with shift: previous / next effect), button 4 Echo Out while held,
+# master), the FX key under each filter knob (Channel FX on / off, the
+# knob stays), FILTER (filter or the last Channel FX slot), Channel FX
+# 1-4 (slots, default ECHO, DUB ECHO, SPACE, SWEEP) and each deck's FX
+# section (deck 1: Tempo FX unit 1, deck 2: unit 2): knob 1 dry/wet,
+# knob 2 PARAM, button 1 ON, buttons 2 / 3 beat down / up (with shift:
+# previous / next effect), button 4 Echo Out while held,
 # and the keys around each browser encoder: VIEW enlarges the browser and
 # PREVIEW plays the selected track in the preview deck (FAV and the star
 # stay unmapped).
 # Lights (output report 0x80): PLAY, CUE, SYNC, MASTER, KEYLOCK, SHIFT,
 # the headphone cue keys, REV, FLX, the four pad mode buttons, TT / JOG,
-# the FX 1 / FX 2 keys, FX ON and FX button 4 (Echo Out), VIEW and PREVIEW
+# the FX 1 / FX 2 keys, the filter FX keys (yellow, dim off / full on),
+# FILTER (orange) and Channel FX 1-4 (red, Mixxx green 0x20/0x22, blue,
+# yellow), FX ON and FX button 4 (Echo Out), VIEW and PREVIEW
 # around the browser encoders, dim when off and
 # full when on; the pads in the deck's pad mode (HOT CUE: set cues blue,
 # empty dim white; ROLL: dim green, full while that roll plays; STEMS:
@@ -1022,6 +1027,16 @@ mask = 0x80
 deck = 1
 action = "mixer.cue"
 
+# FX under the filter knob [M]: Channel FX on / off. The knob stays.
+[[hid_input]]
+name = "Filter FX"
+report = 0x01
+byte = 0x08
+mask = 0x40
+deck = 1
+action = "mixer.channel_fx_toggle"
+verify = true
+
 [[hid_input]]
 name = "Trim"
 report = 0x02
@@ -1083,6 +1098,61 @@ byte = 0x09
 mask = 0x08
 deck = 2
 action = "mixer.cue"
+
+# FX under the filter knob [M]: Channel FX on / off. The knob stays.
+[[hid_input]]
+name = "Filter FX"
+report = 0x01
+byte = 0x09
+mask = 0x04
+deck = 2
+action = "mixer.channel_fx_toggle"
+verify = true
+
+# FILTER and Channel FX 1-4 [M]: filter mode, or one of the four slots.
+[[hid_input]]
+name = "FILTER"
+report = 0x01
+byte = 0x0A
+mask = 0x01
+action = "channel_fx.filter_toggle"
+verify = true
+
+[[hid_input]]
+name = "Channel FX 1"
+report = 0x01
+byte = 0x09
+mask = 0x10
+action = "channel_fx.slot"
+args = { slot = 1 }
+verify = true
+
+[[hid_input]]
+name = "Channel FX 2"
+report = 0x01
+byte = 0x09
+mask = 0x20
+action = "channel_fx.slot"
+args = { slot = 2 }
+verify = true
+
+[[hid_input]]
+name = "Channel FX 3"
+report = 0x01
+byte = 0x09
+mask = 0x40
+action = "channel_fx.slot"
+args = { slot = 3 }
+verify = true
+
+[[hid_input]]
+name = "Channel FX 4"
+report = 0x01
+byte = 0x09
+mask = 0x80
+action = "channel_fx.slot"
+args = { slot = 4 }
+verify = true
 
 [[hid_input]]
 name = "Crossfader"
@@ -1540,6 +1610,17 @@ on = 0x4A
 off = 0x48
 verify = true
 
+# Filter FX [M]: yellow, dim while the Channel FX is off, full while on.
+[[hid_output]]
+name = "Filter FX light"
+report = 0x80
+offset = 0x3F
+deck = 1
+target = "mixer.channel_fx"
+on = 0x16
+off = 0x14
+verify = true
+
 [[hid_output]]
 name = "Shift light"
 report = 0x80
@@ -1608,6 +1689,68 @@ deck = 2
 target = "mixer.cue"
 on = 0x4A
 off = 0x48
+verify = true
+
+# Filter FX [M]: yellow, dim while the Channel FX is off, full while on.
+[[hid_output]]
+name = "Filter FX light"
+report = 0x80
+offset = 0x43
+deck = 2
+target = "mixer.channel_fx"
+on = 0x16
+off = 0x14
+verify = true
+
+# FILTER and Channel FX 1-4 [M]: dim while inactive, full while selected.
+# Button 2 uses Mixxx green 0x20 / 0x22, not PLAY green.
+[[hid_output]]
+name = "FILTER light"
+report = 0x80
+offset = 0x49
+target = "channel_fx.filter"
+on = 0x0E
+off = 0x0C
+verify = true
+
+[[hid_output]]
+name = "Channel FX 1 light"
+report = 0x80
+offset = 0x45
+target = "channel_fx.slot"
+args = { slot = 1 }
+on = 0x06
+off = 0x04
+verify = true
+
+[[hid_output]]
+name = "Channel FX 2 light"
+report = 0x80
+offset = 0x46
+target = "channel_fx.slot"
+args = { slot = 2 }
+on = 0x22
+off = 0x20
+verify = true
+
+[[hid_output]]
+name = "Channel FX 3 light"
+report = 0x80
+offset = 0x47
+target = "channel_fx.slot"
+args = { slot = 3 }
+on = 0x2E
+off = 0x2C
+verify = true
+
+[[hid_output]]
+name = "Channel FX 4 light"
+report = 0x80
+offset = 0x48
+target = "channel_fx.slot"
+args = { slot = 4 }
+on = 0x16
+off = 0x14
 verify = true
 
 [[hid_output]]

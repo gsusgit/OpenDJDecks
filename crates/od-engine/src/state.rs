@@ -123,7 +123,7 @@ pub struct DeckState {
     pub start_on_beat: Option<f64>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ChannelState {
     /// Pre-fader (post trim/EQ/channel FX) meter.
     pub meter: MeterReading,
@@ -135,6 +135,9 @@ pub struct ChannelState {
     pub eq_kill: [bool; 3],
     pub channel_fx: ChannelFxKind,
     pub channel_fx_amount: f32,
+    /// Channel FX on. Off: the channel is dry and [`Self::channel_fx_amount`]
+    /// keeps the knob.
+    pub channel_fx_enabled: bool,
     /// The part the Channel FX is on, if one ([`crate::ChannelCommand::SetChannelFxPart`]).
     pub channel_fx_part: Option<crate::stems::Stem>,
     pub xf_assign: XfAssign,
@@ -146,6 +149,28 @@ pub struct ChannelState {
     /// Linear gain from this channel to the master bus (fader × crossfader ×
     /// master level), used by the audible-track logic.
     pub gain_to_master: f32,
+}
+
+impl Default for ChannelState {
+    fn default() -> Self {
+        Self {
+            meter: MeterReading::default(),
+            fader: 0.0,
+            trim_db: 0.0,
+            auto_gain: false,
+            eq: [0.0; 3],
+            eq_kill: [false; 3],
+            channel_fx: ChannelFxKind::default(),
+            channel_fx_amount: 0.0,
+            channel_fx_enabled: true,
+            channel_fx_part: None,
+            xf_assign: XfAssign::default(),
+            cue: false,
+            cut_in: false,
+            hold_fx: HoldFxState::default(),
+            gain_to_master: 0.0,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

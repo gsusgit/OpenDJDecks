@@ -2521,6 +2521,31 @@ msgctxt "PreferencesWindow"
 msgid "Level tracks by their analysed loudness"
 msgstr "Tracks nach ihrer analysierten Lautheit angleichen"
 
+#: ui/preferences.slint:887
+msgctxt "PreferencesWindow"
+msgid "CH FX 1"
+msgstr "CH FX 1"
+
+#: ui/preferences.slint:888
+msgctxt "PreferencesWindow"
+msgid "CH FX 2"
+msgstr "CH FX 2"
+
+#: ui/preferences.slint:889
+msgctxt "PreferencesWindow"
+msgid "CH FX 3"
+msgstr "CH FX 3"
+
+#: ui/preferences.slint:890
+msgctxt "PreferencesWindow"
+msgid "CH FX 4"
+msgstr "CH FX 4"
+
+#: ui/preferences.slint:891
+msgctxt "PreferencesWindow"
+msgid "CH FX 1–4 are the four Channel FX buttons. FILTER puts the knobs back on the filter."
+msgstr "CH FX 1–4 sind die vier Channel-FX-Tasten. FILTER legt die Regler wieder auf den Filter."
+
 #: ui/preferences.slint:453
 msgctxt "PreferencesWindow"
 msgid "Deck and mixer settings apply at once and every time audio starts."

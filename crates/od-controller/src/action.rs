@@ -416,6 +416,8 @@ pub enum MixerAction {
     EqLow(f32),
     /// Channel FX knob, -1.0..=1.0.
     ChannelFx(f32),
+    /// Channel FX on / off. The knob stays where it is.
+    ChannelFxToggle,
     Fader(f32),
     CueToggle,
     CrossfaderAssign(CrossfaderSide),
@@ -505,6 +507,10 @@ pub enum ChannelFxAction {
     /// Puts the Channel FX of every channel on one part of its track, or
     /// back on the whole channel when it is on that part already.
     Part(StemPart),
+    /// FILTER: knobs on the filter, or back on the last Channel FX slot.
+    FilterToggle,
+    /// Slot 1–4: that Channel FX, remembered as the last slot.
+    Slot(u8),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
