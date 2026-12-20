@@ -12241,6 +12241,36 @@ msgstr "Im Netz nach dem suchen, was im Feld steht"
 
 #: ui/soulseek.slint
 msgctxt "SoulseekPage"
+msgid "RECENT"
+msgstr "ZULETZT"
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
+msgid "Previous searches"
+msgstr "Frühere Suchen"
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
+msgid "No previous searches"
+msgstr "Keine früheren Suchen"
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
+msgid "STOP"
+msgstr "STOPP"
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
+msgid "Stop this search and keep the files already found"
+msgstr "Diese Suche stoppen und die schon gefundenen Dateien behalten"
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
+msgid "Sort by this column"
+msgstr "Nach dieser Spalte sortieren"
+
+#: ui/soulseek.slint
+msgctxt "SoulseekPage"
 msgid "Only FLAC files"
 msgstr "Nur FLAC-Dateien"
 

@@ -170,12 +170,20 @@ export component AppWindow inherits Window {
     // Where the search stands (soulseek::search_state): the line's colour,
     // the empty page's words and SEARCH waiting armed after a handoff.
     in property <string> soulseek-search-state: "idle";
+    // Previous searches, newest first: the RECENT select reuses them.
+    in property <[string]> soulseek-history;
+    // Results sort: column id ("" = arrival order) and its direction.
+    in property <string> soulseek-sort-column;
+    in property <bool> soulseek-sort-descending;
     // Downloads: still under way, finished or failed (CLEAR COMPLETED's
     // lines), and the line under the Downloads title.
     in property <int> soulseek-active;
     in property <int> soulseek-finished;
     in property <string> soulseek-downloads-line;
     callback soulseek-search();
+    callback soulseek-stop();
+    callback soulseek-pick-history(string);
+    callback soulseek-sort(string);
     callback soulseek-set-filter(string, bool);
     callback soulseek-select-row(int);
     // Soulseek downloads: the transfers this app started.
@@ -1527,7 +1535,13 @@ export component AppWindow inherits Window {
                             flac: root.soulseek-flac;
                             kbps: root.soulseek-kbps;
                             state: root.soulseek-search-state;
+                            history: root.soulseek-history;
+                            sort-column: root.soulseek-sort-column;
+                            sort-descending: root.soulseek-sort-descending;
                             search => { root.soulseek-search(); }
+                            stop => { root.soulseek-stop(); }
+                            pick-history(q) => { root.soulseek-pick-history(q); }
+                            sort(c) => { root.soulseek-sort(c); }
                             set-filter(f, v) => { root.soulseek-set-filter(f, v); }
                             select-row(i) => { root.soulseek-select-row(i); }
                             download => { root.soulseek-download(); }

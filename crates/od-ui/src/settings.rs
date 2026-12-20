@@ -67,7 +67,12 @@ pub struct SoulseekSettings {
     pub download_dir: String,
     /// Start `soulseek-rs daemon` with the app when it is not running.
     pub auto_start: bool,
+    /// Recent search queries, newest first (at most [`SOULSEEK_HISTORY`]).
+    pub recent_searches: Vec<String>,
 }
+
+/// How many Soulseek searches the page keeps to reuse.
+pub const SOULSEEK_HISTORY: usize = 20;
 
 impl Default for SoulseekSettings {
     fn default() -> Self {
@@ -75,8 +80,38 @@ impl Default for SoulseekSettings {
             socket: String::new(),
             download_dir: String::new(),
             auto_start: true,
+            recent_searches: Vec::new(),
         }
     }
+}
+
+/// Puts `query` at the front of the Soulseek history: trimmed, unique, newest
+/// first, and never longer than [`SOULSEEK_HISTORY`]. Empty queries are ignored.
+pub fn remember_soulseek_search(history: &mut Vec<String>, query: &str) {
+    let q = query.trim();
+    if q.is_empty() {
+        return;
+    }
+    history.retain(|s| s != q);
+    history.insert(0, q.to_string());
+    history.truncate(SOULSEEK_HISTORY);
+}
+
+/// Trims, drops blanks and duplicates, and caps the stored Soulseek history.
+/// The stored order (newest first) is kept.
+pub fn clean_soulseek_history(history: &mut Vec<String>) {
+    let mut clean = Vec::new();
+    for q in history.iter() {
+        let t = q.trim();
+        if t.is_empty() || clean.iter().any(|s| s == t) {
+            continue;
+        }
+        clean.push(t.to_string());
+        if clean.len() == SOULSEEK_HISTORY {
+            break;
+        }
+    }
+    *history = clean;
 }
 
 /// Beatport: the catalogue account. The password is used once, to sign in,
@@ -775,6 +810,7 @@ impl Settings {
         }
         self.soulseek.socket = self.soulseek.socket.trim().to_string();
         self.soulseek.download_dir = self.soulseek.download_dir.trim().to_string();
+        clean_soulseek_history(&mut self.soulseek.recent_searches);
         if self.perform.channel_fx == "auto" {
             self.perform.channel_fx = "smart".into();
         }
