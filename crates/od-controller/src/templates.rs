@@ -214,6 +214,7 @@ pub const ACTION_NAMES: &[&str] = &[
     "mixer.eq_low",
     "mixer.eq_kill",
     "mixer.channel_fx",
+    "mixer.channel_fx_toggle",
     "mixer.fader",
     "mixer.cue",
     "mixer.parts",
@@ -247,6 +248,8 @@ pub const ACTION_NAMES: &[&str] = &[
     "channel_fx.next",
     "channel_fx.toggle",
     "channel_fx.part",
+    "channel_fx.filter_toggle",
+    "channel_fx.slot",
     "browse.rotate",
     "browse.press",
     "browse.back",
@@ -595,6 +598,13 @@ pub fn parse_action(name: &str, args: &Table) -> Result<ActionTemplate, MappingE
             )
         }
         "mixer.channel_fx" => (Absolute, mixer_abs(|u| MixerAction::ChannelFx(bipolar(u)))),
+        "mixer.channel_fx_toggle" => (
+            Button,
+            on_press(|d| ControlAction::Mixer {
+                channel: d.unwrap_or(0),
+                action: MixerAction::ChannelFxToggle,
+            }),
+        ),
         "mixer.fader" => (Absolute, mixer_abs(MixerAction::Fader)),
         "mixer.cue" => (
             Button,
@@ -766,6 +776,20 @@ pub fn parse_action(name: &str, args: &Table) -> Result<ActionTemplate, MappingE
             (
                 Button,
                 on_press(move |_| ControlAction::ChannelFx(ChannelFxAction::Part(stem))),
+            )
+        }
+        "channel_fx.filter_toggle" => (
+            Button,
+            on_press(|_| ControlAction::ChannelFx(ChannelFxAction::FilterToggle)),
+        ),
+        "channel_fx.slot" => {
+            let slot = a.u8("slot")?;
+            if !(1..=4).contains(&slot) {
+                return Err(a.err(format!("slot must be 1 to 4, not {slot}")));
+            }
+            (
+                Button,
+                on_press(move |_| ControlAction::ChannelFx(ChannelFxAction::Slot(slot))),
             )
         }
 

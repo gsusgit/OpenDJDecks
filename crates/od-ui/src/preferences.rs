@@ -672,6 +672,19 @@ pub(crate) fn refresh(app: &App) {
             &s.mixer.crossfader_curve.as_str(),
         ));
         w.set_auto_gain(s.mixer.auto_gain);
+        let slot = |i: usize| {
+            crate::fx::channel_fx_index(
+                s.perform
+                    .channel_fx_slots
+                    .get(i)
+                    .map(String::as_str)
+                    .unwrap_or(crate::settings::CHANNEL_FX_SLOTS[i]),
+            ) as i32
+        };
+        w.set_channel_fx_1(slot(0));
+        w.set_channel_fx_2(slot(1));
+        w.set_channel_fx_3(slot(2));
+        w.set_channel_fx_4(slot(3));
         // Analysis.
         let (ranges, selected) = bpm_choices((s.analysis.bpm_min, s.analysis.bpm_max));
         w.set_bpm_options(strings(
@@ -1800,6 +1813,31 @@ fn choose(app: &App, key: &str, i: i32) {
         "mixer.fader-curve" => change_engine(app, key, |s| {
             s.mixer.fader_curve = FADER_CURVES.get(i).unwrap_or(&"smooth").to_string()
         }),
+        "mixer.channel-fx-1" | "mixer.channel-fx-2" | "mixer.channel-fx-3" | "mixer.channel-fx-4" => {
+            let slot = key.as_bytes()[key.len() - 1] - b'0';
+            let name = crate::settings::CHANNEL_FX
+                .get(i)
+                .copied()
+                .unwrap_or(crate::settings::CHANNEL_FX_SLOTS[(slot as usize).saturating_sub(1).min(3)]);
+            let active = {
+                let p = &app.state.borrow().settings.perform;
+                crate::fx::matching_channel_fx_slot(
+                    &p.channel_fx,
+                    &p.channel_fx_slots,
+                    p.channel_fx_slot,
+                ) == Some(slot)
+            };
+            change(app, |s| {
+                s.perform.channel_fx_slots.resize(4, String::new());
+                if let Some(dst) = s.perform.channel_fx_slots.get_mut((slot as usize).saturating_sub(1)) {
+                    *dst = name.to_string();
+                }
+            });
+            if active {
+                crate::fx::select_channel_fx_slot(app, slot);
+            }
+            refresh(app);
+        }
         "mixer.crossfader-curve" => {
             change_engine(app, key, |s| {
                 s.mixer.crossfader_curve = CROSSFADER_CURVES

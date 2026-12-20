@@ -500,6 +500,44 @@ fn fx_keys_under_the_trims_toggle_the_unit_on_the_channel() {
     }
 }
 
+/// FX under each filter knob toggles that channel's Channel FX.
+#[test]
+fn filter_fx_keys_toggle_channel_fx() {
+    let mut s = mx2();
+    s.handle_hid_report(&buttons(&[]));
+    for (ch, key) in [(1u8, (0x08, 0x40)), (2, (0x09, 0x04))] {
+        let a = s.handle_hid_report(&buttons(&[key])).actions;
+        assert_eq!(
+            a,
+            vec![ControlAction::Mixer {
+                channel: ch,
+                action: MixerAction::ChannelFxToggle,
+            }],
+            "channel {ch}"
+        );
+        assert!(s.handle_hid_report(&buttons(&[])).actions.is_empty(), "release");
+    }
+}
+
+/// FILTER toggles filter mode; Channel FX 1-4 pick a slot.
+#[test]
+fn filter_and_channel_fx_slots() {
+    let mut s = mx2();
+    s.handle_hid_report(&buttons(&[]));
+    let a = s.handle_hid_report(&buttons(&[(0x0A, 0x01)])).actions;
+    assert_eq!(a, vec![ControlAction::ChannelFx(ChannelFxAction::FilterToggle)]);
+    assert!(s.handle_hid_report(&buttons(&[])).actions.is_empty(), "FILTER release");
+    for (slot, mask) in [(1u8, 0x10), (2, 0x20), (3, 0x40), (4, 0x80)] {
+        let a = s.handle_hid_report(&buttons(&[(0x09, mask)])).actions;
+        assert_eq!(
+            a,
+            vec![ControlAction::ChannelFx(ChannelFxAction::Slot(slot))],
+            "slot {slot}"
+        );
+        assert!(s.handle_hid_report(&buttons(&[])).actions.is_empty(), "release");
+    }
+}
+
 /// The FX sections: deck 1 drives Tempo FX unit 1, deck 2 unit 2.
 #[test]
 fn fx_sections_drive_their_tempo_fx_unit() {

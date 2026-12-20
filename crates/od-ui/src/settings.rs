@@ -417,8 +417,13 @@ pub struct PerformSettings {
     /// Sampler panel under the decks (top bar SAMPLER toggle).
     pub sampler_panel: bool,
     /// Channel FX of the CH FX knobs: "filter", "echo", "noise", "space",
-    /// "crush", "pitch", "dub_echo" or "sweep".
+    /// "crush", "pitch", "dub_echo", "sweep" or "smart".
     pub channel_fx: String,
+    /// The four Channel FX of controller slots 1–4, same names as
+    /// [`Self::channel_fx`].
+    pub channel_fx_slots: Vec<String>,
+    /// Last Channel FX slot, 1–4. FILTER returns to this slot.
+    pub channel_fx_slot: u8,
     /// Mixer column between the decks (top bar MIXER toggle).
     pub mixer_panel: bool,
     /// Recording section / bar (top bar REC toggle).
@@ -465,6 +470,8 @@ impl Default for PerformSettings {
             fx_panel: false,
             sampler_panel: false,
             channel_fx: "filter".into(),
+            channel_fx_slots: CHANNEL_FX_SLOTS.iter().map(|s| (*s).to_string()).collect(),
+            channel_fx_slot: 1,
             mixer_panel: true,
             rec_panel: true,
             mix_preview_panel: false,
@@ -526,6 +533,9 @@ pub struct SortSpec {
 pub const CHANNEL_FX: [&str; 9] = [
     "filter", "echo", "noise", "space", "crush", "pitch", "dub_echo", "sweep", "smart",
 ];
+
+/// Default Channel FX of controller slots 1–4.
+pub const CHANNEL_FX_SLOTS: [&str; 4] = ["echo", "dub_echo", "space", "sweep"];
 
 /// The update check (SPEC §14.1; Preferences > Advanced).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -758,8 +768,24 @@ impl Settings {
         }
         self.soulseek.socket = self.soulseek.socket.trim().to_string();
         self.soulseek.download_dir = self.soulseek.download_dir.trim().to_string();
+        if self.perform.channel_fx == "auto" {
+            self.perform.channel_fx = "smart".into();
+        }
         if !CHANNEL_FX.contains(&self.perform.channel_fx.as_str()) {
             self.perform.channel_fx = "filter".into();
+        }
+        self.perform.channel_fx_slots.resize(4, String::new());
+        self.perform.channel_fx_slots.truncate(4);
+        for (i, slot) in self.perform.channel_fx_slots.iter_mut().enumerate() {
+            if slot == "auto" {
+                *slot = "smart".into();
+            }
+            if !CHANNEL_FX.contains(&slot.as_str()) {
+                *slot = CHANNEL_FX_SLOTS[i].into();
+            }
+        }
+        if !(1..=4).contains(&self.perform.channel_fx_slot) {
+            self.perform.channel_fx_slot = 1;
         }
         if !self.browser.columns.is_empty() {
             self.browser.columns = crate::browser::sanitize_columns(&self.browser.columns);
@@ -1210,6 +1236,21 @@ mod tests {
                 .channel_fx,
             "filter"
         );
+        assert_eq!(
+            Settings::from_json(r#"{"perform": {"channel_fx": "auto"}}"#)
+                .perform
+                .channel_fx,
+            "smart"
+        );
+        let slots = Settings::default().perform;
+        assert_eq!(slots.channel_fx_slots, ["echo", "dub_echo", "space", "sweep"]);
+        assert_eq!(slots.channel_fx_slot, 1);
+        let bad = Settings::from_json(
+            r#"{"perform": {"channel_fx_slots": ["laser", "auto"], "channel_fx_slot": 9}}"#,
+        )
+        .perform;
+        assert_eq!(bad.channel_fx_slots, ["echo", "smart", "space", "sweep"]);
+        assert_eq!(bad.channel_fx_slot, 1);
     }
 
     #[test]

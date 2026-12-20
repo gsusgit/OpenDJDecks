@@ -1217,6 +1217,7 @@ pub fn parse_target(
             deck.ok_or_else(|| targ_err(name, "mixer target needs a channel set or `deck`"))?;
         let element = match el {
             "cue" => MixerElement::Cue,
+            "channel_fx" => MixerElement::ChannelFx,
             "vu" => MixerElement::Vu,
             "crossfader_assign" => MixerElement::CrossfaderAssign(match s("side")?.as_str() {
                 "a" => CrossfaderSide::A,
@@ -1249,6 +1250,11 @@ pub fn parse_target(
         "channel_fx.part" => FeedbackTarget::ChannelFxPart({
             let st = s("stem")?;
             StemPart::parse(&st).ok_or_else(|| targ_err(name, &format!("unknown stem `{st}`")))?
+        }),
+        "channel_fx.filter" => FeedbackTarget::ChannelFxFilter,
+        "channel_fx.slot" => FeedbackTarget::ChannelFxSlot(match u("slot")? {
+            slot @ 1..=4 => slot,
+            slot => return Err(targ_err(name, &format!("slot must be 1 to 4, not {slot}"))),
         }),
         "sampler.cue" => FeedbackTarget::SamplerCue,
         "recording" => FeedbackTarget::Recording,

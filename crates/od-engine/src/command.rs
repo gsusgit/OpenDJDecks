@@ -443,6 +443,8 @@ pub enum ChannelCommand {
     SetChannelFx(ChannelFxKind),
     /// Channel FX knob −1..=1, 0 = bypass.
     SetChannelFxAmount(f32),
+    /// Channel FX on / off. Off leaves the channel dry and keeps the knob.
+    SetChannelFxEnabled(bool),
     /// Channel FX on one part of the deck's track only (needs stems; a Tempo
     /// FX unit on a part of the same deck takes precedence). `None` = the
     /// whole channel.

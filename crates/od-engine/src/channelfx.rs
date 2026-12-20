@@ -35,6 +35,10 @@ const FILTER_HP_END_HZ: f32 = 6_000.0;
 pub struct ChannelFx {
     sr: f32,
     kind: ChannelFxKind,
+    /// Knob −1..=1, kept while the effect is off.
+    knob: f32,
+    /// Off: the applied amount goes to 0 and the knob stays.
+    enabled: bool,
     amount: Smoothed,
     svf: Svf,
     /// Two cascaded 2-pole stages of the colour filter.
@@ -61,6 +65,7 @@ pub struct ChannelFx {
 impl ChannelFx {
     /// Panic: the knob to the centre and its tail silenced (5 ms fade).
     pub fn panic(&mut self) {
+        self.knob = 0.0;
         self.amount.set(0.0);
         if !self.bypassed() {
             self.kill = true;
@@ -72,6 +77,8 @@ impl ChannelFx {
         Self {
             sr,
             kind: ChannelFxKind::Filter,
+            knob: 0.0,
+            enabled: true,
             amount: Smoothed::new(0.0, (sr * 0.02) as u32),
             svf: Svf::new(1000.0, 0.7, sr),
             colour: [Svf::new(1000.0, 0.54, sr); 2],
@@ -114,11 +121,24 @@ impl ChannelFx {
     }
 
     pub fn set_amount(&mut self, a: f32) {
-        self.amount.set(a.clamp(-1.0, 1.0));
+        self.knob = a.clamp(-1.0, 1.0);
+        if self.enabled {
+            self.amount.set(self.knob);
+        }
     }
 
+    /// The knob, even while the effect is off.
     pub fn amount(&self) -> f32 {
-        self.amount.target()
+        self.knob
+    }
+
+    pub fn set_enabled(&mut self, on: bool) {
+        self.enabled = on;
+        self.amount.set(if on { self.knob } else { 0.0 });
+    }
+
+    pub fn enabled(&self) -> bool {
+        self.enabled
     }
 
     fn has_tail(kind: ChannelFxKind) -> bool {

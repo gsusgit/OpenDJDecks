@@ -88,6 +88,8 @@ impl DeckElement {
 pub enum MixerElement {
     /// Headphone cue (PFL) button.
     Cue,
+    /// Channel FX on (full) or off (the mapping's dim colour).
+    ChannelFx,
     /// Channel level meter (level).
     Vu,
     CrossfaderAssign(CrossfaderSide),
@@ -125,6 +127,10 @@ pub enum FeedbackTarget {
     /// FX part button: on while the Channel FX acts on that part (every
     /// part on while it acts on the whole channel).
     ChannelFxPart(StemPart),
+    /// FILTER: on while the CH FX knobs drive the filter.
+    ChannelFxFilter,
+    /// Channel FX slot 1–4: on while that slot is the current effect.
+    ChannelFxSlot(u8),
     SamplerCue,
     Recording,
     /// Keys are shown in Camelot notation (on) or classic (off).

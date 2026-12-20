@@ -216,6 +216,7 @@ release.
 | `deck.stem_cue` | press | `stem` | `StemCue { stem }`: adds the stem to the ones heard on their own on the headphones, or takes it out; the master stays as it is (stem audition) |
 | `mixer.trim`, `mixer.eq_high`, `mixer.eq_mid`, `mixer.eq_low`, `mixer.fader` | absolute | | `MixerAction::*` |
 | `mixer.channel_fx` | absolute | | `ChannelFx(-1..1)` |
+| `mixer.channel_fx_toggle` | press | | Channel FX on / off on this channel; the knob stays |
 | `mixer.cue` | press | | `CueToggle` (headphone cue) |
 | `mixer.parts` | press | | `PartsToggle`: STEM (part isolation) on / off, the EQ knobs and kill keys then set the drums, inst and vocals levels |
 | `mixer.eq_kill` | press | `band` = `low` / `mid` / `high` | `EqKill(band)`: kill of that band on this channel, on / off per press |
@@ -238,6 +239,8 @@ release.
 | `channel_fx.select` | press | `effect` | |
 | `channel_fx.next`, `channel_fx.toggle` | press | | |
 | `channel_fx.part` | press | `stem` | Channel FX of every channel on that part of the track (needs stems); pressed again, back on the whole channel |
+| `channel_fx.filter_toggle` | press | | FILTER: knobs on the filter, or back on the last Channel FX slot |
+| `channel_fx.slot` | press | `slot` = `1`–`4` | that Channel FX slot; the four effects are set in Preferences › Controller › Mixer |
 | `browse.rotate` | relative | `shifted` (bool) | `Rotate { delta, shifted }` |
 | `browse.press` | press | `shifted` | |
 | `browse.back`, `browse.view_toggle`, `browse.similar` | press | | |
@@ -268,7 +271,9 @@ constant grid at the tapped tempo (three taps, keeps the first downbeat),
 `deck.memory_cue_set` / `_delete` edit the track's memory cues in the
 library, `tempo_fx.release` engages Echo Out while held, `tempo_fx.auto_beat`
 returns a tapped unit to the deck tempo, `channel_fx.next` / `toggle` step
-through the Channel FX, and `sampler.pad` / `stop` address the bank shown in
+through the Channel FX, `channel_fx.filter_toggle` switches the knobs between
+the filter and the last slot, `channel_fx.slot` picks one of the four slots,
+and `sampler.pad` / `stop` address the bank shown in
 the sampler panel (`sampler.bank_*`).
 
 ## HID inputs
@@ -416,13 +421,15 @@ deck = 1
 | `deck.pad_mode` | `mode` |
 | `deck.pad` | `mode`, `index` |
 | `deck.stem_active` | `stem` = `vocals` / `drums` / `bass` / `inst`: on while that part of the track is heard, off while it is muted (a track without stems plays whole, so all parts show on) |
-| `mixer.cue`, `mixer.vu` (level) | |
+| `mixer.cue`, `mixer.channel_fx` (on while that channel's Channel FX is on), `mixer.vu` (level) | |
 | `mixer.crossfader_assign` | `side` |
 | `master.vu_left`, `master.vu_right` (level), `master_cue` | |
 | `tempo_fx.on`, `tempo_fx.release` | `unit` (default 1) |
 | `tempo_fx.assigned` | `unit` (default 1), `channel` (1-based): lit while the unit acts on that channel |
 | `channel_fx` | `effect` |
 | `channel_fx.part` | `stem` = `vocals` / `drums` / `bass` / `inst`: on while the Channel FX acts on that part; every part on while it acts on the whole channel |
+| `channel_fx.filter` | on while the CH FX knobs drive the filter |
+| `channel_fx.slot` | `slot` = `1`–`4`: on while that slot is the current Channel FX |
 | `sampler.cue`, `recording` | |
 | `deck.time_remaining` | on while the jog display shows the remaining time, off for the elapsed time |
 | `key_camelot` | on for Camelot key names, off for classic names (the Key notation preference; Open Key shows as Camelot) |
