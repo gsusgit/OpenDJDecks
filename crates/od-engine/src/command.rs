@@ -39,6 +39,8 @@ pub enum Command {
     HoldFx(usize, HoldFxCommand),
     /// Sampler slots (`0..SAMPLER_TOTAL`) and step sequencer.
     Sampler(SamplerCommand),
+    /// Pattern Player `0..PATTERN_PLAYERS` (one per MX2 deck).
+    Pattern(usize, PatternCommand),
     /// Global quantize: snaps cue/loop/hot-cue positions to the beatgrid and
     /// keeps phase on jumps.
     SetQuantize(bool),
@@ -880,4 +882,60 @@ pub enum SamplerCommand {
     },
     /// Stops the audition (short fade) and drops a waiting note.
     StopAudition,
+}
+
+/// Commands for one Pattern Player. `sample` is `0..PATTERN_SAMPLES`;
+/// `groove` is `0..PATTERN_GROOVES`. Out-of-range indices are ignored.
+#[derive(Debug)]
+pub enum PatternCommand {
+    /// Loads a kit sound on `sample`.
+    Load {
+        sample: usize,
+        data: Arc<SampleData>,
+    },
+    Unload {
+        sample: usize,
+    },
+    /// Kit index 0.. (CREATE: TIGHT / WARM / DUSTY).
+    SetKit(u8),
+    /// Sample the pads and the pitch / decay knobs edit.
+    SelectSample(u8),
+    /// Groove the player plays. While playing, the change waits for the
+    /// next bar of the master clock.
+    SetGroove(u8),
+    /// Writes a whole-kit groove into the bank. If it is the live groove
+    /// and no change is pending, the sounding steps follow at once.
+    StoreGroove {
+        groove: usize,
+        steps: [u16; crate::config::PATTERN_SAMPLES],
+        swing: f32,
+        half_time: bool,
+    },
+    /// Replaces the live steps of `sample` and of the current groove.
+    SetSteps {
+        sample: usize,
+        mask: u16,
+    },
+    /// Toggles step `0..SEQ_STEPS` of the selected sample.
+    ToggleStep {
+        step: usize,
+    },
+    /// Clears the selected sample's steps.
+    ClearSample,
+    /// Playback pitch of the selected sample, semitones −12..=12.
+    SetPitch(f32),
+    /// Decay of the selected sample, 0..=100 (kept in state; the sound is
+    /// re-rendered off the audio thread).
+    SetDecay(u8),
+    /// Player volume 0..=1.5, ramped.
+    SetVolume(f32),
+    /// Pad page: 0 = steps 1–8, 1 = steps 9–16.
+    SetPage(u8),
+    TogglePage,
+    /// Starts on the next beat of the master clock, or stops.
+    Play(bool),
+    /// Starts with step 1 on `beat`, or on the next beat when `None`.
+    PlayFrom(Option<f64>),
+    SetSwing(f32),
+    SetHalfTime(bool),
 }

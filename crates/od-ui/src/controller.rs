@@ -4,8 +4,8 @@ use crate::app::App;
 use crate::{browser, decks, engine, fx, recorder, sampler};
 use od_controller::io::{ControllerEvent, ControllerManager};use od_controller::{
     ReleaseFxKind, TempoFxAction, ChannelFxAction, ControlAction, ControlFeedback, CrossfaderSide, DeckAction,
-    DeckElement, FeedbackTarget, LedState, MixerAction, MixerElement, PadMode, SamplerAction,
-    StemPart,
+    DeckElement, FeedbackTarget, LedState, MixerAction, MixerElement, PadMode, PatternPlayerAction,
+    SamplerAction, StemPart,
 };
 use od_engine::{
     TEMPO_FX_UNITS, TempoFxCommand, ChannelCommand, Command, DeckCommand, JogMode, MemoryCueJump,
@@ -422,7 +422,15 @@ pub(crate) fn handle_action(app: &App, action: ControlAction) {
             let on = engine::snapshot(app).map(|s| s.master_cue).unwrap_or(false);
             engine::send(app, Command::Mixer(MixerCommand::SetMasterCue(!on)));
         }
-        ControlAction::TempoFx { unit, action } => tempo_fx_action(
+        ControlAction::TempoFx { unit, action } => {
+            let u = (unit as usize).saturating_sub(1).min(TEMPO_FX_UNITS - 1);
+            if crate::pattern::in_pattern_mode(app, u) {
+                pattern_fx_action(app, u, action);
+            } else {
+                tempo_fx_action(app, u, action);
+            }
+        }
+        ControlAction::PatternPlayer { unit, action } => pattern_player_action(
             app,
             (unit as usize).saturating_sub(1).min(TEMPO_FX_UNITS - 1),
             action,
@@ -438,6 +446,44 @@ pub(crate) fn handle_action(app: &App, action: ControlAction) {
         },
         ControlAction::Sampler(a) => sampler_action(app, a),
         ControlAction::Ignored => {}
+    }
+}
+
+/// FX section while the unit is in Pattern Player.
+fn pattern_fx_action(app: &App, u: usize, action: TempoFxAction) {
+    match action {
+        TempoFxAction::Toggle => crate::pattern::play_toggle(app, u),
+        TempoFxAction::Level(v) => crate::pattern::set_volume(app, u, v),
+        TempoFxAction::Param(v) => crate::pattern::set_groove_knob(app, u, v),
+        TempoFxAction::BeatDown => crate::pattern::step_sample(app, u, -1),
+        TempoFxAction::BeatUp => crate::pattern::step_sample(app, u, 1),
+        TempoFxAction::SelectPrev => crate::pattern::step_kit(app, u, -1),
+        TempoFxAction::SelectNext => crate::pattern::step_kit(app, u, 1),
+        // Duck is out of this phase; Echo Out stays silent in Pattern Player.
+        TempoFxAction::Release { .. }
+        | TempoFxAction::AutoBeat
+        | TempoFxAction::Tap
+        | TempoFxAction::Select(_)
+        | TempoFxAction::Assign(_)
+        | TempoFxAction::AssignToggle(_)
+        | TempoFxAction::BuildUp(_) => {}
+    }
+}
+
+fn pattern_player_action(app: &App, u: usize, action: PatternPlayerAction) {
+    match action {
+        PatternPlayerAction::CycleMode => crate::pattern::cycle_fx_mode(app, u),
+        PatternPlayerAction::Button { shift } => crate::pattern::pattern_button(app, u, shift),
+        PatternPlayerAction::Pitch(v) => {
+            if crate::pattern::in_pattern_mode(app, u) {
+                crate::pattern::set_pitch_knob(app, u, v);
+            }
+        }
+        PatternPlayerAction::Decay(v) => {
+            if crate::pattern::in_pattern_mode(app, u) {
+                crate::pattern::set_decay_knob(app, u, v);
+            }
+        }
     }
 }
 
@@ -877,6 +923,20 @@ pub(crate) fn feedback(app: &App) {
         for m in PadMode::ALL {
             ctrl.send_feedback(None, led(DeckElement::PadMode(m), m == mode));
         }
+        if d < od_engine::PATTERN_PLAYERS {
+            let page = engine::snapshot(app)
+                .map(|s| s.pattern[d].page)
+                .unwrap_or(0);
+            ctrl.send_feedback(
+                None,
+                ControlFeedback::led(
+                    FeedbackTarget::PatternPage { deck },
+                    mode == PadMode::PatternRecall
+                        && crate::pattern::live_edit(app, d)
+                        && page > 0,
+                ),
+            );
+        }
         if mode != PadMode::HotCue {
             for p in &pad_rows[d] {
                 let target = FeedbackTarget::Deck {
@@ -915,9 +975,24 @@ pub(crate) fn feedback(app: &App) {
     }
     for u in 0..TEMPO_FX_UNITS {
         let unit = u as u8 + 1;
+        let pp = crate::pattern::in_pattern_mode(app, u);
         ctrl.send_feedback(
             None,
-            ControlFeedback::led(FeedbackTarget::TempoFxOn { unit }, state.tempo_fx[u].on),
+            ControlFeedback::led(
+                FeedbackTarget::TempoFxOn { unit },
+                if pp {
+                    false
+                } else {
+                    state.tempo_fx[u].on
+                },
+            ),
+        );
+        ctrl.send_feedback(
+            None,
+            ControlFeedback::led(
+                FeedbackTarget::PatternPlaying { unit },
+                pp && state.pattern[u].playing,
+            ),
         );
         ctrl.send_feedback(
             None,
@@ -932,6 +1007,13 @@ pub(crate) fn feedback(app: &App) {
                 ControlFeedback::led(
                     FeedbackTarget::TempoFxAssigned { unit, channel: c },
                     fx::on_channel(state.tempo_fx[u].target, c),
+                ),
+            );
+            ctrl.send_feedback(
+                None,
+                ControlFeedback::led(
+                    FeedbackTarget::PatternAssigned { unit, channel: c },
+                    pp && fx::on_channel(state.tempo_fx[u].target, c),
                 ),
             );
         }

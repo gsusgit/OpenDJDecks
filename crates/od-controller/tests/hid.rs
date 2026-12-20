@@ -261,8 +261,8 @@ fn reverse_flux_and_key_lock() {
     }
 }
 
-/// The HOTCUE and FLUX LOOP buttons set the deck's pad mode (HOT CUE,
-/// ROLL); STEM and PATTERN send nothing.
+/// The HOTCUE, STEM and FLUX LOOP buttons set the deck's pad mode; PATTERN
+/// is the Pattern Player step editor.
 #[test]
 fn pad_mode_buttons() {
     // (hotcue, stem, pattern, flux loop) per deck.
@@ -283,7 +283,26 @@ fn pad_mode_buttons() {
         let a = s.handle_hid_report(&buttons(&[*stem])).actions;
         assert_eq!(a, vec![deck(dk, DeckAction::PadMode(PadMode::Stems))]);
         s.handle_hid_report(&buttons(&[]));
-        assert!(s.handle_hid_report(&buttons(&[*pattern])).actions.is_empty());
+        let a = s.handle_hid_report(&buttons(&[*pattern])).actions;
+        assert_eq!(
+            a,
+            vec![ControlAction::PatternPlayer {
+                unit: dk,
+                action: od_controller::PatternPlayerAction::Button { shift: false },
+            }]
+        );
+        s.handle_hid_report(&buttons(&[]));
+        let shift = if d == 0 { (0x02, 0x10) } else { (0x06, 0x04) };
+        s.handle_hid_report(&buttons(&[shift]));
+        let a = s.handle_hid_report(&buttons(&[shift, *pattern])).actions;
+        assert_eq!(
+            a,
+            vec![ControlAction::PatternPlayer {
+                unit: dk,
+                action: od_controller::PatternPlayerAction::Button { shift: true },
+            }]
+        );
+        s.handle_hid_report(&buttons(&[shift]));
         s.handle_hid_report(&buttons(&[]));
     }
 }
@@ -552,7 +571,53 @@ fn fx_sections_drive_their_tempo_fx_unit() {
         let a = s.handle_hid_report(&knobs(&[(level, 0x0FFF), (param, 0x0FFF)])).actions;
         assert!(a.contains(&fx(unit, TempoFxAction::Level(1.0))), "{a:?}");
         assert!(a.contains(&fx(unit, TempoFxAction::Param(1.0))), "{a:?}");
+        // SHIFT+ON cycles to Pattern Player.
+        s.handle_hid_report(&buttons(&[shift]));
+        let a = s.handle_hid_report(&buttons(&[shift, b[0]])).actions;
+        assert_eq!(
+            a,
+            vec![ControlAction::PatternPlayer {
+                unit,
+                action: od_controller::PatternPlayerAction::CycleMode,
+            }],
+            "shift + ON"
+        );
+        s.handle_hid_report(&buttons(&[shift]));
+        s.handle_hid_report(&buttons(&[]));
     }
+}
+
+/// FX knobs 3 and 4 (Mixxx offsets, unverified on the unit).
+#[test]
+fn fx_knobs_three_and_four() {
+    let mut s = mx2();
+    s.handle_hid_report(&knobs(&[]));
+    let a = s.handle_hid_report(&knobs(&[(0x05, 0x0FFF), (0x07, 0x0FFF)])).actions;
+    assert!(
+        a.contains(&ControlAction::PatternPlayer {
+            unit: 1,
+            action: od_controller::PatternPlayerAction::Pitch(1.0),
+        }),
+        "{a:?}"
+    );
+    assert!(
+        a.contains(&ControlAction::PatternPlayer {
+            unit: 1,
+            action: od_controller::PatternPlayerAction::Decay(1.0),
+        }),
+        "{a:?}"
+    );
+    let a = s.handle_hid_report(&knobs(&[(0x0D, 0x0FFF), (0x0F, 0x0FFF)])).actions;
+    assert!(
+        a.iter().any(|x| matches!(
+            x,
+            ControlAction::PatternPlayer {
+                unit: 2,
+                action: od_controller::PatternPlayerAction::Pitch(1.0),
+            }
+        )),
+        "{a:?}"
+    );
 }
 
 /// The keys around the browser encoder: VIEW enlarges the browser and
@@ -610,7 +675,18 @@ fn shift_play_brakes_and_releases_even_if_shift_goes_first() {
             "deck {dk}: shift + play"
         );
         // SHIFT up first, then PLAY up: the brake is released.
-        assert!(s.handle_hid_report(&buttons(&[play])).actions.is_empty());
+        // SHIFT itself reports Shift(false); play/pause does not fire.
+        let up = s.handle_hid_report(&buttons(&[play])).actions;
+        assert!(
+            up.iter().all(|a| matches!(
+                a,
+                ControlAction::Deck {
+                    action: DeckAction::Shift(false),
+                    ..
+                }
+            )),
+            "deck {dk}: shift up while play held: {up:?}"
+        );
         assert_eq!(
             s.handle_hid_report(&buttons(&[])).actions,
             vec![brake(dk, false)],
@@ -629,7 +705,17 @@ fn shift_play_brakes_and_releases_even_if_shift_goes_first() {
         s.handle_hid_report(&buttons(&[]));
         // PLAY held, then SHIFT: no brake, and releasing PLAY is silent.
         s.handle_hid_report(&buttons(&[play]));
-        assert!(s.handle_hid_report(&buttons(&[play, shift])).actions.is_empty());
+        let shifted = s.handle_hid_report(&buttons(&[play, shift])).actions;
+        assert!(
+            shifted.iter().all(|a| matches!(
+                a,
+                ControlAction::Deck {
+                    action: DeckAction::Shift(true),
+                    ..
+                }
+            )),
+            "deck {dk}: shift while play held: {shifted:?}"
+        );
         assert!(s.handle_hid_report(&buttons(&[shift])).actions.is_empty());
         s.handle_hid_report(&buttons(&[]));
     }

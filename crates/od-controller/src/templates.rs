@@ -277,6 +277,10 @@ pub const ACTION_NAMES: &[&str] = &[
     "lighting.release",
     "lighting.hold",
     "lighting.tap",
+    "pattern_player.cycle",
+    "pattern_player.button",
+    "pattern_player.pitch",
+    "pattern_player.decay",
 ];
 
 /// Actions whose number argument MIDI learn fills in from its "Number"
@@ -948,6 +952,36 @@ pub fn parse_action(name: &str, args: &Table) -> Result<ActionTemplate, MappingE
             Button,
             on_press(|_| ControlAction::Lighting(LightingAction::Tap)),
         ),
+        n if n.starts_with("pattern_player.") => {
+            let unit = a.u8_or("unit", 1)?;
+            let pp = move |action: crate::action::PatternPlayerAction| ControlAction::PatternPlayer {
+                unit,
+                action,
+            };
+            match n {
+                "pattern_player.cycle" => (Button, on_press(move |_| pp(crate::action::PatternPlayerAction::CycleMode))),
+                "pattern_player.button" => {
+                    let shift = a.bool_or("shift", false)?;
+                    (
+                        Button,
+                        on_press(move |_| pp(crate::action::PatternPlayerAction::Button { shift })),
+                    )
+                }
+                "pattern_player.pitch" => (
+                    Absolute,
+                    Box::new(move |_, v: InputValue| {
+                        Some(pp(crate::action::PatternPlayerAction::Pitch(v.unit())))
+                    }) as Producer,
+                ),
+                "pattern_player.decay" => (
+                    Absolute,
+                    Box::new(move |_, v: InputValue| {
+                        Some(pp(crate::action::PatternPlayerAction::Decay(v.unit())))
+                    }) as Producer,
+                ),
+                _ => return Err(MappingError::UnknownAction(name.to_string())),
+            }
+        }
         _ => return Err(MappingError::UnknownAction(name.to_string())),
     };
     if name == "ignore" {

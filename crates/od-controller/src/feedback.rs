@@ -134,6 +134,19 @@ pub enum FeedbackTarget {
     BrowserExpanded,
     /// The preview deck is playing.
     PreviewPlaying,
+    /// Pattern Player of this unit is sounding.
+    PatternPlaying {
+        unit: u8,
+    },
+    /// PATTERN pads show steps 9–16 (button white).
+    PatternPage {
+        deck: u8,
+    },
+    /// FX unit is in Pattern Player and assigned to this channel (green).
+    PatternAssigned {
+        unit: u8,
+        channel: u8,
+    },
 }
 
 /// LED rendering state.

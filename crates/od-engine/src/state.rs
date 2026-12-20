@@ -12,7 +12,8 @@ use crate::command::{
     SampleMode, TempoRange, XfAssign,
 };
 use crate::config::{
-    TEMPO_FX_SLOTS, TEMPO_FX_UNITS, HOT_CUE_BANKS, HOT_CUES, MAX_DECKS, SAMPLER_TOTAL,
+    TEMPO_FX_SLOTS, TEMPO_FX_UNITS, HOT_CUE_BANKS, HOT_CUES, MAX_DECKS, PATTERN_PLAYERS,
+    PATTERN_SAMPLES, SAMPLER_TOTAL,
 };
 use crate::dsp::meter::MeterReading;
 use crate::track::HotCue;
@@ -213,6 +214,61 @@ pub struct SequencerState {
     pub half_time: bool,
 }
 
+/// One Pattern Player: kit, selected sample, live groove and play.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PatternPlayerState {
+    pub playing: bool,
+    /// Playing, but step 1 waits for its beat.
+    pub waiting: bool,
+    pub kit: u8,
+    /// Selected sample 0..PATTERN_SAMPLES.
+    pub sample: u8,
+    /// Live groove 0..PATTERN_GROOVES.
+    pub groove: u8,
+    /// Groove waiting for the next bar, if a change is queued.
+    pub pending_groove: Option<u8>,
+    /// Current step 0..16.
+    pub step: u8,
+    /// Pad page: 0 = steps 1–8, 1 = steps 9–16.
+    pub page: u8,
+    /// Playback pitch of the selected sample, semitones.
+    pub pitch: f32,
+    /// Decay of the selected sample, 0..=100.
+    pub decay: u8,
+    pub volume: f32,
+    pub swing: f32,
+    pub half_time: bool,
+    /// Live steps of the eight kit sounds (bit `n` = step `n`).
+    pub steps: [u16; PATTERN_SAMPLES],
+    /// Bit `g` set when groove `g` has any step.
+    pub grooves: u8,
+    /// Bit `s` set when sample `s` is loaded.
+    pub loaded: u8,
+}
+
+impl Default for PatternPlayerState {
+    fn default() -> Self {
+        Self {
+            playing: false,
+            waiting: false,
+            kit: 0,
+            sample: 0,
+            groove: 0,
+            pending_groove: None,
+            step: 0,
+            page: 0,
+            pitch: 0.0,
+            decay: 50,
+            volume: 1.0,
+            swing: 0.0,
+            half_time: false,
+            steps: [0; PATTERN_SAMPLES],
+            grooves: 0,
+            loaded: 0,
+        }
+    }
+}
+
 /// Microphone / aux input channel.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct InputState {
@@ -284,6 +340,8 @@ pub struct EngineState {
     /// All sampler slots, `bank * SAMPLER_SLOTS + pad`.
     pub sampler: [SamplerSlotState; SAMPLER_TOTAL],
     pub sequencer: SequencerState,
+    /// Pattern Players, one per MX2 deck.
+    pub pattern: [PatternPlayerState; PATTERN_PLAYERS],
     /// The sampler's audition voice is playing (CREATE's HEAR).
     pub auditioning: bool,
     pub audible: AudibleState,
@@ -328,6 +386,7 @@ impl Default for EngineState {
             tempo_fx_multi: [false; TEMPO_FX_UNITS],
             sampler: [SamplerSlotState::default(); SAMPLER_TOTAL],
             sequencer: SequencerState::default(),
+            pattern: [PatternPlayerState::default(); PATTERN_PLAYERS],
             auditioning: false,
             audible: AudibleState::default(),
             input: InputState::default(),

@@ -23,7 +23,7 @@ Welche Controller OpenDJDecks kennt und wie weit jeder bestätigt ist. Ein Model
 |---|---|---|---|---|
 | kompatibel mit DDJ-FLX10 | 4 | eingebaut | MIDI-Portname `DDJ-FLX10` | teilweise bestätigt: 10 bestätigt, 461 teilweise, 14 ungetestet |
 | kompatibel mit DDJ-FLX4 | 2 | eingebaut | MIDI-Portname `DDJ-FLX4` | nicht bestätigt: 0 bestätigt, 219 teilweise, 2 ungetestet |
-| kompatibel mit MX2 | 2 | eingebaut | USB-HID, IDs `17CC:2420` | nicht bestätigt: 0 bestätigt, 19 teilweise, 54 ungetestet |
+| kompatibel mit MX2 | 2 | eingebaut | USB-HID, IDs `17CC:2420` | nicht bestätigt: 0 bestätigt, 20 teilweise, 62 ungetestet |
 | Jeder Einsteiger-Controller mit zwei Decks | 2 | geführte Einrichtung, Vorlage `two-deck-entry` (76 Bedienelemente) | der Port des eingerichteten Geräts | nicht bestätigt: deine eigene Aufnahme, kein anderes Gerät |
 | Jeder Battle-Controller mit zwei Decks | 2 | geführte Einrichtung, Vorlage `two-deck-battle` (74 Bedienelemente) | der Port des eingerichteten Geräts | nicht bestätigt: deine eigene Aufnahme, kein anderes Gerät |
 | Jeder Controller mit vier Decks | 4 | geführte Einrichtung, Vorlage `four-deck` (134 Bedienelemente) | der Port des eingerichteten Geräts | nicht bestätigt: deine eigene Aufnahme, kein anderes Gerät |
@@ -97,7 +97,7 @@ Einige Elemente des DDJ-FLX10 sind an einem Gerät bestätigt: Browsen und Laden
 |---|---|---|---|---|
 | DDJ-FLX10 | 485 | 10 | 461 | 14 |
 | DDJ-FLX4 | 221 | 0 | 219 | 2 |
-| MX2 | 73 | 0 | 19 | 54 |
+| MX2 | 82 | 0 | 20 | 62 |
 
 ### DDJ-FLX10
 
@@ -828,6 +828,7 @@ Einige Elemente des DDJ-FLX10 sind an einem Gerät bestätigt: Browsen und Laden
 | Key lock | Eingabe | teilweise |
 | Cue | Eingabe | teilweise |
 | Play/Pause | Eingabe | teilweise |
+| Play/Pause (shift) | Eingabe | teilweise |
 | Browse press | Eingabe | teilweise |
 | View | Eingabe | teilweise |
 | Preview | Eingabe | teilweise |
@@ -843,6 +844,8 @@ Einige Elemente des DDJ-FLX10 sind an einem Gerät bestätigt: Browsen und Laden
 | Pad mode hotcue | Eingabe | ungetestet |
 | Pad mode stem | Eingabe | ungetestet |
 | Pad mode flux loop | Eingabe | ungetestet |
+| Pad mode pattern | Eingabe | ungetestet |
+| Pad mode pattern (shift) | Eingabe | ungetestet |
 | Pad 1 | Eingabe | ungetestet |
 | Pad 1 (shift) | Eingabe | ungetestet |
 | Pad 2 | Eingabe | ungetestet |
@@ -878,7 +881,10 @@ Einige Elemente des DDJ-FLX10 sind an einem Gerät bestätigt: Browsen und Laden
 | FX 2 assign (channel 2) | Eingabe | ungetestet |
 | FX dry/wet (unit 1) | Eingabe | ungetestet |
 | FX PARAM (unit 1) | Eingabe | ungetestet |
+| FX knob 3 (unit 1) | Eingabe | ungetestet |
+| FX knob 4 (unit 1) | Eingabe | ungetestet |
 | FX ON (unit 1) | Eingabe | ungetestet |
+| FX ON (shift, unit 1) | Eingabe | ungetestet |
 | FX beat down (unit 1) | Eingabe | ungetestet |
 | FX previous effect (unit 1) | Eingabe | ungetestet |
 | FX beat up (unit 1) | Eingabe | ungetestet |
@@ -886,7 +892,10 @@ Einige Elemente des DDJ-FLX10 sind an einem Gerät bestätigt: Browsen und Laden
 | FX Echo Out (unit 1) | Eingabe | ungetestet |
 | FX dry/wet (unit 2) | Eingabe | ungetestet |
 | FX PARAM (unit 2) | Eingabe | ungetestet |
+| FX knob 3 (unit 2) | Eingabe | ungetestet |
+| FX knob 4 (unit 2) | Eingabe | ungetestet |
 | FX ON (unit 2) | Eingabe | ungetestet |
+| FX ON (shift, unit 2) | Eingabe | ungetestet |
 | FX beat down (unit 2) | Eingabe | ungetestet |
 | FX previous effect (unit 2) | Eingabe | ungetestet |
 | FX beat up (unit 2) | Eingabe | ungetestet |
