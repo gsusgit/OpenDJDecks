@@ -62,6 +62,7 @@ mod mixer;
 mod models;
 mod mix_preview;
 mod pads;
+mod pattern;
 mod perform_lock;
 mod phase;
 mod phrase_edit;

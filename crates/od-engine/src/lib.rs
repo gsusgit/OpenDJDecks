@@ -41,6 +41,7 @@ pub mod keylock;
 pub mod mixer;
 pub mod noteshift;
 mod rt;
+mod pattern;
 mod sampler;
 pub mod state;
 pub mod stems;

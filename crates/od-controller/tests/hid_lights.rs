@@ -341,7 +341,7 @@ fn pads_follow_the_pad_mode() {
         pad(&mut s, 1, PadMode::Stems, i as u8, st);
     }
     let r = poll(&mut s);
-    assert_eq!(pads(&r, 0x15), vec![0x1E, 0x04, 0x2E, 0x04, 0x1C, 0x14, 0x2E, 0x04]);
+    assert_eq!(pads(&r, 0x15), vec![0x1E, 0x04, 0x36, 0x04, 0x1C, 0x2C, 0x36, 0x14]);
 
     // No stems: dark.
     for i in 0..8 {
@@ -350,14 +350,44 @@ fn pads_follow_the_pad_mode() {
     let r = poll(&mut s);
     assert_eq!(pads(&r, 0x15), vec![0; 8]);
 
-    // PATTERN: dark.
+    // PATTERN: empty pads dark; a set step dim green, the playhead orange.
     mode(&mut s, 1, PadMode::PatternRecall);
     let r = poll(&mut s);
     assert_eq!(pads(&r, 0x15), vec![0; 8]);
+    pad(&mut s, 1, PadMode::PatternRecall, 0, LedState::Dim);
+    pad(&mut s, 1, PadMode::PatternRecall, 2, LedState::On);
+    let r = poll(&mut s);
+    assert_eq!(pads(&r, 0x15), vec![0x1C, 0, 0x0E, 0, 0, 0, 0, 0]);
     // Back to HOT CUE: the cue shows again.
     mode(&mut s, 1, PadMode::HotCue);
     let r = poll(&mut s);
     assert_eq!(r[0x15], 0x2E);
+}
+
+/// Pattern Player: PATTERN white on steps 9-16, FX ON while the player
+/// sounds, assign keys green while the unit is in Pattern Player.
+#[test]
+fn pattern_player_lights_page_play_and_assign() {
+    let mut s = mx2();
+    let t = Instant::now();
+    s.poll_hid_output(t);
+    for m in PadMode::ALL {
+        s.feedback(&ControlFeedback::deck_led(1, DeckElement::PadMode(m), m == PadMode::PatternRecall));
+    }
+    s.feedback(&ControlFeedback::led(FeedbackTarget::PatternPage { deck: 1 }, true));
+    s.feedback(&ControlFeedback::led(FeedbackTarget::PatternPlaying { unit: 1 }, true));
+    s.feedback(&ControlFeedback::led(
+        FeedbackTarget::TempoFxAssigned { unit: 1, channel: 1 },
+        true,
+    ));
+    s.feedback(&ControlFeedback::led(
+        FeedbackTarget::PatternAssigned { unit: 1, channel: 1 },
+        true,
+    ));
+    let r = &s.poll_hid_output(ms(t, 30))[0];
+    assert_eq!(r[0x13], 0x4A, "PATTERN white on page 9-16");
+    assert_eq!(r[0x01], 0x0E, "FX ON while the player sounds");
+    assert_eq!(r[0x3D], 0x1E, "FX 1 assign green in Pattern Player");
 }
 
 /// The browser keys light on both channels: VIEW while the browser is

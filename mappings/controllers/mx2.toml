@@ -47,8 +47,9 @@
 # empty dim white; ROLL: dim green, full while that roll plays; STEMS:
 # pads 1-4 the part's own colour while heard — drums green, bass blue,
 # inst purple, vocals yellow — dim red while muted, pads 5-8 the same
-# colour dim, full while that part is soloed; other modes dark). FX knobs 3 / 4,
-# meters and the other lights are not mapped yet.
+# colour dim, full while that part is soloed; PATTERN: step dim green,
+# playhead orange; other modes dark). FX knobs 3 / 4 drive Pattern Player
+# pitch and decay. Meters and the other lights are not mapped yet.
 # Entries with `verify = true` have not been checked on a unit with
 # OpenDJDecks (direction or behaviour unknown).
 
@@ -285,7 +286,9 @@ verify = true
 # Pad mode buttons: HOTCUE sets the deck's HOT CUE pad mode, STEM its
 # STEMS mode (pads 1-4 mute or bring back drums, bass, inst, vocals;
 # pads 5-8 solo them), FLUX LOOP its ROLL mode (1/32 ... 4 beats while
-# held). PATTERN is not mapped.
+# held). PATTERN enters the step editor while this deck's FX unit is in
+# Pattern Player; a second press switches pads to steps 9-16; SHIFT clears
+# the selected sample.
 [[hid_input]]
 name = "Pad mode hotcue"
 report = 0x01
@@ -314,6 +317,28 @@ mask = 0x08
 deck = 1
 action = "deck.pad_mode"
 args = { mode = "loop_roll" }
+verify = true
+
+[[hid_input]]
+name = "Pad mode pattern"
+report = 0x01
+byte = 0x03
+mask = 0x04
+deck = 1
+shift = false
+action = "pattern_player.button"
+args = { unit = 1 }
+verify = true
+
+[[hid_input]]
+name = "Pad mode pattern (shift)"
+report = 0x01
+byte = 0x03
+mask = 0x04
+deck = 1
+shift = true
+action = "pattern_player.button"
+args = { unit = 1, shift = true }
 verify = true
 
 # Pads: play the deck's pad mode (HOT CUE at start: hot cues 1-8 of
@@ -700,7 +725,9 @@ verify = true
 # Pad mode buttons: HOTCUE sets the deck's HOT CUE pad mode, STEM its
 # STEMS mode (pads 1-4 mute or bring back drums, bass, inst, vocals;
 # pads 5-8 solo them), FLUX LOOP its ROLL mode (1/32 ... 4 beats while
-# held). PATTERN is not mapped.
+# held). PATTERN enters the step editor while this deck's FX unit is in
+# Pattern Player; a second press switches pads to steps 9-16; SHIFT clears
+# the selected sample.
 [[hid_input]]
 name = "Pad mode hotcue"
 report = 0x01
@@ -729,6 +756,28 @@ mask = 0x02
 deck = 2
 action = "deck.pad_mode"
 args = { mode = "loop_roll" }
+verify = true
+
+[[hid_input]]
+name = "Pad mode pattern"
+report = 0x01
+byte = 0x07
+mask = 0x01
+deck = 2
+shift = false
+action = "pattern_player.button"
+args = { unit = 2 }
+verify = true
+
+[[hid_input]]
+name = "Pad mode pattern (shift)"
+report = 0x01
+byte = 0x07
+mask = 0x01
+deck = 2
+shift = true
+action = "pattern_player.button"
+args = { unit = 2, shift = true }
 verify = true
 
 # Pads: play the deck's pad mode (HOT CUE at start: hot cues 1-8 of
@@ -1155,8 +1204,10 @@ action = "tempo_fx.assign_toggle"
 args = { unit = 2, channel = 2 }
 verify = true
 
-# FX sections [M]: deck 1's drives Tempo FX unit 1, deck 2's unit 2. Knobs
-# 3 and 4 are not mapped yet.
+# FX sections [M]: deck 1's drives Tempo FX unit 1, deck 2's unit 2.
+# SHIFT+ON cycles Tempo FX and Pattern Player. In Pattern Player the same
+# knobs and buttons drive the player (volume, groove, pitch, decay, play,
+# sample, kit). Knobs 3 / 4 offsets from Mixxx as data, unverified here.
 [[hid_input]]
 name = "FX dry/wet (unit 1)"
 report = 0x02
@@ -1180,12 +1231,46 @@ args = { unit = 1 }
 verify = true
 
 [[hid_input]]
+name = "FX knob 3 (unit 1)"
+report = 0x02
+byte = 0x05
+size = 2
+range = 0x0FFF
+deck = 1
+action = "pattern_player.pitch"
+args = { unit = 1 }
+verify = true
+
+[[hid_input]]
+name = "FX knob 4 (unit 1)"
+report = 0x02
+byte = 0x07
+size = 2
+range = 0x0FFF
+deck = 1
+action = "pattern_player.decay"
+args = { unit = 1 }
+verify = true
+
+[[hid_input]]
 name = "FX ON (unit 1)"
 report = 0x01
 byte = 0x01
 mask = 0x01
 deck = 1
+shift = false
 action = "tempo_fx.toggle"
+args = { unit = 1 }
+verify = true
+
+[[hid_input]]
+name = "FX ON (shift, unit 1)"
+report = 0x01
+byte = 0x01
+mask = 0x01
+deck = 1
+shift = true
+action = "pattern_player.cycle"
 args = { unit = 1 }
 verify = true
 
@@ -1266,12 +1351,46 @@ args = { unit = 2 }
 verify = true
 
 [[hid_input]]
+name = "FX knob 3 (unit 2)"
+report = 0x02
+byte = 0x0D
+size = 2
+range = 0x0FFF
+deck = 2
+action = "pattern_player.pitch"
+args = { unit = 2 }
+verify = true
+
+[[hid_input]]
+name = "FX knob 4 (unit 2)"
+report = 0x02
+byte = 0x0F
+size = 2
+range = 0x0FFF
+deck = 2
+action = "pattern_player.decay"
+args = { unit = 2 }
+verify = true
+
+[[hid_input]]
 name = "FX ON (unit 2)"
 report = 0x01
 byte = 0x04
 mask = 0x40
 deck = 2
+shift = false
 action = "tempo_fx.toggle"
+args = { unit = 2 }
+verify = true
+
+[[hid_input]]
+name = "FX ON (shift, unit 2)"
+report = 0x01
+byte = 0x04
+mask = 0x40
+deck = 2
+shift = true
+action = "pattern_player.cycle"
 args = { unit = 2 }
 verify = true
 
@@ -1337,12 +1456,14 @@ verify = true
 # the two while a loaded deck is paused. REV is lit while the deck plays
 # backwards, held (censor) or switched on (reverse): two entries share its
 # byte and either lights it. The pad mode buttons light the deck's pad
-# mode: HOTCUE = HOT CUE, STEM = STEMS, FLUX LOOP = ROLL; PATTERN follows
-# the app's PATTERN mode, which the unit does not select (stays dim). TT
-# is lit in vinyl mode, JOG in CD mode (the same state, inverted). The FX
-# keys under the TRIMs are orange (0x0C / 0x0E), full while their unit is
-# on the channel. In the FX sections (orange too) ON is full while the unit
-# is on and button 4 while Echo Out is held; buttons 2 / 3 stay dark. The whole report is written on change, at most every
+# mode: HOTCUE = HOT CUE, STEM = STEMS, FLUX LOOP = ROLL; PATTERN is blue
+# on steps 1-8 and white on 9-16 while that deck's FX unit is in Pattern
+# Player. TT is lit in vinyl mode, JOG in CD mode (the same state,
+# inverted). The FX keys under the TRIMs are orange (0x0C / 0x0E), full
+# while their unit is on the channel, and green while that unit is in
+# Pattern Player. In the FX sections ON is full while Tempo FX is on or
+# the Pattern Player sounds; button 4 while Echo Out is held; buttons
+# 2 / 3 stay dark. The whole report is written on change, at most every
 # 20 ms, and zeroed when the app lets go of the unit.
 
 [[hid_output_report]]
@@ -1553,6 +1674,16 @@ off = 0x2C
 verify = true
 
 [[hid_output]]
+name = "Pattern page 9-16 light"
+report = 0x80
+offset = 0x13
+deck = 1
+target = "pattern_player.page"
+on = 0x4A
+off = 0x2C
+verify = true
+
+[[hid_output]]
 name = "Flux loop mode light"
 report = 0x80
 offset = 0x14
@@ -1623,6 +1754,16 @@ deck = 2
 target = "deck.pad_mode"
 args = { mode = "pattern_recall" }
 on = 0x2E
+off = 0x2C
+verify = true
+
+[[hid_output]]
+name = "Pattern page 9-16 light"
+report = 0x80
+offset = 0x31
+deck = 2
+target = "pattern_player.page"
+on = 0x4A
 off = 0x2C
 verify = true
 
@@ -1724,10 +1865,64 @@ off = 0x0C
 verify = true
 
 [[hid_output]]
+name = "FX 1 Pattern Player assign (channel 1)"
+report = 0x80
+offset = 0x3D
+deck = 1
+target = "pattern_player.assigned"
+args = { unit = 1, channel = 1 }
+on = 0x1E
+off = 0x0C
+verify = true
+
+[[hid_output]]
+name = "FX 2 Pattern Player assign (channel 1)"
+report = 0x80
+offset = 0x3E
+deck = 1
+target = "pattern_player.assigned"
+args = { unit = 2, channel = 1 }
+on = 0x1E
+off = 0x0C
+verify = true
+
+[[hid_output]]
+name = "FX 1 Pattern Player assign (channel 2)"
+report = 0x80
+offset = 0x41
+deck = 2
+target = "pattern_player.assigned"
+args = { unit = 1, channel = 2 }
+on = 0x1E
+off = 0x0C
+verify = true
+
+[[hid_output]]
+name = "FX 2 Pattern Player assign (channel 2)"
+report = 0x80
+offset = 0x42
+deck = 2
+target = "pattern_player.assigned"
+args = { unit = 2, channel = 2 }
+on = 0x1E
+off = 0x0C
+verify = true
+
+[[hid_output]]
 name = "FX ON light (unit 1)"
 report = 0x80
 offset = 0x01
 target = "tempo_fx.on"
+args = { unit = 1 }
+on = 0x0E
+off = 0x0C
+verify = true
+
+[[hid_output]]
+name = "Pattern Player play light (unit 1)"
+report = 0x80
+offset = 0x01
+target = "pattern_player.playing"
 args = { unit = 1 }
 on = 0x0E
 off = 0x0C
@@ -1748,6 +1943,16 @@ name = "FX ON light (unit 2)"
 report = 0x80
 offset = 0x1F
 target = "tempo_fx.on"
+args = { unit = 2 }
+on = 0x0E
+off = 0x0C
+verify = true
+
+[[hid_output]]
+name = "Pattern Player play light (unit 2)"
+report = 0x80
+offset = 0x1F
+target = "pattern_player.playing"
 args = { unit = 2 }
 on = 0x0E
 off = 0x0C
@@ -2327,6 +2532,200 @@ target = "deck.pad"
 args = { mode = "stems", index = 7 }
 on = 0x16
 dim = 0x14
+off = 0x00
+verify = true
+
+# PATTERN pads in Pattern Player: step on dim green, playhead orange.
+
+[[hid_output]]
+name = "Pad 1 pattern step light"
+report = 0x80
+offset = 0x15
+deck = 1
+target = "deck.pad"
+args = { mode = "pattern_recall", index = 0 }
+on = 0x0E
+dim = 0x1C
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 2 pattern step light"
+report = 0x80
+offset = 0x16
+deck = 1
+target = "deck.pad"
+args = { mode = "pattern_recall", index = 1 }
+on = 0x0E
+dim = 0x1C
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 3 pattern step light"
+report = 0x80
+offset = 0x17
+deck = 1
+target = "deck.pad"
+args = { mode = "pattern_recall", index = 2 }
+on = 0x0E
+dim = 0x1C
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 4 pattern step light"
+report = 0x80
+offset = 0x18
+deck = 1
+target = "deck.pad"
+args = { mode = "pattern_recall", index = 3 }
+on = 0x0E
+dim = 0x1C
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 5 pattern step light"
+report = 0x80
+offset = 0x19
+deck = 1
+target = "deck.pad"
+args = { mode = "pattern_recall", index = 4 }
+on = 0x0E
+dim = 0x1C
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 6 pattern step light"
+report = 0x80
+offset = 0x1A
+deck = 1
+target = "deck.pad"
+args = { mode = "pattern_recall", index = 5 }
+on = 0x0E
+dim = 0x1C
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 7 pattern step light"
+report = 0x80
+offset = 0x1B
+deck = 1
+target = "deck.pad"
+args = { mode = "pattern_recall", index = 6 }
+on = 0x0E
+dim = 0x1C
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 8 pattern step light"
+report = 0x80
+offset = 0x1C
+deck = 1
+target = "deck.pad"
+args = { mode = "pattern_recall", index = 7 }
+on = 0x0E
+dim = 0x1C
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 1 pattern step light"
+report = 0x80
+offset = 0x33
+deck = 2
+target = "deck.pad"
+args = { mode = "pattern_recall", index = 0 }
+on = 0x0E
+dim = 0x1C
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 2 pattern step light"
+report = 0x80
+offset = 0x34
+deck = 2
+target = "deck.pad"
+args = { mode = "pattern_recall", index = 1 }
+on = 0x0E
+dim = 0x1C
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 3 pattern step light"
+report = 0x80
+offset = 0x35
+deck = 2
+target = "deck.pad"
+args = { mode = "pattern_recall", index = 2 }
+on = 0x0E
+dim = 0x1C
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 4 pattern step light"
+report = 0x80
+offset = 0x36
+deck = 2
+target = "deck.pad"
+args = { mode = "pattern_recall", index = 3 }
+on = 0x0E
+dim = 0x1C
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 5 pattern step light"
+report = 0x80
+offset = 0x37
+deck = 2
+target = "deck.pad"
+args = { mode = "pattern_recall", index = 4 }
+on = 0x0E
+dim = 0x1C
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 6 pattern step light"
+report = 0x80
+offset = 0x38
+deck = 2
+target = "deck.pad"
+args = { mode = "pattern_recall", index = 5 }
+on = 0x0E
+dim = 0x1C
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 7 pattern step light"
+report = 0x80
+offset = 0x39
+deck = 2
+target = "deck.pad"
+args = { mode = "pattern_recall", index = 6 }
+on = 0x0E
+dim = 0x1C
+off = 0x00
+verify = true
+
+[[hid_output]]
+name = "Pad 8 pattern step light"
+report = 0x80
+offset = 0x3A
+deck = 2
+target = "deck.pad"
+args = { mode = "pattern_recall", index = 7 }
+on = 0x0E
+dim = 0x1C
 off = 0x00
 verify = true
 

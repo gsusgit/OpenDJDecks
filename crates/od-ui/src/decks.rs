@@ -2233,7 +2233,11 @@ pub(crate) fn project(app: &App, state: &EngineState) {
             crate::lighting::light_pads(app, &mut rows);
         }
         if d.pad_mode[i] == PadMode::PatternRecall {
-            crate::sampler::seq_pads(app, state, &mut rows);
+            if crate::pattern::live_edit(app, i) {
+                crate::pattern::fill_pads(app, i, state, &mut rows);
+            } else {
+                crate::sampler::seq_pads(app, state, &mut rows);
+            }
         }
         if matches!(d.pad_mode[i], PadMode::HotCue | PadMode::CueEdit)
             && let Some(m) = meta
@@ -2651,7 +2655,15 @@ pub(crate) fn pad_rows(app: &App, d: usize, state: &EngineState) -> Vec<PadView>
         phrases: dk.loaded(d).map(|m| m.phrases.as_slice()).unwrap_or(&[]),
         drop_beat: dk.loaded(d).and_then(|m| m.drop_beat()),
     };
-    pads::pad_views(&state.decks[d], &state.channels[d], &state.sampler, &ctx)
+    let mut rows = pads::pad_views(&state.decks[d], &state.channels[d], &state.sampler, &ctx);
+    if dk.pad_mode[d] == PadMode::PatternRecall {
+        if crate::pattern::live_edit(app, d) {
+            crate::pattern::fill_pads(app, d, state, &mut rows);
+        } else {
+            crate::sampler::seq_pads(app, state, &mut rows);
+        }
+    }
+    rows
 }
 
 /// Pad `index` (0..8) of deck `d` pressed or released, in the deck's mode.
@@ -2688,6 +2700,12 @@ pub(crate) fn pad(app: &App, d: usize, index: usize, pressed: bool) {
             return;
         }
         PadMode::PatternRecall => {
+            if crate::pattern::live_edit(app, d) {
+                if pressed {
+                    crate::pattern::toggle_step(app, d, index);
+                }
+                return;
+            }
             if pressed
                 && engine::ensure_engine(app)
                 && let Some(st) = engine::snapshot(app)
@@ -2728,7 +2746,11 @@ pub(crate) fn pad_alt(app: &App, d: usize, index: usize) {
                 Command::Sampler(od_engine::SamplerCommand::Stop { slot }),
             );
         }
-        PadMode::PatternRecall => crate::sampler::seq_clear(app, index),
+        PadMode::PatternRecall => {
+            if !crate::pattern::live_edit(app, d) {
+                crate::sampler::seq_clear(app, index);
+            }
+        }
         _ => {}
     }
 }
