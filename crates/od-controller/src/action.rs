@@ -57,6 +57,25 @@ pub enum ControlAction {
     FxPanic,
     /// A physical control the mapping knows but deliberately ignores.
     Ignored,
+    /// Pattern Player of FX unit `unit` (1-based), MX2 zone.
+    PatternPlayer {
+        unit: u8,
+        action: PatternPlayerAction,
+    },
+}
+
+/// Pattern Player controls (MX2: SHIFT+FX ON, PATTERN, FX knobs 3 / 4).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PatternPlayerAction {
+    /// SHIFT+FX ON: Tempo FX ↔ Pattern Player.
+    CycleMode,
+    /// PATTERN button. `shift`: clear the selected sample's steps.
+    Button { shift: bool },
+    /// Knob 3, 0..=1 → pitch −12..=12.
+    Pitch(f32),
+    /// Knob 4, 0..=1 → decay 0..=100.
+    Decay(f32),
 }
 
 /// Light show actions.

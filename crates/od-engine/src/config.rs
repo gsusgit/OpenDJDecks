@@ -77,6 +77,12 @@ pub const SEQ_SWING_MAX: f32 = 0.75;
 pub const SLICER_SLICES: usize = 8;
 /// Number of Tempo FX units.
 pub const TEMPO_FX_UNITS: usize = 2;
+/// Pattern Players: one per MX2 deck. Each has its own kit, groove and play.
+pub const PATTERN_PLAYERS: usize = 2;
+/// Sounds of a Pattern Player kit (CREATE's eight kit pads).
+pub const PATTERN_SAMPLES: usize = 8;
+/// Grooves in a Pattern Player bank (whole-kit 16-step patterns).
+pub const PATTERN_GROOVES: usize = 8;
 /// Effect slots of a Tempo FX unit in multi mode (slot 0 is the unit itself).
 pub const TEMPO_FX_SLOTS: usize = 3;
 /// Maximum number of additional command senders (see [`crate::Engine::new_sender`]).

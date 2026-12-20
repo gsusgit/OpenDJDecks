@@ -53,6 +53,8 @@ pub struct App {
     pub(crate) fx: fx::FxRuntime,
     /// Sampler slots, bank and panel rows.
     pub(crate) sampler: sampler::SamplerRuntime,
+    /// Pattern Players, one per deck (CREATE kits, MX2 Pattern Player).
+    pub(crate) pattern: crate::pattern::Runtime,
     pub(crate) recorder: RefCell<recorder::RecorderState>,
     pub(crate) controller: RefCell<controller::Controllers>,
     pub(crate) stick_check: RefCell<crate::stick_check::Running>,
@@ -148,6 +150,7 @@ impl App {
             lane_drag: Default::default(),
             fx: fx::FxRuntime::default(),
             sampler: sampler::SamplerRuntime::default(),
+            pattern: crate::pattern::Runtime::default(),
             recorder: RefCell::new(recorder::RecorderState::default()),
             controller: RefCell::new(controller::Controllers::default()),
             stick_check: RefCell::new(Default::default()),

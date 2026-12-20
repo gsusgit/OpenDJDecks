@@ -2241,6 +2241,13 @@ pub(crate) fn drum_slot(pad: usize) -> usize {
     crate::sampler::slot_of(od_engine::DRUMS_BANK, pad)
 }
 
+/// Kit id and the eight pad settings CREATE DRUMS is editing.
+pub(crate) fn drums_kit_and_params(app: &App) -> (String, [drums::Params; drums::PADS]) {
+    let d = app.create.borrow();
+    let params = std::array::from_fn(|i| d.drums.params(i));
+    (d.drums.kit.clone(), params)
+}
+
 /// A pad pressed: it becomes the selected one (the knobs set a kit pad,
 /// the step row shows its steps) and plays. A kit pad plays on the
 /// audition voice (to the headphones while a deck plays, as HEAR); [80]
@@ -2782,6 +2789,7 @@ fn store_pattern(app: &App) -> Option<usize> {
 /// store, on a PATTERN pad in Perform.
 pub(crate) fn save_pattern(app: &App) {
     if let Some(i) = store_pattern(app) {
+        crate::pattern::feed_from_create(app, i);
         app.status(od_i18n::trf("Saved as pattern {}: pad S{} of the PATTERN pad mode in Perform plays it", &[&(i + 1), &(i + 1)]));
     }
 }
@@ -2791,6 +2799,7 @@ pub(crate) fn save_pattern(app: &App) {
 pub(crate) fn send_drums(app: &App) {
     if let Some(i) = store_pattern(app) {
         crate::sampler::set_bank(app, od_engine::DRUMS_BANK);
+        crate::pattern::feed_from_create(app, i);
         app.status(od_i18n::trf("Sent to Perform: pattern {} on the PATTERN pads, the kit on the sampler's DRUMS bank", &[&(i + 1)]));
         show_machine(app, engine::snapshot(app).as_ref());
     }

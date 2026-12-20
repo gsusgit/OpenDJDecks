@@ -1261,6 +1261,19 @@ pub fn parse_target(
         "key_camelot" => FeedbackTarget::KeyCamelot,
         "view.browser" => FeedbackTarget::BrowserExpanded,
         "player.preview" => FeedbackTarget::PreviewPlaying,
+        "pattern_player.playing" => FeedbackTarget::PatternPlaying {
+            unit: u("unit").unwrap_or(1),
+        },
+        "pattern_player.page" => FeedbackTarget::PatternPage {
+            deck: deck.ok_or_else(|| targ_err(name, "pattern_player.page needs a deck"))?,
+        },
+        "pattern_player.assigned" => FeedbackTarget::PatternAssigned {
+            unit: u("unit").unwrap_or(1),
+            channel: match u("channel")? {
+                0 => return Err(targ_err(name, "channel is 1-based")),
+                c => c,
+            },
+        },
         _ => return Err(MappingError::UnknownTarget(name.into())),
     })
 }

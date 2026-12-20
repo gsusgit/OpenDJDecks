@@ -17,6 +17,7 @@ use crate::dsp::smooth::Smoothed;
 use crate::dsp::soft_clip;
 use crate::mixer::{Channel, crossfader_gains, level_gain, swap_beat};
 use crate::rt::{Garbage, RtCtx};
+use crate::pattern::PatternPlayers;
 use crate::sampler::Sampler;
 use crate::state::{AudibleState, EngineState, Event};
 use crate::track::TrackData;
@@ -269,6 +270,7 @@ pub struct EngineProcessor {
     tempo_fx_multi: [bool; TEMPO_FX_UNITS],
     hold_fx: Vec<FxUnit>,
     sampler: Sampler,
+    pattern: PatternPlayers,
     input: crate::input::AuxInput,
     limiter: Limiter,
     limiter_on: bool,
@@ -361,6 +363,7 @@ impl EngineProcessor {
                 .map(|i| FxUnit::new(sr, HOLD_FX_SECONDS, FxTarget::Channel(i)))
                 .collect(),
             sampler: Sampler::new(sr),
+            pattern: PatternPlayers::new(sr),
             input: crate::input::AuxInput::new(sr),
             limiter: Limiter::new(sr),
             limiter_on: true,
@@ -613,6 +616,7 @@ impl EngineProcessor {
                 self.channels.iter_mut().for_each(|c| c.color.panic());
             }
             Command::Sampler(c) => self.sampler.apply(c, &mut ctx),
+            Command::Pattern(p, c) => self.pattern.apply(p, c, &mut ctx),
             Command::SetQuantize(q) => {
                 self.quantize = q;
                 self.tempo_fx.iter_mut().for_each(|u| u.set_quantize(q));
@@ -939,6 +943,7 @@ impl EngineProcessor {
             }
         }
         self.sampler.mix_audition(master_buf, cue_buf, &clock);
+        self.pattern.mix_into(master_buf, &clock);
         // Mic / aux after the decks and sampler (talkover ducks them).
         self.input
             .process(&mut self.input_buf[..len], master_buf, cue_buf);
@@ -1099,6 +1104,7 @@ impl EngineProcessor {
         s.tempo_fx_multi = self.tempo_fx_multi;
         s.sampler = self.sampler.state();
         s.sequencer = self.sampler.sequencer();
+        s.pattern = self.pattern.state();
         s.auditioning = self.sampler.auditioning();
         s.input = self.input.state();
         s.record_tap = self.record_enabled;

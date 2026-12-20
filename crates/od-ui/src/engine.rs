@@ -86,6 +86,7 @@ pub(crate) fn ensure_engine(app: &App) -> bool {
     app.engine.borrow_mut().start_failed = (!started).then(Instant::now);
     if started {
         crate::preferences::apply_engine_settings(app);
+        crate::pattern::ensure_ready(app);
     }
     started
 }
