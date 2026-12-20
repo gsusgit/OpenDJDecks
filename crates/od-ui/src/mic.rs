@@ -96,27 +96,32 @@ fn refresh(app: &App) {
     );
 }
 
+/// Same as the bar's MIC button: on opens the input, off leaves it.
+pub(crate) fn toggle(app: &App) {
+    let on = !app.mic.borrow().on;
+    let g = app.ui.global::<crate::Mic>();
+    if on {
+        match open(app) {
+            Ok(()) => g.set_error("".into()),
+            Err(e) => {
+                g.set_error(e.clone().into());
+                app.status(format!("Microphone: {e}"));
+                return;
+            }
+        }
+        let level = app.mic.borrow().level;
+        input(app, InputCommand::SetLevel(level));
+    }
+    app.mic.borrow_mut().on = on;
+    input(app, InputCommand::SetOn(on));
+    refresh(app);
+}
+
 pub(crate) fn wire(app: &Rc<App>) {
     app.mic.borrow_mut().level = 0.8;
     let g = app.ui.global::<crate::Mic>();
     g.on_toggle(handler!(app, |a| {
-        let on = !a.mic.borrow().on;
-        let g = a.ui.global::<crate::Mic>();
-        if on {
-            match open(&a) {
-                Ok(()) => g.set_error("".into()),
-                Err(e) => {
-                    g.set_error(e.clone().into());
-                    a.status(format!("Microphone: {e}"));
-                    return;
-                }
-            }
-            let level = a.mic.borrow().level;
-            input(&a, InputCommand::SetLevel(level));
-        }
-        a.mic.borrow_mut().on = on;
-        input(&a, InputCommand::SetOn(on));
-        refresh(&a);
+        toggle(&a);
     }));
     g.on_set_level(handler!(app, |a, v: f32| {
         a.mic.borrow_mut().level = v;

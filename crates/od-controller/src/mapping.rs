@@ -1258,6 +1258,7 @@ pub fn parse_target(
         }),
         "sampler.cue" => FeedbackTarget::SamplerCue,
         "recording" => FeedbackTarget::Recording,
+        "mic" => FeedbackTarget::Mic,
         "key_camelot" => FeedbackTarget::KeyCamelot,
         "view.browser" => FeedbackTarget::BrowserExpanded,
         "player.preview" => FeedbackTarget::PreviewPlaying,

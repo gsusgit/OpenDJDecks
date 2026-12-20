@@ -50,6 +50,8 @@ pub enum ControlAction {
     Browse(BrowseAction),
     Sampler(SamplerAction),
     RecordingToggle,
+    /// Microphone / aux input on or off (the bar's MIC button).
+    MicToggle,
     /// Light show controls (MIDI-mappable, SPEC §10.5).
     Lighting(LightingAction),
     /// Every effect off at once: Tempo FX units, their tails, exit and

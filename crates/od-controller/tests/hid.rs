@@ -538,6 +538,16 @@ fn filter_fx_keys_toggle_channel_fx() {
     }
 }
 
+/// The microphone key under FILTER toggles the bar's MIC.
+#[test]
+fn microphone_key_toggles_mic() {
+    let mut s = mx2();
+    s.handle_hid_report(&buttons(&[]));
+    let a = s.handle_hid_report(&buttons(&[(0x0A, 0x02)])).actions;
+    assert_eq!(a, vec![ControlAction::MicToggle]);
+    assert!(s.handle_hid_report(&buttons(&[])).actions.is_empty(), "release");
+}
+
 /// FILTER toggles filter mode; Channel FX 1-4 pick a slot.
 #[test]
 fn filter_and_channel_fx_slots() {
