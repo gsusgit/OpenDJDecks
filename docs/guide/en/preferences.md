@@ -1,7 +1,7 @@
 ---
 title: Preferences and keyboard shortcuts
 description: Audio devices, language and appearance, waveforms, deck defaults, every keyboard shortcut and how to rebind it.
-keywords: [preferences, settings, options, audio, output device, buffer, sample rate, routing, outputs, external mixer, split cue, midi clock, clock sync, language, german, english, theme, appearance, dark, light, colour blind, contrast, scale, zoom, waveform colour, shortcut, shortcuts, keyboard, key binding, keybindings, keys, tasten, belegen, rebind]
+keywords: [preferences, settings, options, audio, output device, buffer, sample rate, routing, outputs, external mixer, split cue, midi clock, clock sync, language, german, english, spanish, theme, appearance, dark, light, colour blind, contrast, scale, zoom, waveform colour, shortcut, shortcuts, keyboard, key binding, keybindings, keys, tasten, belegen, rebind]
 features: [audio-output-routing, audio-cue-device, audio-split-cue-one-output, mixer-external-mode, midi-clock-out, analysis-bpm-ranges, prefs-window, prefs-live-preview, prefs-audio-device, prefs-display, prefs-waveform-options, prefs-deck-defaults, prefs-browser-font, analysis-waveform-styles, shell-ui-scaling, shell-colour-blind-contrast, shell-keyboard-layouts, browser-keyboard-shortcuts, audio-coreaudio, audio-linux-backends, shell-motion-language, shell-low-cpu, shell-keyboard-focus, shell-screen-reader-names, shell-no-hue-alone]
 ---
 

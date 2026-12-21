@@ -29,7 +29,7 @@ Lade die App für deinen Rechner von der [Download-Seite](/download/) und folge 
 
 Das sind vorsichtige Angaben von einem gemessenen Rechner. Langsamere Rechner, ältere Systeme und der Raspberry Pi wurden noch nicht gemessen. Was gemessen wurde und wie, steht unter [Langlauf-Ergebnisse](long-run-results.md#die-ganze-app-mit-ihrem-fenster).
 
-Die Oberfläche ist Deutsch oder Englisch und folgt deinem System. Selbst wählen kannst du sie unter **Einstellungen** (Zahnrad oben oder `⌘,` auf dem Mac und `Strg+,` auf Windows und Linux), dann **Ansicht › Sprache**.
+Die Oberfläche ist Deutsch, Englisch oder Spanisch (Spanien) und folgt deinem System. Selbst wählen kannst du sie unter **Einstellungen** (Zahnrad oben oder `⌘,` auf dem Mac und `Strg+,` auf Windows und Linux), dann **Ansicht › Sprache**.
 
 ### Einen Download kontrollieren
 

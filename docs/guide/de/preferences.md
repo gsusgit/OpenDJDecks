@@ -1,7 +1,7 @@
 ---
 title: Einstellungen und Tastenkürzel
 description: Audiogeräte, Sprache und Darstellung, Wellenformen, Deck-Standards, alle Tastenkürzel und wie du sie änderst.
-keywords: [einstellungen, optionen, audio, ausgabegerät, puffer, abtastrate, routing, ausgänge, externes mischpult, split cue, midi clock, taktsync, sprache, deutsch, englisch, theme, darstellung, dunkel, hell, farbenblind, kontrast, skalierung, zoom, wellenform, tastenkürzel, kürzel, tastatur, tasten, belegen, belegung, shortcut]
+keywords: [einstellungen, optionen, audio, ausgabegerät, puffer, abtastrate, routing, ausgänge, externes mischpult, split cue, midi clock, taktsync, sprache, deutsch, englisch, spanisch, theme, darstellung, dunkel, hell, farbenblind, kontrast, skalierung, zoom, wellenform, tastenkürzel, kürzel, tastatur, tasten, belegen, belegung, shortcut]
 features: [audio-output-routing, audio-cue-device, audio-split-cue-one-output, mixer-external-mode, midi-clock-out, analysis-bpm-ranges, prefs-window, prefs-live-preview, prefs-audio-device, prefs-display, prefs-waveform-options, prefs-deck-defaults, prefs-browser-font, analysis-waveform-styles, shell-ui-scaling, shell-colour-blind-contrast, shell-keyboard-layouts, browser-keyboard-shortcuts, audio-coreaudio, audio-linux-backends, shell-motion-language, shell-low-cpu, shell-keyboard-focus, shell-screen-reader-names, shell-no-hue-alone]
 ---
 

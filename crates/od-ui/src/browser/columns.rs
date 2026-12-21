@@ -313,6 +313,7 @@ mod tests {
         );
         for c in COLUMNS {
             assert!(od_i18n::has_german(c.title), "no German for {}", c.title);
+            assert!(od_i18n::has_spanish(c.title), "no Spanish for {}", c.title);
             assert!(
                 c.sort.is_empty() || crate::browser::sort_key_known(c.sort),
                 "{} sorts by a known key",

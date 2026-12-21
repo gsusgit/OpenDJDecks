@@ -317,7 +317,7 @@ pub struct GigRestore {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ViewSettings {
-    /// "" = from the system, "en" or "de".
+    /// "" = from the system, "en", "de" or "es".
     pub language: String,
     /// "camelot", "openkey" or "musical".
     pub key_notation: String,
@@ -775,7 +775,7 @@ impl Settings {
         if !["camelot", "openkey", "musical"].contains(&v.key_notation.as_str()) {
             v.key_notation = "camelot".into();
         }
-        if !["", "en", "de"].contains(&v.language.as_str()) {
+        if !["", "en", "de", "es"].contains(&v.language.as_str()) {
             v.language = String::new();
         }
         if !BAR_COUNTERS.contains(&v.bar_counter.as_str()) {
@@ -921,7 +921,7 @@ impl Settings {
                 continue;
             }
             let ok = match key.as_str() {
-                "view.language" => ["en", "de"]
+                "view.language" => ["en", "de", "es"]
                     .contains(&v.as_str())
                     .then(|| self.view.language = v.clone())
                     .is_some(),
@@ -1068,6 +1068,8 @@ impl Overrides {
         if let Some(l) = &self.language {
             s.view.language = if l.starts_with("de") {
                 "de".into()
+            } else if l.starts_with("es") {
+                "es".into()
             } else {
                 "en".into()
             };
@@ -1498,6 +1500,23 @@ mod tests {
         let eff = o.apply(&stored);
         assert_eq!(eff.key_notation(), KeyNotation::OpenKey);
         assert_eq!(eff.view.language, "de");
+        assert_eq!(
+            Overrides {
+                language: Some("es_ES.UTF-8".into()),
+                ..Default::default()
+            }
+            .apply(&stored)
+            .view.language,
+            "es"
+        );
+        assert_eq!(
+            Settings::from_json(r#"{"view": {"language": "es"}}"#).view.language,
+            "es"
+        );
+        assert_eq!(
+            Settings::from_json(r#"{"view": {"language": "fr"}}"#).view.language,
+            ""
+        );
         assert!(eff.view.high_contrast);
         assert_eq!(stored.view.key_notation, "musical");
         assert_eq!(Overrides::default().apply(&stored), stored);

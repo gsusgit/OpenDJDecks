@@ -1,5 +1,6 @@
 fn main() {
     println!("cargo:rerun-if-changed=lang/de/LC_MESSAGES/od-ui.po");
+    println!("cargo:rerun-if-changed=lang/es/LC_MESSAGES/od-ui.po");
     // Element debug info lets the headless UI tests (Slint testing backend)
     // find elements by accessible label; release builds leave it out.
     println!("cargo:rerun-if-env-changed=PROFILE");

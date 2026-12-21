@@ -2332,20 +2332,20 @@ mod tests {
     fn labels_and_groups_have_german_translations() {
         for a in registry() {
             assert!(
-                od_i18n::has_german(a.label),
-                "no German for \"{}\"",
+                od_i18n::has_german(a.label) && od_i18n::has_spanish(a.label),
+                "no translation for \"{}\"",
                 a.label
             );
             if let Group::Deck(_) = a.group {
                 continue;
             }
             assert!(
-                od_i18n::has_german(&a.group.title()),
-                "no German for group {:?}",
+                od_i18n::has_german(&a.group.title()) && od_i18n::has_spanish(&a.group.title()),
+                "no translation for group {:?}",
                 a.group
             );
         }
-        assert!(od_i18n::has_german("Deck {}: {}"));
+        assert!(od_i18n::has_german("Deck {}: {}") && od_i18n::has_spanish("Deck {}: {}"));
     }
 
     #[test]

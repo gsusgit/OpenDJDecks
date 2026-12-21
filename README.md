@@ -140,7 +140,7 @@ in. The Windows build is compiled and tested in CI but not yet verified on
 real hardware (audio latency, controllers, USB sticks).
 
 Options: `--library <path>`, `--profile lite|full`, `--kiosk`,
-`--scale <factor>`, `--lang en|de`, `--keys camelot|openkey|musical`,
+`--scale <factor>`, `--lang en|de|es`, `--keys camelot|openkey|musical`,
 `--colorblind`, `--high-contrast`, `--no-motion`, `--window WxH`.
 
 Packages: `packaging/macos/build-dmg.sh` (.app/.dmg),

@@ -29,7 +29,7 @@ Download the app for your computer from the [download page](/en/download/) and f
 
 These are cautious figures from one measured computer. Slower computers, older systems and the Raspberry Pi have not been measured yet. What was measured, and how, is on [Long-run results](long-run-results.md#the-whole-app-with-its-window).
 
-The interface is in English or German and follows your system. To choose it yourself, open **Preferences** (the gear at the top, or `⌘,` on the Mac and `Ctrl+,` on Windows and Linux), then **View › Language**.
+The interface is in English, German or Spanish (Spain) and follows your system. To choose it yourself, open **Preferences** (the gear at the top, or `⌘,` on the Mac and `Ctrl+,` on Windows and Linux), then **View › Language**.
 
 ### Checking a download
 

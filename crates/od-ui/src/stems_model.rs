@@ -290,7 +290,10 @@ pub(crate) fn prefs_view(
 pub(crate) fn help_url(lang: Language) -> String {
     match lang {
         Language::German => format!("https://opendjdecks.de/wiki/stems/#{HELP_ANCHOR_DE}"),
-        Language::English => format!("https://opendjdecks.de/en/wiki/stems/#{HELP_ANCHOR_EN}"),
+        // The stems guide exists in English and German. Spanish uses the English page.
+        Language::English | Language::Spanish => {
+            format!("https://opendjdecks.de/en/wiki/stems/#{HELP_ANCHOR_EN}")
+        }
     }
 }
 
@@ -755,6 +758,7 @@ mod tests {
             "Download paused. DOWNLOAD continues it where it stopped.",
         ] {
             assert!(od_i18n::has_german(s), "no German for {s:?}");
+            assert!(od_i18n::has_spanish(s), "no Spanish for {s:?}");
         }
     }
 
