@@ -32,7 +32,7 @@ The deck header shows the number, the artwork, title and artist, **BPM**, the re
 
 The narrow waveform in each deck is the whole track with hot cues and phrases. Click it to jump there (needle search); on a controller the touch strip does the same.
 
-Above the decks, the wide zone shows one scrolling waveform per deck. Turn the wheel over a lane to zoom that deck, double-click to reset, and use the keys at the left for all decks: one column with zoom in, zoom out, centre the zoom, then a smaller and a larger waveform zone. When the lanes are too short for all five, the last keys move behind **⋯**. The playhead stands on the window's centre, in line with the mixer below, so the past side of a lane is a little narrower than the future side.
+Above the decks, the wide zone shows one scrolling waveform per deck. Turn the wheel over a lane to zoom that deck, double-click to reset, and use the keys at the left for all decks: one column with zoom in, zoom out, then a larger and a smaller waveform zone. When the lanes are too short for all four, the height keys move behind **⋯**. The playhead stands on the window's centre, in line with the mixer below, so the past side of a lane is a little narrower than the future side.
 
 ### Dragging a waveform
 

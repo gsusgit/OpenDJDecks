@@ -2124,7 +2124,8 @@ export global PerformLayout {
     callback wave-size-set(int);
 }
 
-// One key of the waveform zone's column.
+// One key of the waveform zone's column. Square, filling the cell it is
+// given; the column draws the rule between keys.
 component ZoneKey inherits Rectangle {
     // The spoken name (readable, translated; the test id is `accessible-id`).
     accessible-label: TooltipState.name-for(self.accessible-id, "", root.tip);
@@ -2136,14 +2137,20 @@ component ZoneKey inherits Rectangle {
     accessible-role: button; accessible-id: "wave." + root.id;
     accessible-description: root.tip;
     accessible-enabled: root.live;
-    width: Theme.target; height: Theme.target;
+    min-width: Theme.target;
+    min-height: Theme.target;
+    horizontal-stretch: 1;
+    vertical-stretch: 1;
     background: zt.has-hover && root.live ? Theme.plate-raised : Theme.plate;
-    border-radius: Theme.r-control;
-    // Collapse / expand: a bar with a minus / plus; zoom: plus / minus;
-    // reset: a centred dot.
-    if root.id == "collapse" || root.id == "expand": Rectangle { x: 5px; y: root.id == "collapse" ? 4px : parent.height - 6px; width: parent.width - 10px; height: 2px; background: root.live ? Theme.bone-3 : Theme.rule; }
-    if root.glyph != "": Glyph { x: (parent.width - 10px) / 2; y: (parent.height - 10px) / 2; width: 10px; height: 10px; kind: root.glyph; tone: root.live ? Theme.bone-2 : Theme.rule-strong; }
-    if root.glyph == "" && root.id != "more": Rectangle { width: 5px; height: 5px; border-radius: 2.5px; background: Theme.bone-2; }
+    property <length> mark: min(16px, max(12px, min(root.width, root.height) - 10px));
+    if root.glyph != "": Glyph {
+        x: (parent.width - root.mark) / 2;
+        y: (parent.height - root.mark) / 2;
+        width: root.mark;
+        height: root.mark;
+        kind: root.glyph;
+        tone: root.live ? Theme.bone-2 : Theme.rule-strong;
+    }
     // More: three dots in a row.
     if root.id == "more": HorizontalLayout {
         alignment: center; spacing: Theme.key-gap;
@@ -2156,73 +2163,42 @@ component ZoneKey inherits Rectangle {
 // The waveform zone's keys at the far left (zoom acts on every deck).
 component WaveZoneColumn inherits Rectangle {
     callback zoom(float);
-    callback zoom-reset();
-    // Its height comes from the lanes, never from the keys; its width follows
-    // the shape they take: one key wide in a column, two when they pair up.
-    width: Theme.touch ? 3 * Theme.target
-        : root.fits >= 5 ? Theme.target
-        : root.bands ? 2 * Theme.target
-        : Theme.target;
-    min-height: Theme.touch ? 2 * Theme.target : Theme.target;
+    // Its height comes from the lanes, never from the keys. One key wide on
+    // the desktop; two keys wide on touch.
+    width: Theme.touch ? 2 * Theme.target + 1px : Theme.target;
+    min-height: Theme.touch ? 2 * Theme.target + 1px : Theme.target;
     preferred-height: self.min-height;
     vertical-stretch: 1;
-    // Touch layout: three keys over two (44 px).
+    background: Theme.rule;
+    // Touch layout: zoom over height, 44 px keys, a rule between them.
     if Theme.touch: GridLayout {
-        width: root.width; height: 2 * Theme.target;
-        spacing: 0px;
+        width: root.width; height: 2 * Theme.target + 1px;
+        spacing: 1px;
         Row {
             ZoneKey { id: "zoom-in"; glyph: "plus"; tip: @tr("Zoom in (all decks)"); act => { root.zoom(120); } }
             ZoneKey { id: "zoom-out"; glyph: "minus"; tip: @tr("Zoom out (all decks)"); act => { root.zoom(-120); } }
-            ZoneKey { id: "zoom-reset"; glyph: ""; tip: @tr("Reset the zoom (all decks)"); act => { root.zoom-reset(); } }
         }
         Row {
-            ZoneKey { id: "collapse"; glyph: "minus"; tip: @tr("Smaller waveform zone"); act => { PerformLayout.wave-size-set(max(0, PerformLayout.wave-size - 1)); } }
-            ZoneKey { id: "expand"; glyph: "plus"; tip: @tr("Larger waveform zone"); act => { PerformLayout.wave-size-set(min(2, PerformLayout.wave-size + 1)); } }
+            ZoneKey { id: "expand"; glyph: "up"; tip: @tr("Larger waveform zone"); act => { PerformLayout.wave-size-set(min(2, PerformLayout.wave-size + 1)); } }
+            ZoneKey { id: "collapse"; glyph: "down"; tip: @tr("Smaller waveform zone"); act => { PerformLayout.wave-size-set(max(0, PerformLayout.wave-size - 1)); } }
         }
     }
-    // Desktop, three bands and always in the same order: the zoom pair, the
-    // reset on its own, and the pair that grows or shrinks the zone. More is
-    // always on the left — before, the zone growing tall turned the five keys
-    // into a column where the two pairs no longer read as pairs and the minus
-    // of the height sat above its plus.
+    // Desktop: four keys share the column height when each can stay at
+    // least Theme.target. Shorter, zoom stays and the height keys move
+    // behind ⋯.
     property <int> fits: Math.floor(root.height / Theme.target);
-    property <bool> bands: root.fits >= 3;
-    // A zone tall enough for the five takes them in one column, centred —
-    // stacked is how a column of keys reads best. Shorter, they pair up.
-    if !Theme.touch && root.fits >= 5: VerticalLayout {
+    property <bool> tall: root.height >= 4 * Theme.target + 3px;
+    if !Theme.touch && root.tall: VerticalLayout {
         width: root.width; height: root.height;
-        spacing: 0px;
-        alignment: center;
+        spacing: 1px;
         ZoneKey { id: "zoom-in"; glyph: "plus"; tip: @tr("Zoom in (all decks)"); act => { root.zoom(120); } }
         ZoneKey { id: "zoom-out"; glyph: "minus"; tip: @tr("Zoom out (all decks)"); act => { root.zoom(-120); } }
-        ZoneKey { id: "zoom-reset"; glyph: ""; tip: @tr("Reset the zoom (all decks)"); act => { root.zoom-reset(); } }
-        ZoneKey { id: "expand"; glyph: "plus"; tip: @tr("Larger waveform zone"); act => { PerformLayout.wave-size-set(min(2, PerformLayout.wave-size + 1)); } }
-        ZoneKey { id: "collapse"; glyph: "minus"; tip: @tr("Smaller waveform zone"); act => { PerformLayout.wave-size-set(max(0, PerformLayout.wave-size - 1)); } }
+        ZoneKey { id: "expand"; glyph: "up"; tip: @tr("Larger waveform zone"); act => { PerformLayout.wave-size-set(min(2, PerformLayout.wave-size + 1)); } }
+        ZoneKey { id: "collapse"; glyph: "down"; tip: @tr("Smaller waveform zone"); act => { PerformLayout.wave-size-set(max(0, PerformLayout.wave-size - 1)); } }
     }
-    if !Theme.touch && root.bands && root.fits < 5: VerticalLayout {
+    if !Theme.touch && !root.tall: VerticalLayout {
         width: root.width; height: root.height;
-        spacing: 0px;
-        // Room for three bands, not five: the pairs side by side, the reset
-        // alone between them, and more on the left in each pair.
-        alignment: center;
-        HorizontalLayout {
-            ZoneKey { id: "zoom-in"; glyph: "plus"; tip: @tr("Zoom in (all decks)"); act => { root.zoom(120); } }
-            ZoneKey { id: "zoom-out"; glyph: "minus"; tip: @tr("Zoom out (all decks)"); act => { root.zoom(-120); } }
-        }
-        HorizontalLayout {
-            alignment: center;
-            ZoneKey { id: "zoom-reset"; glyph: ""; tip: @tr("Reset the zoom (all decks)"); act => { root.zoom-reset(); } }
-        }
-        HorizontalLayout {
-            ZoneKey { id: "expand"; glyph: "plus"; tip: @tr("Larger waveform zone"); act => { PerformLayout.wave-size-set(min(2, PerformLayout.wave-size + 1)); } }
-            ZoneKey { id: "collapse"; glyph: "minus"; tip: @tr("Smaller waveform zone"); act => { PerformLayout.wave-size-set(max(0, PerformLayout.wave-size - 1)); } }
-        }
-    }
-    // A zone too short for three bands: the zoom pair, and the rest behind ⋯.
-    if !Theme.touch && !root.bands: VerticalLayout {
-        width: root.width; height: root.height;
-        spacing: 0px;
-        alignment: center;
+        spacing: 1px;
         ZoneKey { id: "zoom-in"; glyph: "plus"; tip: @tr("Zoom in (all decks)"); act => { root.zoom(120); } }
         if root.fits >= 2: ZoneKey { id: "zoom-out"; glyph: "minus"; tip: @tr("Zoom out (all decks)"); act => { root.zoom(-120); } }
         ZoneKey {
@@ -2231,14 +2207,29 @@ component WaveZoneColumn inherits Rectangle {
         }
     }
     overflow := PopupWindow {
-        x: Theme.target; y: Math.min(root.fits - 1, 4) * Theme.target;
+        x: Theme.target; y: 0px;
         Rectangle {
-            background: Theme.ground-band; border-radius: Theme.r-control;
+            background: Theme.rule;
             VerticalLayout {
-                if root.fits < 2: ZoneKey { id: "zoom-out"; glyph: "minus"; tip: @tr("Zoom out (all decks)"); act => { root.zoom(-120); } }
-                ZoneKey { id: "zoom-reset"; glyph: ""; tip: @tr("Reset the zoom (all decks)"); act => { root.zoom-reset(); } }
-                ZoneKey { id: "expand"; glyph: "plus"; tip: @tr("Larger waveform zone"); act => { PerformLayout.wave-size-set(min(2, PerformLayout.wave-size + 1)); } }
-                ZoneKey { id: "collapse"; glyph: "minus"; tip: @tr("Smaller waveform zone"); act => { PerformLayout.wave-size-set(max(0, PerformLayout.wave-size - 1)); } }
+                spacing: 1px;
+                if root.fits < 2: ZoneKey {
+                    id: "zoom-out"; glyph: "minus"; tip: @tr("Zoom out (all decks)");
+                    horizontal-stretch: 0; vertical-stretch: 0;
+                    width: Theme.target; height: Theme.target;
+                    act => { root.zoom(-120); }
+                }
+                ZoneKey {
+                    id: "expand"; glyph: "up"; tip: @tr("Larger waveform zone");
+                    horizontal-stretch: 0; vertical-stretch: 0;
+                    width: Theme.target; height: Theme.target;
+                    act => { PerformLayout.wave-size-set(min(2, PerformLayout.wave-size + 1)); }
+                }
+                ZoneKey {
+                    id: "collapse"; glyph: "down"; tip: @tr("Smaller waveform zone");
+                    horizontal-stretch: 0; vertical-stretch: 0;
+                    width: Theme.target; height: Theme.target;
+                    act => { PerformLayout.wave-size-set(max(0, PerformLayout.wave-size - 1)); }
+                }
             }
         }
     }
@@ -3014,7 +3005,6 @@ export component PerformView inherits Rectangle {
         WaveZoneColumn {
             visible: DeckLayout.waveform;
             zoom(delta) => { root.zoom(1, delta); root.zoom(2, delta); root.zoom(3, delta); root.zoom(4, delta); }
-            zoom-reset => { root.zoom-reset(1); root.zoom-reset(2); root.zoom-reset(3); root.zoom-reset(4); }
         }
         VerticalLayout {
         for d[i] in root.decks: WaveLane {
@@ -3049,21 +3039,19 @@ export component PerformView inherits Rectangle {
             VerticalLayout {
                 alignment: start;
                 HorizontalLayout {
-                    for z[k] in [{ id: "zoom-in", label: "+", d: 120 }, { id: "zoom-reset", label: "RST", d: 0 }, { id: "zoom-out", label: "−", d: -120 }]: Rectangle {
-                        accessible-role: button; accessible-id: "wave." + z.id;
+                    spacing: 0px;
+                    ZoneKey {
+                        id: "zoom-in"; glyph: "plus"; tip: @tr("Zoom in (all decks)");
+                        horizontal-stretch: 0; vertical-stretch: 0;
                         width: 44px; height: 44px;
-                        background: kzt.has-hover ? Theme.plate-raised : Theme.plate;
-                        border-radius: Theme.r-control;
-                        Text { text: z.label; font-family: Theme.family; font-size: Theme.control; color: Theme.bone-2; }
-                        kzt := TouchArea {
-                            clicked => {
-                                if (z.d == 0) {
-                                    root.zoom-reset(1); root.zoom-reset(2); root.zoom-reset(3); root.zoom-reset(4);
-                                } else {
-                                    root.zoom(1, z.d); root.zoom(2, z.d); root.zoom(3, z.d); root.zoom(4, z.d);
-                                }
-                            }
-                        }
+                        act => { root.zoom(1, 120); root.zoom(2, 120); root.zoom(3, 120); root.zoom(4, 120); }
+                    }
+                    Rectangle { width: 1px; background: Theme.rule; }
+                    ZoneKey {
+                        id: "zoom-out"; glyph: "minus"; tip: @tr("Zoom out (all decks)");
+                        horizontal-stretch: 0; vertical-stretch: 0;
+                        width: 44px; height: 44px;
+                        act => { root.zoom(1, -120); root.zoom(2, -120); root.zoom(3, -120); root.zoom(4, -120); }
                     }
                 }
             }
@@ -3159,22 +3147,19 @@ export component PerformView inherits Rectangle {
                 height: root.touch-size ? 140px : root.tight || root.short ? 120px : 200px;
                 spacing: 0;
                 VerticalLayout {
-                    width: Theme.target; spacing: Theme.key-gap; alignment: start;
-                    for z[k] in [{ id: "zoom-in", label: "+", d: 120 }, { id: "zoom-reset", label: "RST", d: 0 }, { id: "zoom-out", label: "−", d: -120 }]: Rectangle {
-                        accessible-role: button; accessible-id: "wave." + z.id;
-                        height: Theme.target;
-                        background: zt.has-hover ? Theme.plate-raised : Theme.plate;
-                        border-radius: Theme.r-control;
-                        Text { text: z.label; font-family: Theme.family; font-size: Theme.control; color: Theme.bone-2; horizontal-alignment: center; vertical-alignment: center; }
-                        zt := TouchArea {
-                            clicked => {
-                                if (z.d == 0) {
-                                    root.zoom-reset(1); root.zoom-reset(2); root.zoom-reset(3); root.zoom-reset(4);
-                                } else {
-                                    root.zoom(1, z.d); root.zoom(2, z.d); root.zoom(3, z.d); root.zoom(4, z.d);
-                                }
-                            }
-                        }
+                    width: Theme.target; spacing: 0px; alignment: start;
+                    ZoneKey {
+                        id: "zoom-in"; glyph: "plus"; tip: @tr("Zoom in (all decks)");
+                        horizontal-stretch: 0; vertical-stretch: 0;
+                        width: Theme.target; height: Theme.target;
+                        act => { root.zoom(1, 120); root.zoom(2, 120); root.zoom(3, 120); root.zoom(4, 120); }
+                    }
+                    Rectangle { height: 1px; background: Theme.rule; }
+                    ZoneKey {
+                        id: "zoom-out"; glyph: "minus"; tip: @tr("Zoom out (all decks)");
+                        horizontal-stretch: 0; vertical-stretch: 0;
+                        width: Theme.target; height: Theme.target;
+                        act => { root.zoom(1, -120); root.zoom(2, -120); root.zoom(3, -120); root.zoom(4, -120); }
                     }
                 }
                 for d[i] in root.decks: VerticalLane {
