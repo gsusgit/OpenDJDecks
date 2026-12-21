@@ -420,16 +420,15 @@ fn club_keys_wrap_the_jog() {
     }
 }
 
-/// [50] The waveform zone's view keys stand in three bands, and always in
-/// the same order: the zoom pair (more on the left), the reset on its own,
-/// then the pair that grows or shrinks the zone (more on the left). Each key
-/// whole and inside the zone's height; the lanes start right after the
-/// column. When the zone is too short (four decks, collapsed) the height keys
-/// move behind ⋯. The GRID badge sits inside the numeral column, clear of its
-/// divider.
+/// [50] The waveform zone's view keys stand in one column, and always in
+/// the same order: zoom in, zoom out, then larger and smaller. Each key
+/// whole and inside the zone's height; the four share the column height.
+/// The lanes start right after the column. When the zone is too short the
+/// height keys move behind ⋯. The GRID badge sits inside the numeral
+/// column, clear of its divider.
 #[test]
 fn waveform_view_keys_stand_in_bands() {
-    let order = ["wave.zoom-in", "wave.zoom-out", "wave.zoom-reset", "wave.expand", "wave.collapse"];
+    let order = ["wave.zoom-in", "wave.zoom-out", "wave.expand", "wave.collapse"];
     for (size, decks) in [((1440, 900), 2), ((1280, 800), 2), ((1440, 900), 4), ((1280, 800), 4)] {
         let ui = Ui::open(size);
         perform(&ui);
@@ -439,47 +438,35 @@ fn waveform_view_keys_stand_in_bands() {
         }
         load(&ui, 0, 0);
         assert!(ui.wait_until(10.0, |u| u.has("wave.lane1") && u.has("wave.zoom-in")));
+        assert!(!ui.has("wave.zoom-reset"), "{size:?} x{decks}: no zoom reset key");
         let lanes: Vec<Rect> = (1..=decks).map(|d| Rect::of(&ui.get(&format!("wave.lane{d}")))).collect();
         let (top, bottom) = (lanes[0].y, lanes[decks - 1].bottom());
         let shown: Vec<Rect> = order.iter().filter(|l| ui.has(l)).map(|l| Rect::of(&ui.get(l))).collect();
         assert!(shown.len() >= 2, "{size:?} x{decks}: the zoom keys stay");
-        if shown.len() < 5 {
+        if shown.len() < 4 {
             assert!(ui.has("wave.more"), "{size:?} x{decks}: the rest behind ⋯");
         }
-        // A zone tall enough for the five stacks them in one column, and in
-        // order: zoom in, zoom out, the reset, then larger and smaller. A
-        // shorter zone pairs them up, more on the left of each pair.
-        if shown.len() == 5 {
+        // A zone tall enough for the four stacks them in one column, in
+        // order: zoom in, zoom out, then larger and smaller.
+        if shown.len() == 4 {
             let at = |id: &str| Rect::of(&ui.get(id));
-            let (zi, zo, rs, ex, co) = (
+            let (zi, zo, ex, co) = (
                 at("wave.zoom-in"),
                 at("wave.zoom-out"),
-                at("wave.zoom-reset"),
                 at("wave.expand"),
                 at("wave.collapse"),
             );
-            let column = [&zi, &zo, &rs, &ex, &co]
-                .iter()
-                .all(|k| (k.x - zi.x).abs() < 0.5);
-            if column {
-                // A zone tall enough for the five stacks them, in this order.
-                assert!(zo.y > zi.y + 0.5 && rs.y > zo.y + 0.5, "{size:?} x{decks}: zoom in, out, reset");
-                assert!(ex.y > rs.y + 0.5 && co.y > ex.y + 0.5, "{size:?} x{decks}: larger before smaller");
-            } else {
-                // Shorter: the pairs share a row, more on the left of each.
-                assert!((zi.y - zo.y).abs() < 0.5, "{size:?} x{decks}: the zoom pair shares a row");
-                assert!(zi.x < zo.x, "{size:?} x{decks}: zoom in on the left of zoom out");
-                assert!((ex.y - co.y).abs() < 0.5, "{size:?} x{decks}: the height pair shares a row");
-                assert!(ex.x < co.x, "{size:?} x{decks}: larger on the left of smaller");
-                assert!(
-                    rs.y > zi.y + 0.5 && rs.y < ex.y - 0.5,
-                    "{size:?} x{decks}: the reset sits between the pairs"
-                );
-            }
-        } else if ui.has("wave.expand") && ui.has("wave.collapse") {
-            let (ex, co) = (Rect::of(&ui.get("wave.expand")), Rect::of(&ui.get("wave.collapse")));
-            assert!((ex.y - co.y).abs() < 0.5, "{size:?} x{decks}: the height pair shares a row");
-            assert!(ex.x < co.x, "{size:?} x{decks}: larger on the left of smaller");
+            assert!(
+                [&zi, &zo, &ex, &co].iter().all(|k| (k.x - zi.x).abs() < 0.5),
+                "{size:?} x{decks}: the four keys share a column"
+            );
+            assert!(zo.y > zi.y + 0.5 && ex.y > zo.y + 0.5, "{size:?} x{decks}: zoom in, out, larger");
+            assert!(co.y > ex.y + 0.5, "{size:?} x{decks}: larger before smaller");
+            // The column fills the zone: first key at the top, last at the
+            // bottom of the lanes (the phase strip may add 26 px below).
+            assert!(zi.y <= top + 1.0, "{size:?} x{decks}: column starts at the zone");
+            assert!(co.bottom() >= bottom - 2.0, "{size:?} x{decks}: column fills the zone");
+            assert!(co.bottom() - zi.y >= bottom - top - 2.0, "{size:?} x{decks}: keys share the column height");
         }
         let right = shown.iter().map(|k| k.right()).fold(0.0f32, f32::max);
         for (i, k) in shown.iter().enumerate() {

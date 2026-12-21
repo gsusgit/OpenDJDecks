@@ -137,9 +137,8 @@ order = "column"
 elements = [
   "wave.zoom-in",
   "wave.zoom-out",
-  "wave.zoom-reset",
-  "wave.collapse",
   "wave.expand",
+  "wave.collapse",
 ]
 note = "UX §1.3"
 
@@ -769,9 +768,8 @@ order = "column"
 elements = [
   "wave.zoom-in",
   "wave.zoom-out",
-  "wave.zoom-reset",
-  "wave.collapse",
   "wave.expand",
+  "wave.collapse",
 ]
 note = "UX §1.3"
 
@@ -1231,9 +1229,8 @@ order = "column"
 elements = [
   "wave.zoom-in",
   "wave.zoom-out",
-  "wave.zoom-reset",
-  "wave.collapse",
   "wave.expand",
+  "wave.collapse",
 ]
 note = "UX §1.3"
 
@@ -2196,12 +2193,11 @@ place = "centre column above the mixer"
 order = "row"
 elements = [
   "wave.zoom-in",
-  "wave.zoom-reset",
   "wave.zoom-out",
   "wave.lane1",
   "wave.lane2",
 ]
-note = "vertical lanes, zoom and RST at the top"
+note = "vertical lanes, zoom at the left"
 
 [[view.region]]
 id = "deck1.header"
@@ -2807,7 +2803,6 @@ place = "centre column (about 280 pt) above the mixer"
 order = "row"
 elements = [
   "wave.zoom-in",
-  "wave.zoom-reset",
   "wave.zoom-out",
   "wave.lane1",
   "wave.lane2",
@@ -3972,9 +3967,8 @@ order = "column"
 elements = [
   "wave.zoom-in",
   "wave.zoom-out",
-  "wave.zoom-reset",
-  "wave.collapse",
   "wave.expand",
+  "wave.collapse",
 ]
 note = "UX §1.3"
 

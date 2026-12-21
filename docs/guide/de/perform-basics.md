@@ -32,7 +32,7 @@ Der Deck-Kopf zeigt Nummer, Cover, Titel und Artist, **BPM**, Rest- oder verstri
 
 Die schmale Wellenform in jedem Deck ist der ganze Track mit Hot Cues und Phrasen. Ein Klick springt dorthin (Needle Search); am Controller tut das der Touch Strip.
 
-Über den Decks zeigt der breite Bereich eine scrollende Wellenform pro Deck. Das Mausrad über einer Spur zoomt dieses Deck, Doppelklick setzt zurück, und die Tasten links gelten für alle Decks: eine Spalte mit Hineinzoomen, Herauszoomen, Zoom zurücksetzen, dann ein kleinerer und ein größerer Wellenform-Bereich. Sind die Spuren zu niedrig für alle fünf, wandern die letzten Tasten hinter **⋯**. Die Abspielmarke steht in der Fenstermitte, auf einer Linie mit dem Mixer darunter; die vergangene Seite einer Spur ist daher etwas schmaler als die kommende.
+Über den Decks zeigt der breite Bereich eine scrollende Wellenform pro Deck. Das Mausrad über einer Spur zoomt dieses Deck, Doppelklick setzt zurück, und die Tasten links gelten für alle Decks: eine Spalte mit Hineinzoomen, Herauszoomen, dann ein größerer und ein kleinerer Wellenform-Bereich. Sind die Spuren zu niedrig für alle vier, wandern die Höhentasten hinter **⋯**. Die Abspielmarke steht in der Fenstermitte, auf einer Linie mit dem Mixer darunter; die vergangene Seite einer Spur ist daher etwas schmaler als die kommende.
 
 ### Eine Wellenform ziehen
 
