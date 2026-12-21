@@ -9,7 +9,7 @@
 //!   --profile lite|full performance profile (default: detected)
 //!   --kiosk             full-screen Perform for a Raspberry Pi
 //!   --scale <factor>    UI scale factor
-//!   --lang en|de        interface language (default: from the system)
+//!   --lang en|de|es     interface language (default: from the system)
 //!   --keys camelot|openkey|musical
 //!   --window WxH        fixed window size (emulate a Pi display)
 //!   --colorblind        colour-blind-safe palette
@@ -85,7 +85,7 @@ fn main() -> anyhow::Result<()> {
             }
             "--help" | "-h" => {
                 println!(
-                    "opendjdecks [--library PATH] [--profile lite|full] [--kiosk] [--scale F] [--lang en|de] [--keys camelot|openkey|musical] [--colorblind] [--high-contrast] [--no-motion] [--appearance dark|light|system] [--window WxH]"
+                    "opendjdecks [--library PATH] [--profile lite|full] [--kiosk] [--scale F] [--lang en|de|es] [--keys camelot|openkey|musical] [--colorblind] [--high-contrast] [--no-motion] [--appearance dark|light|system] [--window WxH]"
                 );
                 return Ok(());
             }

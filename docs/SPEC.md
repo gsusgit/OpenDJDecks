@@ -57,7 +57,7 @@ accounts (offline-first), video, DVS.
 | Platforms | macOS 13+ (Apple Silicon + Intel), Linux desktop (x86_64, aarch64), Windows 10/11 (x86_64; built and tested in CI, not yet verified on hardware), Raspberry Pi 4 and 5 (Raspberry Pi OS Lite 64-bit) |
 | Not supported | 32-bit OS, Windows on ARM, Raspberry Pi 3 and older |
 | UI | Slint; GPU-rendered waveforms embedded in the Slint scene |
-| UI languages | English (base), German; i18n from day one |
+| UI languages | English (base), German, Spanish (Spain); i18n from day one |
 | Network | Offline-first. No accounts, no cloud, no telemetry. Crash reports are written locally only. Single exception: the update check (§14.1), which only reads GitHub's public releases, sends no user data and can be switched off |
 | Repository | `git@github.com:nurkert/OpenDJDecks.git`, this directory is the workspace root |
 

@@ -26,7 +26,7 @@ fn fixture_lang(language: &str) -> Fixture {
 /// the zones are further apart than the keys inside them.
 #[test]
 fn top_bar_zones_keep_live_values_whole() {
-    for language in ["en", "de"] {
+    for language in ["en", "de", "es"] {
         let ui = Ui::start(fixture_lang(language), (1280, 800), false);
         ui.app.ui.set_mode("perform".into());
         ui.pump(400);

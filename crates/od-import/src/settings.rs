@@ -767,7 +767,7 @@ fn parse_rekordbox3(b: &mut Builder, v: &HashMap<String, String>) {
             n.to_string(),
             MapStatus::Unmapped,
             "",
-            "rekordbox's language index is not documented; set the language in OpenDJDecks (en/de)",
+            "rekordbox's language index is not documented; set the language in OpenDJDecks (en/de/es)",
         );
     }
     if let Some(n) = int(v, "KeyStringSetting") {
@@ -1371,7 +1371,7 @@ fn parse_mysetting(b: &mut Builder, body: &[u8]) {
     if let Some((_, code)) = byte(body, 13).and_then(|v| MY_LANGUAGES.iter().find(|(c, _)| *c == v))
     {
         b.s.language = Some((*code).to_string());
-        if *code == "en" || *code == "de" {
+        if *code == "en" || *code == "de" || *code == "es" {
             b.entry(
                 "Language",
                 &src("language"),
@@ -1666,7 +1666,7 @@ impl RekordboxSettings {
         if let Some(l) = self
             .language
             .as_deref()
-            .filter(|l| *l == "en" || *l == "de")
+            .filter(|l| *l == "en" || *l == "de" || *l == "es")
         {
             put("view.language", l.into());
         }

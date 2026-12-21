@@ -581,7 +581,7 @@ pub(crate) fn refresh(app: &App) {
         // is fixed while it runs.
         w.set_audio_pending(s.audio.sample_rate != started.audio.sample_rate);
         // View.
-        w.set_language(index_of(&["", "en", "de"], &s.view.language.as_str()));
+        w.set_language(index_of(&["", "en", "de", "es"], &s.view.language.as_str()));
         w.set_notation(index_of(
             &["camelot", "openkey", "musical"],
             &s.view.key_notation.as_str(),
@@ -1293,6 +1293,9 @@ const PAGE_TERMS: &[(&str, &[&str])] = &[
             "scale",
             "ansicht",
             "sprache",
+            "idioma",
+            "español",
+            "vista",
             "schrift",
             "zeilen",
             "darstellung",
@@ -1736,7 +1739,7 @@ fn choose(app: &App, key: &str, i: i32) {
             crate::audio_health::apply_settings(app);
         }
         "view.language" => change(app, |s| {
-            s.view.language = ["", "en", "de"].get(i).unwrap_or(&"").to_string()
+            s.view.language = ["", "en", "de", "es"].get(i).unwrap_or(&"").to_string()
         }),
         "view.notation" => change(app, |s| {
             s.view.key_notation = ["camelot", "openkey", "musical"]

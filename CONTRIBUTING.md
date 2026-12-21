@@ -12,8 +12,9 @@ packaging/ci/check-legal.sh
 
 The website lives in `website/`: `npm ci`, then `npm run build`, `npm test`, `npm run check-links`.
 
-German interface strings are in `crates/od-ui/lang/de/LC_MESSAGES/od-ui.po`. Guides exist in
-`docs/guide/en` and `docs/guide/de` and stay in step.
+German interface strings are in `crates/od-ui/lang/de/LC_MESSAGES/od-ui.po`, Spanish (Spain) in
+`crates/od-ui/lang/es/LC_MESSAGES/od-ui.po`. Guides exist in `docs/guide/en` and `docs/guide/de`
+and stay in step.
 
 ## Independence
 

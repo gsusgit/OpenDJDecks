@@ -129,18 +129,31 @@ pub(crate) fn setup_window(ui: &AppWindow, config: &AppConfig, settings: &Settin
     }
 }
 
-/// Selects the interface language ("de…" German, anything else English).
+/// Selects the interface language.
+///
+/// "de…" is German and "es…" is Spanish. Anything else, including an empty
+/// system locale, is English. If the chosen catalogue is not bundled, the
+/// interface stays in English.
 pub(crate) fn apply_language(lang: &str) {
-    if lang.starts_with("de") {
-        if let Err(e) = slint::select_bundled_translation("de") {
-            tracing::warn!(error = %e, "German translation unavailable");
+    let (code, which) = if lang.starts_with("de") {
+        ("de", od_i18n::Language::German)
+    } else if lang.starts_with("es") {
+        ("es", od_i18n::Language::Spanish)
+    } else {
+        ("en", od_i18n::Language::English)
+    };
+    if code != "en" {
+        if let Err(e) = slint::select_bundled_translation(code) {
+            tracing::warn!(error = %e, language = code, "translation unavailable, using English");
+            let _ = slint::select_bundled_translation("en");
+            od_i18n::set_language(od_i18n::Language::English);
+            return;
         }
-        od_i18n::set_language(od_i18n::Language::German);
     } else {
         // The source strings are English.
         let _ = slint::select_bundled_translation("en");
-        od_i18n::set_language(od_i18n::Language::English);
     }
+    od_i18n::set_language(which);
 }
 
 /// Track table text size and row height (Preferences > View > Browser);

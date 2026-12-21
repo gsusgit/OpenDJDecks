@@ -10,8 +10,9 @@ static LANG: AtomicU8 = AtomicU8::new(0);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Language {
-    English,
-    German,
+    English = 0,
+    German = 1,
+    Spanish = 2,
 }
 
 pub fn set_language(lang: Language) {
@@ -19,12 +20,14 @@ pub fn set_language(lang: Language) {
 }
 
 pub fn language() -> Language {
-    if LANG.load(Ordering::Relaxed) == 1 {
-        Language::German
-    } else {
-        Language::English
+    match LANG.load(Ordering::Relaxed) {
+        1 => Language::German,
+        2 => Language::Spanish,
+        _ => Language::English,
     }
 }
+
+mod es;
 
 const DE: &[(&str, &str)] = &[
     (
@@ -1784,16 +1787,31 @@ pub fn has_german(english: &str) -> bool {
     DE.iter().any(|(e, _)| *e == english)
 }
 
-/// Translates `english` into the current language.
-pub fn tr(english: &str) -> &str {
+/// Whether `english` has a Spanish translation (independent of the
+/// current language).
+pub fn has_spanish(english: &str) -> bool {
+    es::ES.iter().any(|(e, _)| *e == english)
+}
+
+fn catalog() -> &'static [(&'static str, &'static str)] {
     match language() {
-        Language::English => english,
-        Language::German => DE
-            .iter()
-            .find(|(e, _)| *e == english)
-            .map(|(_, d)| *d)
-            .unwrap_or(english),
+        Language::English => &[],
+        Language::German => DE,
+        Language::Spanish => es::ES,
     }
+}
+
+/// Translates `english` into the current language. A missing translation
+/// stays in English.
+pub fn tr(english: &str) -> &str {
+    if language() == Language::English {
+        return english;
+    }
+    catalog()
+        .iter()
+        .find(|(e, _)| *e == english)
+        .map(|(_, t)| *t)
+        .unwrap_or(english)
 }
 
 /// Translates `english` and fills its `{}` placeholders with `args`.
@@ -1842,7 +1860,7 @@ pub fn translate_message(text: &str) -> String {
     if language() == Language::English {
         return text.to_string();
     }
-    for (e, d) in DE {
+    for (e, d) in catalog() {
         if !e.contains("{}") {
             if *e == text {
                 return d.to_string();
@@ -1873,7 +1891,10 @@ mod tests {
         assert_eq!(trf("Hot cue {} set", &[&'A']), "Hot cue A set");
         set_language(Language::German);
         assert_eq!(trf("Hot cue {} set", &[&'A']), "Hot Cue A gesetzt");
+        set_language(Language::Spanish);
+        assert_eq!(trf("Hot cue {} set", &[&'A']), "Hot cue A puesto");
         assert_eq!(tr("unknown text"), "unknown text");
+        set_language(Language::German);
         assert_eq!(
             translate_message("Added 3 track(s) to Warmup"),
             "3 Track(s) zu Warmup hinzugefügt"
@@ -1903,13 +1924,28 @@ mod tests {
         for (e, _) in DE {
             assert!(seen.insert(*e), "duplicate entry {e}");
         }
+        let mut seen_es = std::collections::HashSet::new();
+        for (e, _) in es::ES {
+            assert!(seen_es.insert(*e), "duplicate Spanish entry {e}");
+        }
         assert!(has_german("Undo") && !has_german("no such text"));
+        assert!(has_spanish("Undo") && !has_spanish("no such text"));
     }
 
     #[test]
     fn placeholder_counts_match() {
         for (e, d) in DE {
             assert_eq!(e.matches("{}").count(), d.matches("{}").count(), "{e}");
+        }
+        for (e, s) in es::ES {
+            assert_eq!(e.matches("{}").count(), s.matches("{}").count(), "{e}");
+        }
+    }
+
+    #[test]
+    fn spanish_covers_every_german_message() {
+        for (e, _) in DE {
+            assert!(has_spanish(e), "no Spanish for {e:?}");
         }
     }
 }

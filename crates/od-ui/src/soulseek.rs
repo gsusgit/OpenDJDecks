@@ -1679,6 +1679,7 @@ mod tests {
             "Search stopped.",
         ] {
             assert!(od_i18n::has_german(s), "no German for {s:?}");
+            assert!(od_i18n::has_spanish(s), "no Spanish for {s:?}");
         }
     }
 

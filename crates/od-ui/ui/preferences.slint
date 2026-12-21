@@ -838,7 +838,7 @@ export component PreferencesWindow inherits Window {
                         spacing: Theme.s1;
                         if root.width < 1100px: LivePreview { wave: root.preview-wave; calm: root.calm-waveform; scale: root.preview-scale; layout: root.deck-layout; }
                         Heading { text: @tr("Display"); }
-                        Row { label: @tr("Language"); Choice { name: @tr("Language"); accessible-id: "prefs.view.language"; options: [@tr("SYSTEM"), "ENGLISH", "DEUTSCH"]; selected: root.language; picked(i) => { root.choose("view.language", i); } } }
+                        Row { label: @tr("Language"); Choice { name: @tr("Language"); accessible-id: "prefs.view.language"; options: [@tr("SYSTEM"), "ENGLISH", "DEUTSCH", "ESPAÑOL"]; selected: root.language; picked(i) => { root.choose("view.language", i); } } }
                         Row { label: @tr("Tooltips"); Switch { accessible-id: "prefs.view.tooltips"; label: @tr("Show what a control does and its shortcut on hover"); on: root.tooltips; toggled(v) => { root.flag("view.tooltips", v); } } }
                         Row { label: @tr("Text size"); Choice { name: @tr("Text size"); accessible-id: "prefs.view.font-size"; options: ["12", "14", "16", "18"]; selected: root.font-size; picked(i) => { root.choose("view.font-size", i); } } }
                         Row { label: @tr("UI scale"); Choice { name: @tr("UI scale"); accessible-id: "prefs.view.scale"; options: root.scale-options; selected: root.scale; picked(i) => { root.choose("view.scale", i); } } }
