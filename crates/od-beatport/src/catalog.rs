@@ -228,6 +228,15 @@ impl Chart {
         self.publish_date.get(..4).unwrap_or_default().to_string()
     }
 
+    /// `2026-12-10`, from `publish_date`. Empty when the API sent no date.
+    pub fn date(&self) -> String {
+        if self.publish_date.len() >= 10 {
+            self.publish_date[..10].to_string()
+        } else {
+            self.publish_date.clone()
+        }
+    }
+
     pub fn page(&self) -> String {
         format!("https://www.beatport.com/chart/{}/{}", self.slug, self.id)
     }
@@ -521,6 +530,25 @@ impl crate::Client {
         )
     }
 
+    /// Free-text search of charts. The answer comes under `charts`, the same
+    /// shape as `/catalog/charts/`, so a hit opens like any other chart.
+    pub fn search_charts(
+        &self,
+        access: &str,
+        query: &str,
+        per_page: u32,
+    ) -> Result<Vec<Chart>, Error> {
+        let q = crate::form_encode(query.trim());
+        self.list(
+            &format!(
+                "/catalog/search/?q={q}&type=charts&per_page={}",
+                clamp(per_page)
+            ),
+            access,
+            "charts",
+        )
+    }
+
     /// One authenticated GET, and the list inside the answer.
     fn list<T: DeserializeOwned>(
         &self,
@@ -621,9 +649,33 @@ mod tests {
         assert_eq!(charts[0].author(), "Catty Jay");
         assert_eq!(charts[0].track_count, 10);
         assert_eq!(charts[0].year(), "2026");
+        assert_eq!(charts[0].date(), "2026-12-10");
         assert_eq!(
             charts[0].page(),
             "https://www.beatport.com/chart/groovy-vibes/911698"
+        );
+    }
+
+    #[test]
+    fn a_chart_search_reads_the_charts_key() {
+        // Live answer of `/catalog/search/?type=charts`, 2026-12-21: the list
+        // is under `charts`, and an older chart can send `person: null`.
+        let json = r#"{"count":138,"page":"1","per_page":2,"charts":[
+          {"id":17336,"name":"DJ Chus","track_count":10,
+           "publish_date":"2009-07-29T10:44:25-06:00","slug":"dj-chus",
+           "person":null,
+           "genres":[{"id":11,"name":"Tech House","slug":"tech-house"}]}]}"#;
+        let v: serde_json::Value = serde_json::from_str(json).unwrap();
+        let charts: Vec<Chart> = serde_json::from_value(v["charts"].clone()).unwrap();
+        assert_eq!(charts[0].name, "DJ Chus");
+        assert_eq!(charts[0].author(), "");
+        assert_eq!(charts[0].track_count, 10);
+        assert_eq!(charts[0].year(), "2009");
+        assert_eq!(charts[0].date(), "2009-07-29");
+        assert_eq!(charts[0].genres[0].name, "Tech House");
+        assert_eq!(
+            charts[0].page(),
+            "https://www.beatport.com/chart/dj-chus/17336"
         );
     }
 

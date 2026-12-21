@@ -373,8 +373,8 @@ export component SoulseekPage inherits VerticalLayout {
             accessible-placeholder-text: self.placeholder;
             placeholder: @tr("ARTIST, TITLE, LABEL…");
             text <=> root.query;
-            min-width: 160px; preferred-width: 260px; max-width: 320px;
-            horizontal-stretch: 0;
+            min-width: 160px; preferred-width: 420px; max-width: 720px;
+            horizontal-stretch: 1;
             height: Theme.touch ? 44px : 32px;
             accepted => { root.search(); }
         }

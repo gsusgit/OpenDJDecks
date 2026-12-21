@@ -9,8 +9,9 @@
 //!
 //! The page (`BP-02`): one list, three lenses. CHARTS lists Beatport's charts,
 //! GENRES the genres it sells, and TRACKS whatever came from opening a chart, a
-//! genre or a search. Nothing here needs the `soulseek-rs` daemon: the
-//! catalogue is read over HTTPS with the app's own TLS.
+//! genre or a track search. A search on CHARTS asks for charts, and a hit
+//! opens like any other chart. Nothing here needs the `soulseek-rs` daemon:
+//! the catalogue is read over HTTPS with the app's own TLS.
 
 use crate::app::{App, handler};
 use crossbeam_channel::{Receiver, Sender};
@@ -65,6 +66,8 @@ enum Want {
     Chart(i64, String),
     Playlist(i64, String),
     Search(String),
+    /// Charts whose name or DJ matches the field, while CHARTS is on screen.
+    SearchCharts(String),
     /// A genre's tracks by lens (its top hundred, newest or hype), optionally
     /// narrowed to one of its sub-genres.
     GenreTracks {
@@ -128,6 +131,10 @@ pub(crate) struct Runtime {
     pub(crate) selected: i32,
     pub(crate) rows: crate::models::Rows<crate::BeatportRow>,
     charts: Vec<Chart>,
+    /// Chart column on screen (`chart` · `author` · `genre` · `date` ·
+    /// `tracks`). Empty keeps the order Beatport sent.
+    chart_sort: String,
+    chart_sort_descending: bool,
     genres: Vec<Genre>,
     playlists: Vec<Playlist>,
     /// The genre whose lenses the chips offer, while inside one.
@@ -162,6 +169,8 @@ impl Default for Runtime {
             selected: -1,
             rows: crate::models::Rows::default(),
             charts: Vec::new(),
+            chart_sort: String::new(),
+            chart_sort_descending: false,
             genres: Vec::new(),
             playlists: Vec::new(),
             genre: None,
@@ -352,18 +361,24 @@ pub(crate) fn load(app: &App, lens: Lens) {
     refresh(app);
 }
 
-/// The search field: what he typed and pressed Enter on.
+/// The search field: what he typed and pressed Enter on. On CHARTS that is a
+/// chart search; anywhere else it is the catalogue's tracks.
 pub(crate) fn search(app: &App, text: &str) {
     let q = text.trim().to_string();
     if q.is_empty() {
         return;
     }
+    let on_charts = matches!(app.beatport.borrow().lens, Lens::Charts);
     {
         let mut rt = app.beatport.borrow_mut();
         rt.query = q.clone();
         rt.from = od_i18n::trf("search: {}", &[&q]);
     }
-    want(app, Want::Search(q));
+    if on_charts {
+        want(app, Want::SearchCharts(q));
+    } else {
+        want(app, Want::Search(q));
+    }
 }
 
 /// A click on the list: a chart or a genre opens its tracks; a track is only
@@ -586,6 +601,9 @@ fn apply(app: &App, want: Want, fetched: Fetched) {
         (Want::Charts, Fetched::Charts(charts)) => {
             rt.line = od_i18n::trf("{} charts", &[&charts.len()]);
             rt.charts = charts;
+            let column = rt.chart_sort.clone();
+            let descending = rt.chart_sort_descending;
+            sort_charts(&mut rt.charts, &column, descending);
             rt.lens = Lens::Charts;
         }
         (Want::Genres, Fetched::Genres(genres)) => {
@@ -657,6 +675,20 @@ fn apply(app: &App, want: Want, fetched: Fetched) {
             rt.tracks = tracks;
             rt.lens = Lens::Tracks { from: q };
         }
+        (Want::SearchCharts(q), Fetched::Charts(charts)) => {
+            rt.line = if charts.is_empty() {
+                od_i18n::trf("No charts found for {}", &[&q])
+            } else {
+                od_i18n::trf("{} charts for {}", &[&charts.len(), &q])
+            };
+            rt.from = od_i18n::trf("search: {}", &[&q]);
+            rt.charts = charts;
+            let column = rt.chart_sort.clone();
+            let descending = rt.chart_sort_descending;
+            sort_charts(&mut rt.charts, &column, descending);
+            rt.lens = Lens::Charts;
+            rt.parent = Lens::Charts;
+        }
         _ => {}
     }
     rt.selected = -1;
@@ -718,6 +750,7 @@ fn fire(app: &App, want: Want) {
             }
             Want::Chart(id, _) => client.chart_tracks(&access, *id, 100).map(Fetched::Tracks),
             Want::Search(q) => client.search(&access, q, 60).map(Fetched::Tracks),
+            Want::SearchCharts(q) => client.search_charts(&access, q, 60).map(Fetched::Charts),
         };
         let msg = match answer {
             Ok(f) => Msg::Fetched(asked, f),
@@ -810,19 +843,60 @@ pub(crate) fn wire(app: &Rc<App>) {
         search(&a, &text)
     }));
     ui.on_beatport_load(handler!(app, |a, lens: SharedString| {
-        load(
-            &a,
-            match lens.as_str() {
-                "genres" => Lens::Genres,
-                "lists" => Lens::Playlists,
-                _ => Lens::Charts,
-            },
-        )
+        match lens.as_str() {
+            "genres" => load(&a, Lens::Genres),
+            "lists" => load(&a, Lens::Playlists),
+            _ => {
+                // Charts is the way back from a chart search: reload the
+                // published list instead of keeping those results.
+                a.beatport.borrow_mut().charts.clear();
+                load(&a, Lens::Charts);
+            }
+        }
     }));
     ui.on_beatport_back(handler!(app, |a| back(&a)));
     ui.on_beatport_handoff(handler!(app, |a, i: i32| handoff_row(&a, i)));
     ui.on_beatport_select_row(handler!(app, |a, row: i32| select_row(&a, row)));
     ui.on_beatport_chip(handler!(app, |a, id: SharedString| pick_chip(&a, &id)));
+    ui.on_beatport_sort(handler!(app, |a, column: SharedString| {
+        sort_charts_by(&a, column.as_str())
+    }));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn chart(name: &str, author: &str, genre: &str, date: &str, tracks: u32) -> Chart {
+        Chart {
+            name: name.into(),
+            publish_date: date.into(),
+            track_count: tracks,
+            person: Some(od_beatport::Person {
+                owner_name: author.into(),
+            }),
+            genres: vec![od_beatport::Named {
+                name: genre.into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn chart_date_sort_puts_the_newest_first() {
+        let mut charts = vec![
+            chart("Old", "A", "House", "2009-07-29T10:44:25-06:00", 10),
+            chart("New", "B", "Techno", "2024-07-12T00:00:00-06:00", 19),
+            chart("Mid", "C", "House", "2021-05-28T00:00:00-06:00", 12),
+        ];
+        sort_charts(&mut charts, "date", true);
+        let names: Vec<_> = charts.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, ["New", "Mid", "Old"]);
+        sort_charts(&mut charts, "chart", false);
+        let names: Vec<_> = charts.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, ["Mid", "New", "Old"]);
+    }
 }
 
 fn spawn(name: &'static str, work: impl FnOnce() + Send + 'static) -> std::io::Result<()> {
@@ -855,7 +929,7 @@ fn refresh(app: &App) {
                     key: String::new().into(),
                     length: String::new().into(),
                     price: String::new().into(),
-                    year: c.year().into(),
+                    year: c.date().into(),
                     page: c.page().into(),
                     search: String::new().into(),
                     count: c.track_count as i32,
@@ -980,13 +1054,15 @@ fn refresh(app: &App) {
             }
         }
     }
-    let (lens, line, busy, from, signed_in, can_back) = (
+    let (lens, line, busy, from, signed_in, can_back, sort_column, sort_descending) = (
         rt.lens.key().to_string(),
         rt.line.clone(),
         rt.busy,
         rt.from.clone(),
         matches!(rt.phase, Phase::SignedIn { .. }),
         matches!(rt.lens, Lens::Tracks { .. } | Lens::Releases { .. }),
+        rt.chart_sort.clone(),
+        rt.chart_sort_descending,
     );
     drop(rt);
     let ui = &app.ui;
@@ -998,5 +1074,75 @@ fn refresh(app: &App) {
     ui.set_beatport_from(from.into());
     ui.set_beatport_signed_in(signed_in);
     ui.set_beatport_can_back(can_back);
+    ui.set_beatport_sort_column(sort_column.into());
+    ui.set_beatport_sort_descending(sort_descending);
     ui.set_beatport_chips(ModelRc::from(std::rc::Rc::new(slint::VecModel::from(chips))));
+}
+
+/// Columns the chart list can be sorted by.
+const CHART_SORT: &[&str] = &["chart", "author", "genre", "date", "tracks"];
+
+/// First click on date or track count: newest, or the longest chart, first.
+fn chart_sort_descending(column: &str) -> bool {
+    matches!(column, "date" | "tracks")
+}
+
+fn chart_genre(chart: &Chart) -> String {
+    chart
+        .genres
+        .first()
+        .map(|g| g.name.clone())
+        .unwrap_or_default()
+}
+
+fn cmp_chart(a: &Chart, b: &Chart, column: &str) -> std::cmp::Ordering {
+    match column {
+        "chart" => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
+        "author" => a.author().to_lowercase().cmp(&b.author().to_lowercase()),
+        "genre" => chart_genre(a)
+            .to_lowercase()
+            .cmp(&chart_genre(b).to_lowercase()),
+        "date" => a
+            .date()
+            .cmp(&b.date())
+            .then_with(|| a.publish_date.cmp(&b.publish_date)),
+        "tracks" => a.track_count.cmp(&b.track_count),
+        _ => std::cmp::Ordering::Equal,
+    }
+}
+
+/// Sorts the charts on screen. Arrival order is the tie-breaker.
+fn sort_charts(charts: &mut [Chart], column: &str, descending: bool) {
+    if column.is_empty() || !CHART_SORT.contains(&column) {
+        return;
+    }
+    let mut order: Vec<usize> = (0..charts.len()).collect();
+    order.sort_by(|&ia, &ib| {
+        let ord = cmp_chart(&charts[ia], &charts[ib], column);
+        let ord = if descending { ord.reverse() } else { ord };
+        ord.then(ia.cmp(&ib))
+    });
+    let sorted: Vec<Chart> = order.into_iter().map(|i| charts[i].clone()).collect();
+    charts.clone_from_slice(&sorted);
+}
+
+/// Click on a chart column: sort by it, or reverse the current sort.
+fn sort_charts_by(app: &App, column: &str) {
+    if !matches!(app.beatport.borrow().lens, Lens::Charts) || !CHART_SORT.contains(&column) {
+        return;
+    }
+    {
+        let mut rt = app.beatport.borrow_mut();
+        if rt.chart_sort == column {
+            rt.chart_sort_descending = !rt.chart_sort_descending;
+        } else {
+            rt.chart_sort = column.to_string();
+            rt.chart_sort_descending = chart_sort_descending(column);
+        }
+        let column = rt.chart_sort.clone();
+        let descending = rt.chart_sort_descending;
+        sort_charts(&mut rt.charts, &column, descending);
+        rt.selected = -1;
+    }
+    refresh(app);
 }
