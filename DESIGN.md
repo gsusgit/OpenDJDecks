@@ -328,13 +328,13 @@ Every interactive control uses exactly these states, in Perform, Prepare, Lighti
 - **Rails:** the sources and panels are spelled out where the rail is wide. A narrow rail (a narrow window, a panel open, touch) shows a hairline sign instead (record, list lines, two rings, four pads, folder, stick, clock, microphone, bookmark; tag, two rings, four pads, i, two panes) with the word as its tooltip and accessible description. A word is never cut or abbreviated.
 - **Folding:** a 26px key with a chevron beside the list filter folds the lists column to its rail; folded, the same key sits at the foot of the rail, in room the sources leave.
 - **Filter chips:** every active condition is a chip over the list, filled sodium with ground ink and a hairline ×, after a FILTERED BY legend and before a CLEAR plate.
-- **Keyboard:** a click in the list gives it the keys; while it has them a 2px bone focus line runs along its left edge, letters and digits start the search, `Esc` hands the keys back.
+- **Keyboard:** a click in the list gives it the keys; letters and digits start the search, `Esc` hands the keys back.
 
 ### Track Table
 - No boxes, no zebra fills. Caps header with a bone sort label and hairline arrow, 1px rule beneath.
 - **Titles lead:** the title in bone at weight 500 (600 when selected); the artist and the figures BPM and TIME in bone 2; every other column recedes to bone 3, never fainter (4.5:1 on every surface, the selection fill included).
 - **Figures:** tabular digits (the bundled fonts' default), right-aligned in fixed-width columns; text columns share the rest.
-- **Selection:** an ash plate fill (raised ash under the pointer) and a 12x2px sodium tick at the row's left edge; ink lifts one step.
+- **Selection:** an ash plate fill (raised ash under the pointer); ink lifts one step.
 - **Loaded on a deck:** a 3px line in the deck colour at the row's left edge and the deck numeral beside it in Control rank, in the same colour (the numeral is the second channel). No sodium: the mark is the deck's own.
 - **Harmonic fit** (vs. the selected track): a 1px green line in the KEY column, solid for same or adjacent key, dashed for two steps.
 - **Analysis state:** nothing when analysed; half-height sodium when pending; struck deep red when the file is missing (ink drops to bone-3).

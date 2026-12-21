@@ -55,7 +55,7 @@ bpm 120-126, key 8A~, genre house, rating >= 3, added < 30d
 
 ## Search and filter
 
-Press `⌘F` and type; the list narrows as you type. You can also just start typing after clicking a row: letters and digits go straight into the search. The list shows it has the keys with a light line along its left edge; `Esc` gives the keys back to the decks.
+Press `⌘F` and type; the list narrows as you type. You can also just start typing after clicking a row: letters and digits go straight into the search. `Esc` gives the keys back to the decks.
 
 The search finds words in the title, artist and album, also across them (`nova drive` finds *Night Drive* by *Nova Lines*), and in genre, label, remixer and comment as typed. A word matches whole, as the start of a word, or as a part of one; a wrong letter matches nothing. The best matches come first: a match in the title before one in the artist, a whole word before a part of one. Click a column header to sort the results by that column instead.
 
@@ -110,7 +110,7 @@ Rows also show where a track is loaded (a deck number), a tick when it has been 
 
 ### Reading the list
 
-The list is drawn so the title leads: titles are brighter and heavier, the artist and the figures come second, and the other columns step back. Numbers (**BPM**, **KEY**, **TIME**, **YEAR**, **PLAYS** and the rest) sit right-aligned with digits of one width, so they read down the page like a register. The selected row is filled in a lighter grey with a short yellow tick at its left edge. A track that is loaded on a deck carries that deck's line and number in the deck's colour (blue for 1, orange for 2, green for 3, violet for 4).
+The list is drawn so the title leads: titles are brighter and heavier, the artist and the figures come second, and the other columns step back. Numbers (**BPM**, **KEY**, **TIME**, **YEAR**, **PLAYS** and the rest) sit right-aligned with digits of one width, so they read down the page like a register. The selected row is filled in a lighter grey. A track that is loaded on a deck carries that deck's line and number in the deck's colour (blue for 1, orange for 2, green for 3, violet for 4).
 
 The divider between the lists on the left and the track list stops where the lists still fit: the three **+** keys, a name and its count. The lists never draw over the tracks.
 

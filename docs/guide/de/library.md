@@ -55,7 +55,7 @@ bpm 120-126, key 8A~, genre house, rating >= 3, added < 30d
 
 ## Suchen und filtern
 
-Drücke `⌘F` und tippe; die Liste wird beim Tippen enger. Du kannst auch einfach lostippen, nachdem du eine Zeile angeklickt hast: Buchstaben und Ziffern gehen direkt in die Suche. Dass die Liste die Tasten hat, zeigt eine helle Linie an ihrem linken Rand; `Esc` gibt die Tasten an die Decks zurück.
+Drücke `⌘F` und tippe; die Liste wird beim Tippen enger. Du kannst auch einfach lostippen, nachdem du eine Zeile angeklickt hast: Buchstaben und Ziffern gehen direkt in die Suche. `Esc` gibt die Tasten an die Decks zurück.
 
 Die Suche findet Wörter in Titel, Artist und Album, auch übergreifend (`nova drive` findet *Night Drive* von *Nova Lines*), dazu in Genre, Label, Remixer und Kommentar so, wie sie getippt sind. Ein Wort zählt ganz, als Wortanfang oder als Teil eines Wortes; ein falscher Buchstabe trifft nichts. Die besten Treffer stehen oben: ein Treffer im Titel vor einem im Artist, ein ganzes Wort vor einem Wortteil. Ein Klick auf einen Spaltenkopf sortiert die Treffer stattdessen nach dieser Spalte.
 
@@ -110,7 +110,7 @@ Zeilen zeigen außerdem, wo ein Track geladen ist (eine Decknummer), einen Haken
 
 ### Die Liste lesen
 
-Die Liste ist so gezeichnet, dass der Titel führt: Titel sind heller und kräftiger, Artist und Zahlen kommen danach, die übrigen Spalten treten zurück. Zahlen (**BPM**, **TONART**, **ZEIT**, **JAHR**, **WIEDERGABEN** und die übrigen) stehen rechtsbündig mit gleich breiten Ziffern, so lesen sie sich von oben nach unten wie ein Register. Die ausgewählte Zeile ist heller grau hinterlegt, mit einem kurzen gelben Strich am linken Rand. Ein Track, der auf einem Deck liegt, trägt Linie und Nummer dieses Decks in der Deckfarbe (blau für 1, orange für 2, grün für 3, violett für 4).
+Die Liste ist so gezeichnet, dass der Titel führt: Titel sind heller und kräftiger, Artist und Zahlen kommen danach, die übrigen Spalten treten zurück. Zahlen (**BPM**, **TONART**, **ZEIT**, **JAHR**, **WIEDERGABEN** und die übrigen) stehen rechtsbündig mit gleich breiten Ziffern, so lesen sie sich von oben nach unten wie ein Register. Die ausgewählte Zeile ist heller grau hinterlegt. Ein Track, der auf einem Deck liegt, trägt Linie und Nummer dieses Decks in der Deckfarbe (blau für 1, orange für 2, grün für 3, violett für 4).
 
 Der Trenner zwischen den Listen links und der Trackliste hält dort an, wo die Listen noch passen: die drei **+**-Tasten, ein Name und seine Anzahl. Die Listen zeichnen nie über die Tracks.
 
