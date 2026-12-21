@@ -205,6 +205,9 @@ export component AppWindow inherits Window {
     in property <bool> beatport-busy;
     in property <bool> beatport-signed-in;
     in property <bool> beatport-can-back;
+    // Chart list sort: column id ("" = the order Beatport sent) and its direction.
+    in property <string> beatport-sort-column;
+    in property <bool> beatport-sort-descending;
     // The lenses of the genre on screen, and its sub-genres.
     in property <[BeatportChip]> beatport-chips;
     callback beatport-search();
@@ -213,6 +216,7 @@ export component AppWindow inherits Window {
     callback beatport-back();
     callback beatport-select-row(int);
     callback beatport-handoff(int);
+    callback beatport-sort(string);
     // Spotify: the library's tree in the middle panel, the list on screen and
     // its tracks. Nothing plays: a line's button hands its search to Soulseek.
     in property <[SpotifyNode]> spotify-tree;
@@ -1176,7 +1180,7 @@ export component AppWindow inherits Window {
                                 nav(k) => { root.search-key(k); }
                                 accepted => { root.search-key("return"); if (root.mode == "perform") { keys.focus(); } else { list-keys.focus(); } }
                                 cancelled => { list-keys.focus(); }
-                                min-width: 120px; preferred-width: 260px; max-width: 260px;
+                                min-width: 120px; preferred-width: 360px; max-width: 480px;
                                 horizontal-stretch: 1;
                                 height: root.kiosk || Theme.touch-mode ? 44px : 28px;
                                 placeholder: @tr("SEARCH  ⌘F");
@@ -1502,6 +1506,8 @@ export component AppWindow inherits Window {
                             busy: root.beatport-busy;
                             signed-in: root.beatport-signed-in;
                             can-back: root.beatport-can-back;
+                            sort-column: root.beatport-sort-column;
+                            sort-descending: root.beatport-sort-descending;
                             rows: root.beatport-rows;
                             chips: root.beatport-chips;
                             sent: root.soulseek-query;
@@ -1511,6 +1517,7 @@ export component AppWindow inherits Window {
                             select-row(i) => { root.beatport-select-row(i); }
                             handoff(i) => { root.beatport-handoff(i); }
                             chip(id) => { root.beatport-chip(id); }
+                            sort(c) => { root.beatport-sort(c); }
                         }
                         // ── Spotify section ──
                         if root.section == "spotify": SpotifyPage {

@@ -12389,3 +12389,23 @@ msgctxt "PreferencesWindow"
 msgid "The account belongs to the soulseek-rs daemon on this computer: OpenDJDecks never signs in itself. The app starts the daemon when it is not running (unless you switch that off). If the daemon is not signed in, sign in once with soulseek-rs in its terminal window, or manage the account with soulseek-rs account, and press TEST CONNECTION."
 msgstr "Das Konto gehört dem soulseek-rs-Daemon auf diesem Rechner: OpenDJDecks meldet sich nie selbst an. Die App startet den Daemon, wenn er nicht läuft (außer du schaltest das ab). Ist der Daemon nicht angemeldet, melde dich einmal mit soulseek-rs im Terminal an oder verwalte das Konto mit soulseek-rs account, und drücke VERBINDUNG TESTEN."
 
+#: ui/beatport.slint
+msgctxt "BeatportPage"
+msgid "CHART, DJ…"
+msgstr "CHART, DJ …"
+
+#: ui/beatport.slint
+msgctxt "BeatportPage"
+msgid "Search Beatport charts"
+msgstr "Beatport-Charts suchen"
+
+#: ui/beatport.slint
+msgctxt "BeatportPage"
+msgid "DATE"
+msgstr "DATUM"
+
+#: ui/beatport.slint
+msgctxt "BeatportPage"
+msgid "Sort by this column"
+msgstr "Nach dieser Spalte sortieren"
+

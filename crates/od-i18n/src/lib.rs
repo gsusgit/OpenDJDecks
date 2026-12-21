@@ -1779,6 +1779,8 @@ const DE: &[(&str, &str)] = &[
         "soulseek-rs ist nicht installiert (in PATH und ~/.cargo/bin gesucht).",
     ),
     ("Search stopped.", "Suche gestoppt."),
+    ("No charts found for {}", "Keine Charts gefunden für {}"),
+    ("{} charts for {}", "{} Charts für {}"),
 ];
 
 /// Whether `english` has a German translation (independent of the

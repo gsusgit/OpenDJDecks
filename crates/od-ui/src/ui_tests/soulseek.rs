@@ -29,6 +29,32 @@ fn row(
     }
 }
 
+/// A long handoff or typed query stays whole: the field may clip the view,
+/// but the search string itself has no character cap.
+#[test]
+fn a_long_query_is_kept_in_full() {
+    let ui = Ui::open((1440, 900));
+    ui.app.ui.invoke_select_section("soulseek".into());
+    ui.pump(300);
+    let long = "DJ Chun & Leo Guardo & Jordan Arts - Floor Plan (Original Mix)";
+    ui.app.ui.set_soulseek_query(long.into());
+    ui.pump(100);
+    assert_eq!(ui.app.ui.get_soulseek_query(), long);
+    assert_eq!(ui.value("soulseek.query"), long);
+    let field = Rect::of(&ui.get("soulseek.query"));
+    assert!(
+        field.w > 320.0,
+        "the Soulseek field is wider than the old 320 px cap: {field:?}"
+    );
+
+    ui.app.ui.invoke_select_section("beatport".into());
+    ui.pump(300);
+    ui.app.ui.set_beatport_query(long.into());
+    ui.pump(100);
+    assert_eq!(ui.app.ui.get_beatport_query(), long);
+    assert_eq!(ui.value("beatport.query"), long);
+}
+
 /// Three lines with very different text lengths: their cells must not move.
 #[test]
 fn the_results_sit_under_their_headers() {
