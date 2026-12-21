@@ -4544,7 +4544,7 @@ tests = [
 ]
 evidence = ["crates/od-ui/src/browser/fuzzy.rs", "crates/od-ui/src/browser/mod.rs::list_typed", "crates/od-ui/src/browser/mod.rs::search_key"]
 spec = "Roadmap [26]"
-note = "The collection search no longer uses the database's full-text index: every track is scored in memory (fast enough for tens of thousands of tracks; not measured on a 100 000-track library). After a click in the list, letters and digits go to the search, so deck shortcuts on letters wait until Esc or a load; the list shows a focus line while it has the keys."
+note = "The collection search no longer uses the database's full-text index: every track is scored in memory (fast enough for tens of thousands of tracks; not measured on a 100 000-track library). After a click in the list, letters and digits go to the search, so deck shortcuts on letters wait until Esc or a load; the list keeps the keys until Esc or a load."
 
 [[feature]]
 id = "browser-filter-chips"

@@ -1356,9 +1356,6 @@ export component AppWindow inherits Window {
                             filter-edit(f, v) => { root.filter-edit(f, v); }
                         }
                         }
-                        // Focused: a 2 px bone line along the list's left edge
-                        // (the focus colour, used for nothing else).
-                        if list-keys.has-focus && root.section == "library": Rectangle { x: 0; y: 0; width: 2px; height: parent.height; background: Theme.focus; }
                         }
                         if root.section == "library" && root.node-kind == "all" && root.tracks.length == 0 && root.search-text == "" && !root.filter.active: HorizontalLayout {
                             alignment: center;

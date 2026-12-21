@@ -317,6 +317,9 @@ fn table_and_controls_follow_their_anatomy() {
     if !line.contains("Theme.plate") {
         problems.push(format!("selected row not filled in plate: {line}"));
     }
+    if table.contains("root.item.selected && root.item.deck == 0") {
+        problems.push("the selected row still draws a sodium tick".into());
+    }
     let ink = &table[table.find("pure function ink-of").expect("ink-of")..];
     let ink = &ink[..ink.find("\n    }").unwrap()];
     if !ink.contains(r#"if (id == "title") { return Theme.bone; }"#) {

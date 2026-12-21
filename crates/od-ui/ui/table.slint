@@ -1,7 +1,7 @@
 // Track table: no boxes, no zebra; the title leads in bone, secondary
 // columns recede to bone 2 and bone 3, figures sit right-aligned in tabular
-// columns. The selected row is filled in ash plate with a sodium tick; a
-// track on a deck carries that deck's line and numeral in its colour.
+// columns. The selected row is filled in ash plate; a track on a deck
+// carries that deck's line and numeral in its colour.
 
 import { ListView } from "std-widgets.slint";
 import { Theme } from "tokens.slint";
@@ -324,12 +324,6 @@ component TrackLine inherits Rectangle {
         }
     }
 
-    // Selection: the fill, and one horizontal sodium tick on the rail side
-    // (where a loaded track shows its deck instead).
-    if root.item.selected && root.item.deck == 0: Rectangle {
-        x: 0; y: parent.height / 2 - 1px; width: 12px; height: 2px;
-        background: Theme.attention;
-    }
     // Loaded on a deck: that deck's 2px line and its numeral, both in the
     // deck colour (the numeral is the second channel).
     if root.item.deck > 0: Rectangle {
