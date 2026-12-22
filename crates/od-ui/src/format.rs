@@ -18,7 +18,9 @@ pub fn cue_time(secs: f64) -> String {
 
 /// "m:ss.t" (deck clocks).
 pub fn deck_time(secs: f64) -> String {
-    let secs = secs.max(0.0);
+    if secs < 0.0 {
+        return format!("-{}", deck_time(-secs));
+    }
     let s = secs as u64;
     format!("{}:{:02}.{}", s / 60, s % 60, (secs.fract() * 10.0) as u64)
 }
@@ -100,7 +102,7 @@ mod tests {
         assert_eq!(time(3725.0), "1:02:05");
         assert_eq!(cue_time(61.2345), "1:01.235");
         assert_eq!(deck_time(200.65), "3:20.6");
-        assert_eq!(deck_time(-1.0), "0:00.0");
+        assert_eq!(deck_time(-1.0), "-0:01.0");
     }
 
     #[test]

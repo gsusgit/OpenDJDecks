@@ -19,6 +19,10 @@ use crate::track::{HotCue, TrackData};
 /// Audio length of one jog platter revolution (33⅓ rpm record).
 pub const SECONDS_PER_REVOLUTION: f64 = 1.8;
 
+/// Silence before the first sample, so a scratch at the start still has
+/// room to move backward. About four platter revolutions.
+pub const LEAD_IN_S: f64 = 8.0;
+
 /// Pitch bend from turning the platter when it does not scratch (not
 /// touched, or bend mode): extra speed per revolution per second of turn.
 /// A turn moves the track ahead or back by this many seconds per
@@ -528,7 +532,7 @@ impl Deck {
     /// Any positional discontinuity: the keylock stretcher must re-prime.
     fn jump_to(&mut self, frames: f64) {
         self.pending_reverse = None;
-        self.pos = frames.clamp(0.0, self.frames().max(0.0));
+        self.pos = frames.clamp(-LEAD_IN_S * self.sr, self.frames().max(0.0));
         self.kl_active = false;
         self.kl_priming = false;
         self.at_end = false;
@@ -2033,8 +2037,9 @@ impl Deck {
                 ctx.event(Event::TrackEnded { deck: self.index });
             }
         }
-        if self.pos < 0.0 {
-            self.pos = 0.0;
+        let lead = -LEAD_IN_S * self.sr;
+        if self.pos < lead {
+            self.pos = lead;
         }
     }
 
@@ -2328,8 +2333,8 @@ impl Deck {
                     pos += len * ((li - pos) / len).floor().max(0.0) + len;
                 }
             }
-            if speed < 0.0 && pos < 0.0 {
-                pos = 0.0;
+            if speed < 0.0 && pos < -LEAD_IN_S * self.sr {
+                pos = -LEAD_IN_S * self.sr;
             }
         }
         self.pos = pos;
@@ -2386,8 +2391,8 @@ impl Deck {
                     pos += len * ((li - pos) / len).floor().max(0.0) + len;
                 }
             }
-            if speed < 0.0 && pos < 0.0 {
-                pos = 0.0;
+            if speed < 0.0 && pos < -LEAD_IN_S * self.sr {
+                pos = -LEAD_IN_S * self.sr;
             }
         }
         self.pos = pos;

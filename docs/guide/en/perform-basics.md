@@ -165,7 +165,7 @@ The booth view is a window of the desktop app; the Raspberry Pi kiosk has no sec
 
 ## Jog wheels
 
-On a controller the jog wheel scratches, bends or searches. Vinyl mode is switched per deck, and in **Preferences › Controller › Decks › Jog wheel**. The on-screen platter shows where you are. On the player screens the ◀◀ and ▶▶ keys search while held; they and the CALL keys wrap the jog ([The centre of the deck](#the-centre-of-the-deck)).
+On a controller the jog wheel scratches, bends or searches. At the start of the track the platter can still move backward into eight seconds of silence, so a scratch has room before the first beat. Vinyl mode is switched per deck, and in **Preferences › Controller › Decks › Jog wheel**. The on-screen platter shows where you are. On the player screens the ◀◀ and ▶▶ keys search while held; they and the CALL keys wrap the jog ([The centre of the deck](#the-centre-of-the-deck)).
 
 ## Slip and censor
 

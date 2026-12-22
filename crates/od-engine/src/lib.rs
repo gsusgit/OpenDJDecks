@@ -49,7 +49,7 @@ pub mod track;
 
 pub use command::*;
 pub use config::*;
-pub use deck::SECONDS_PER_REVOLUTION;
+pub use deck::{LEAD_IN_S, SECONDS_PER_REVOLUTION};
 pub use dsp::eq::EqMode;
 pub use dsp::meter::MeterReading;
 pub use engine::{CommandSender, Engine, EngineError, EngineProcessor, Outputs, RecordTap};
