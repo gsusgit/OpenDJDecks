@@ -551,8 +551,8 @@ pub enum TempoFxKind {
     Delay,
     /// Echo alternating left/right every `beats`. Tail.
     PingPong,
-    /// Reverb; `beats` sets the size; `param` > 0 brightens, < 0 darkens.
-    /// Tail.
+    /// Reverb; `beats` sets the size; `param` sets the depth, and turning it
+    /// up builds a long, loud wash. Tail.
     Reverb,
     /// Flanger, one LFO cycle per `beats`.
     Flanger,

@@ -677,10 +677,10 @@ impl FxUnit {
                         self.tail_fb
                     }
                     _ => {
-                        self.tail_reverb.room = 0.9;
-                        self.tail_reverb.damp = 0.35;
+                        self.tail_reverb.room = 0.88;
+                        self.tail_reverb.damp = 0.46;
                         let r = self.tail_reverb.process(send);
-                        [r[0] * 2.5, r[1] * 2.5]
+                        [r[0] * 2.3, r[1] * 2.3]
                     }
                 };
                 let heard = 1.0 - g;
@@ -802,10 +802,20 @@ impl FxUnit {
                 ([x[0] + wet[0], x[1] + wet[1]], wet)
             }
             TempoFxKind::Reverb => {
-                self.reverb.room = 0.75 + 0.22 * (self.beats / 4.0).min(1.0);
-                self.reverb.damp = (0.3 - 0.28 * self.param_s).clamp(0.02, 0.9);
-                let wet = self.reverb.process([x[0] * m, x[1] * m]);
-                let w = [wet[0] * 2.5, wet[1] * 2.5];
+                // Size opens faster toward the top of the beat range.
+                let size = (self.beats / 4.0).clamp(0.0, 1.0) as f32;
+                // PARAM is the depth: centre stays playable, turning up
+                // builds a long, loud wash, like a short build.
+                let depth = ((self.param_s + 1.0) * 0.5).clamp(0.0, 1.0);
+                let build = depth * depth;
+                self.reverb.room = (0.62 + 0.16 * size * size + 0.20 * build).clamp(0.55, 0.98);
+                self.reverb.damp = (0.58 - 0.42 * depth).clamp(0.08, 0.88);
+                // Level stays subtle through the lower quarter, then opens.
+                let shaped = m.powf(1.7);
+                let send = shaped * (0.55 + 1.8 * depth);
+                let wet = self.reverb.process([x[0] * send, x[1] * send]);
+                let gain = 1.5 + 3.6 * build;
+                let w = [wet[0] * gain, wet[1] * gain];
                 ([x[0] + w[0], x[1] + w[1]], w)
             }
             TempoFxKind::Spiral => {
