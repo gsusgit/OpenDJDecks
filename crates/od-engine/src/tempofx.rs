@@ -804,12 +804,18 @@ impl FxUnit {
             TempoFxKind::Reverb => {
                 // Size opens faster toward the top of the beat range.
                 let size = (self.beats / 4.0).clamp(0.0, 1.0) as f32;
-                self.reverb.room = 0.70 + 0.26 * size * size;
-                self.reverb.damp = (0.42 - 0.30 * self.param_s).clamp(0.08, 0.92);
+                // PARAM is the depth: centre stays playable, turning up
+                // builds a long, loud wash, like a short build.
+                let depth = ((self.param_s + 1.0) * 0.5).clamp(0.0, 1.0);
+                let build = depth * depth;
+                self.reverb.room = (0.62 + 0.16 * size * size + 0.20 * build).clamp(0.55, 0.98);
+                self.reverb.damp = (0.58 - 0.42 * depth).clamp(0.08, 0.88);
                 // Level stays subtle through the lower quarter, then opens.
                 let shaped = m.powf(1.7);
-                let wet = self.reverb.process([x[0] * shaped, x[1] * shaped]);
-                let w = [wet[0] * 2.3, wet[1] * 2.3];
+                let send = shaped * (0.55 + 1.8 * depth);
+                let wet = self.reverb.process([x[0] * send, x[1] * send]);
+                let gain = 1.5 + 3.6 * build;
+                let w = [wet[0] * gain, wet[1] * gain];
                 ([x[0] + w[0], x[1] + w[1]], w)
             }
             TempoFxKind::Spiral => {

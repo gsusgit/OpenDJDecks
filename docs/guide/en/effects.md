@@ -24,7 +24,7 @@ Each unit, **FX1** and **FX2**, picks an effect (the list or **‹ ›**), a bea
 
 Echo, Delay, Ping Pong, Reverb, Flanger, Phaser, Roll, Slip Roll, Filter, Trans, Pitch, Vinyl Brake, Helix, Spiral and more, including the remix effects below. On a controller, its effect names map to the closest one.
 
-- **REVERB** keeps the dry hit in front. The level opens slowly at first, then the room grows; the tail is high-passed so it stays out of the kick. **PARAM** brightens or darkens the tail, and the beat length sets the size.
+- **REVERB** keeps the dry hit in front. The level opens slowly at first, then the room grows; the tail is high-passed so it stays out of the kick. **PARAM** is the depth: at the centre the room stays playable, and turning it up builds a long, loud wash. The beat length sets the size.
 - **LOW CUT ECHO** is an echo whose repeats lose more of their low end each time; **PARAM** moves the cut.
 - **MULTI TAP** repeats four times across its length, alternating left and right.
 - **JET** is a flanger with strong feedback and a bright, short sweep.
