@@ -5,7 +5,7 @@
 import { ListView } from "std-widgets.slint";
 import { Theme } from "tokens.slint";
 import { VLine, ProgressLine } from "lines.slint";
-import { Caps, Field, PlateButton, LineToggle, Toggle, PageTitle, Glyph, PopupPlace } from "controls.slint";
+import { Caps, Field, PlateButton, LineToggle, PageTitle, Glyph, PopupPlace } from "controls.slint";
 import { SoulseekRow, SoulseekTransfer } from "structs.slint";
 import { StatusLine, EmptyState } from "library_kit.slint";
 import { TipArea } from "tooltip.slint";
@@ -488,14 +488,14 @@ export component SoulseekDownloads inherits VerticalLayout {
         alignment: start;
         PageTitle { text: @tr("Downloads"); }
         Rectangle { horizontal-stretch: 1; }
-        Toggle {
+        PlateButton {
             accessible-id: "soulseek.transfers.clear-completed"; accessible-role: button;
             horizontal-stretch: 0;
             enabled: root.finished > 0;
             label: @tr("CLEAR COMPLETED"); tooltip: @tr("Take the finished and failed downloads off the list (the files stay)");
             clicked => { root.clear-completed(); }
         }
-        Toggle {
+        PlateButton {
             accessible-id: "soulseek.transfers.clear-all"; accessible-role: button;
             horizontal-stretch: 0;
             enabled: root.transfers.length > 0;
