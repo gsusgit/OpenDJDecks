@@ -337,12 +337,14 @@ export component SoulseekPage inherits VerticalLayout {
                 y: PopupPlace.y(history-key.absolute-position.y, history-key.height + 4px, -self.height - 4px, self.height);
                 width: 260px;
                 height: min(root.history.length, 8) * 26px + 8px;
+                close-policy: close-on-click-outside;
                 Rectangle {
                     width: parent.width; height: parent.height;
                     background: Theme.plate; border-radius: Theme.r-overlay;
                     ListView {
                         x: 4px; y: 4px; width: parent.width - 8px; height: parent.height - 8px;
                         for q[i] in root.history: Rectangle {
+                            width: parent.width;
                             height: 26px;
                             background: row-touch.has-hover ? Theme.plate-raised : transparent;
                             border-radius: Theme.r-control;
@@ -352,14 +354,16 @@ export component SoulseekPage inherits VerticalLayout {
                                 font-family: Theme.family; font-size: Theme.control; color: Theme.bone-2;
                                 vertical-alignment: center;
                                 accessible-id: "soulseek.history\{i}";
-                                accessible-role: AccessibleRole.text;
+                                accessible-role: AccessibleRole.button;
                                 accessible-value: self.text;
                             }
                             row-touch := TouchArea {
+                                width: parent.width;
+                                height: parent.height;
                                 mouse-cursor: pointer;
                                 clicked => {
-                                    history-pop.close();
                                     root.pick-history(q);
+                                    history-pop.close();
                                 }
                             }
                         }

@@ -16,7 +16,7 @@ use od_soulseek::{
     Client, DaemonStatus, Download, DownloadMetadata, DownloadStatus, Error as DaemonError,
     RemoteFile,
 };
-use slint::SharedString;
+use slint::{Model, SharedString};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -835,6 +835,16 @@ pub(crate) fn stop(app: &App) {
     }
 }
 
+/// True when the RECENT menu already shows `history`.
+fn history_matches(app: &App, history: &[SharedString]) -> bool {
+    let current = app.ui.get_soulseek_history();
+    current.row_count() == history.len()
+        && history
+            .iter()
+            .enumerate()
+            .all(|(i, q)| current.row_data(i).as_ref() == Some(q))
+}
+
 /// A previous search: put it in the field and run it. A search still
 /// collecting is stopped first, so the wait does not block the reuse.
 fn pick_history(app: &App, query: &str) {
@@ -1445,7 +1455,10 @@ pub(crate) fn refresh(app: &App) {
     app.ui.set_soulseek_active(active as i32);
     app.ui.set_soulseek_finished(finished as i32);
     app.ui.set_soulseek_downloads_line(summary.into());
-    app.ui.set_soulseek_history(model(history));
+    // Replacing the model rebuilds the RECENT menu and drops the click.
+    if !history_matches(app, &history) {
+        app.ui.set_soulseek_history(model(history));
+    }
     app.ui.set_soulseek_sort_column(sort_column.into());
     app.ui.set_soulseek_sort_descending(sort_descending);
     crate::preferences::refresh_soulseek(app);
