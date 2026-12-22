@@ -538,7 +538,7 @@ fn build() -> Vec<Action> {
     );
     b.add(
         "perform.lock",
-        "Lock for the set: no loading onto a playing deck, no deleting, no grid edits",
+        "Lock for the set",
         None,
         g,
         Global,

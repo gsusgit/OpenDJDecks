@@ -90,7 +90,7 @@ Perform). Text fields keep the keys they type.
 | Open preferences | `prefs.open` | both | `⌘,` | `Ctrl+,` |
 | Help: name every control on screen | `help.overlay` | both | `F12` | `F12` |
 | Check before the gig: outputs, controller, disk, files | `gig.check` | both | `⌥⇧⌘C` | `Ctrl+Alt+Shift+C` |
-| Lock for the set: no loading onto a playing deck, no deleting, no grid edits | `perform.lock` | both | `⌥⇧⌘K` | `Ctrl+Alt+Shift+K` |
+| Lock for the set | `perform.lock` | both | `⌥⇧⌘K` | `Ctrl+Alt+Shift+K` |
 | Booth view: the decks large in their own window | `view.booth` | both | `⌥⇧⌘B` | `Ctrl+Alt+Shift+B` |
 | Check for updates | `app.check-updates` | both | `⌥⌘U` | `Alt+U` |
 | Undo | `library.undo` | both | `⌘Z` | `Ctrl+Z` |

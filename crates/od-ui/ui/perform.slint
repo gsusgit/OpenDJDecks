@@ -444,7 +444,7 @@ component GridKey inherits Rectangle {
     in property <bool> on;
     callback clicked();
     // Locked for the set: the panel does not open (it still closes).
-    property <bool> enabled: root.on || !PerformLock.locked;
+    property <bool> enabled: root.on || !(PerformLock.locked && PerformLock.block-grid);
     width: label.preferred-width + 30px; height: root.size;
     // Mark and caption centred when the key is wider than they are.
     property <length> ox: max(0px, (self.width - label.preferred-width - 30px) / 2);

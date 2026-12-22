@@ -2464,6 +2464,46 @@ msgctxt "PreferencesWindow"
 msgid "A loaded track waits at its first sound"
 msgstr "Ein geladener Track wartet am ersten Ton"
 
+#: ui/preferences.slint:960
+msgctxt "PreferencesWindow"
+msgid "Lock"
+msgstr "Sperre"
+
+#: ui/preferences.slint:961
+msgctxt "PreferencesWindow"
+msgid "Load"
+msgstr "Laden"
+
+#: ui/preferences.slint:961
+msgctxt "PreferencesWindow"
+msgid "LOCK blocks loading onto a playing deck"
+msgstr "SPERREN blockiert das Laden auf ein spielendes Deck"
+
+#: ui/preferences.slint:962
+msgctxt "PreferencesWindow"
+msgid "Delete"
+msgstr "Löschen"
+
+#: ui/preferences.slint:962
+msgctxt "PreferencesWindow"
+msgid "LOCK blocks deleting"
+msgstr "SPERREN blockiert das Löschen"
+
+#: ui/preferences.slint:963
+msgctxt "PreferencesWindow"
+msgid "Grid"
+msgstr "Grid"
+
+#: ui/preferences.slint:963
+msgctxt "PreferencesWindow"
+msgid "LOCK blocks beatgrid edits"
+msgstr "SPERREN blockiert Grid-Änderungen"
+
+#: ui/preferences.slint:964
+msgctxt "PreferencesWindow"
+msgid "LOCK blocks only the actions turned on here. Loading onto a playing deck is on by default."
+msgstr "SPERREN blockiert nur die hier eingeschalteten Aktionen. Das Laden auf ein spielendes Deck ist standardmäßig an."
+
 #: ui/preferences.slint:448
 msgctxt "PreferencesWindow"
 msgid "Mixer"
@@ -6379,13 +6419,13 @@ msgstr "SPERREN"
 
 #: ui/safety.slint:318
 msgctxt "LockKey"
-msgid "Locked: no loading onto a playing deck, no deleting, no grid edits. Click to unlock"
-msgstr "Gesperrt: kein Laden auf ein spielendes Deck, kein Löschen, keine Grid-Änderungen. Klick zum Entsperren"
+msgid "Locked for the set. Click to unlock"
+msgstr "Für das Set gesperrt. Klick zum Entsperren"
 
 #: ui/safety.slint:319
 msgctxt "LockKey"
-msgid "Lock for the set: no loading onto a playing deck, no deleting, no grid edits"
-msgstr "Für das Set sperren: kein Laden auf ein spielendes Deck, kein Löschen, keine Grid-Änderungen"
+msgid "Lock for the set"
+msgstr "Für das Set sperren"
 
 #: ui/topbar.slint:717
 msgctxt "TopBar"

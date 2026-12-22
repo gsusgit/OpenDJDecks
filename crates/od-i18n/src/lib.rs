@@ -1386,8 +1386,8 @@ const DE: &[(&str, &str)] = &[
         "Gesperrt: Das Beatgrid bleibt, wie es ist, bis du entsperrst",
     ),
     (
-        "Locked for the set: no loading onto a playing deck, no deleting, no grid edits",
-        "Für das Set gesperrt: kein Laden auf ein spielendes Deck, kein Löschen, keine Grid-Änderungen",
+        "Locked for the set",
+        "Für das Set gesperrt",
     ),
     ("Unlocked", "Entsperrt"),
     // Phase and tempo between decks (roadmap [12]).
@@ -1406,8 +1406,22 @@ const DE: &[(&str, &str)] = &[
         "Üben: SYNC bleibt aus, bis du das Üben beendest",
     ),
     (
-        "Lock for the set: no loading onto a playing deck, no deleting, no grid edits",
-        "Für das Set sperren: kein Laden auf ein spielendes Deck, kein Löschen, keine Grid-Änderungen",
+        "Lock for the set",
+        "Für das Set sperren",
+    ),
+    (
+        "Locked for the set. Click to unlock",
+        "Für das Set gesperrt. Klick zum Entsperren",
+    ),
+    (
+        "LOCK blocks loading onto a playing deck",
+        "SPERREN blockiert das Laden auf ein spielendes Deck",
+    ),
+    ("LOCK blocks deleting", "SPERREN blockiert das Löschen"),
+    ("LOCK blocks beatgrid edits", "SPERREN blockiert Grid-Änderungen"),
+    (
+        "LOCK blocks only the actions turned on here. Loading onto a playing deck is on by default.",
+        "SPERREN blockiert nur die hier eingeschalteten Aktionen. Das Laden auf ein spielendes Deck ist standardmäßig an.",
     ),
     // Mixer for bass swaps and the reviewed library import (roadmap [54], [55]).
     ("NOW", "SOFORT"),

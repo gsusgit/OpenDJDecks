@@ -692,6 +692,9 @@ pub(crate) fn refresh(app: &App) {
             &s.deck.sync_mode.as_str(),
         ));
         w.set_auto_cue(s.deck.auto_cue);
+        w.set_lock_load(s.perform.lock_load);
+        w.set_lock_delete(s.perform.lock_delete);
+        w.set_lock_grid(s.perform.lock_grid);
         w.set_eq_mode(index_of(&EQ_MODES, &s.mixer.eq_mode.as_str()));
         w.set_fader_curve(index_of(&FADER_CURVES, &s.mixer.fader_curve.as_str()));
         w.set_crossfader_curve(index_of(
@@ -1542,6 +1545,7 @@ fn apply_live(app: &App) {
     app.ui.set_bpm_range_text(
         shell::bpm_range_text(settings.analysis.bpm_min, settings.analysis.bpm_max).into(),
     );
+    crate::perform_lock::apply_settings(app);
     crate::booth::apply_theme(app);
     with_window(app, |w| {
         shell::apply_theme(&w.global::<crate::Theme>(), &settings, lite)
@@ -1971,6 +1975,9 @@ fn flag(app: &App, key: &str, v: bool) {
         "rec.voice" => change(app, |s| s.recording.voice = v),
         "deck.quantize" => change_engine(app, key, |s| s.deck.quantize = v),
         "deck.auto-cue" => change_engine(app, key, |s| s.deck.auto_cue = v),
+        "perform.lock-load" => change(app, |s| s.perform.lock_load = v),
+        "perform.lock-delete" => change(app, |s| s.perform.lock_delete = v),
+        "perform.lock-grid" => change(app, |s| s.perform.lock_grid = v),
         "mixer.auto-gain" => change_engine(app, key, |s| s.mixer.auto_gain = v),
         "rec.silence" => {
             change(app, |s| s.recording.silence_start = v);

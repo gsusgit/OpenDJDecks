@@ -71,6 +71,9 @@ Eine laufende Aufnahme bleibt in jedem Fall erhalten. Ihre Datei wird bis zum Mo
 **SPERREN** in der oberen Leiste (oder **Ansicht › Für das Set sperren**, `⌥⇧⌘K`, unter Linux und Windows `Strg+Alt+Umschalt+K`) wird zu einem gelben **GESPERRT** (in Fenstern unter 1500 px Breite ist die Taste ein Schloss, das sich gelb füllt). Solange sie an ist:
 
 - Auf ein spielendes Deck wird kein Track geladen. Ein gestopptes Deck lädt weiterhin, aus der Liste, per Ziehen oder vom Controller.
+
+Unter **Einstellungen › Controller › Sperre** wählst du, was SPERREN sonst noch blockiert. Löschen und Grid-Änderungen sind standardmäßig aus:
+
 - Nichts wird gelöscht: keine Liste, keine Tracks aus einer Liste oder der Sammlung, kein Hot Cue oder Memory Cue, kein registrierter Stick.
 - Kein Beatgrid ändert sich: Die Taste GRID öffnet nicht, und Grid-Tasten, Tap-Tempo und Analysesperre tun nichts.
 

@@ -3136,7 +3136,7 @@ note = "session.json beside the library, written atomically once a second (track
 [[feature]]
 id = "shell-perform-lock"
 area = "shell"
-name = "Performance lock: no loading onto a playing deck, no deleting, no grid edits; keep awake and pause background work while decks play"
+name = "Performance lock: no loading onto a playing deck; Preferences can also block deleting and grid edits; keep awake and pause background work while decks play"
 scope = "in"
 status = "done"
 prio = "P1"
@@ -3146,7 +3146,7 @@ tests = [
   "od-ui::keep_awake::tests::a_guard_holds_or_says_why",
 ]
 spec = "Roadmap [11]"
-note = "LOCK in the top bar, View menu and Alt+Shift+Cmd+K. Guards sit in load_track, the delete paths (lists, list entries, collection, hot and memory cues, sticks) and every grid entry point. Keep awake: IOPMAssertion (macOS, checked against pmset in a test), SetThreadExecutionState (Windows, compiled but not run here), systemd-inhibit (Linux, best effort without it). Automatic analysis, the stem batch and automatic stick sync wait while decks play."
+note = "LOCK in the top bar, View menu and Alt+Shift+Cmd+K. By default it only blocks loading onto a playing deck. Preferences › Controller › Lock can also block the delete paths (lists, list entries, collection, hot and memory cues, sticks) and every grid entry point. Keep awake: IOPMAssertion (macOS, checked against pmset in a test), SetThreadExecutionState (Windows, compiled but not run here), systemd-inhibit (Linux, best effort without it). Automatic analysis, the stem batch and automatic stick sync wait while decks play."
 
 [[feature]]
 id = "deck-phase-meter"
