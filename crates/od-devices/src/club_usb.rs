@@ -27,7 +27,7 @@ pub struct StickPlayerSettings {
     pub quantize: bool,
     pub auto_cue: bool,
     pub master_tempo: bool,
-    /// "six", "ten", "sixteen" or "wide".
+    /// "six", "eight", "ten", "sixteen" or "wide".
     pub tempo_range: String,
     pub jog_vinyl: bool,
     /// "en" or "de".
@@ -61,6 +61,7 @@ pub fn player_settings(meta: Option<&str>) -> od_format_clubusb::mysetting::Play
             "six" => TempoRange::Six,
             "sixteen" => TempoRange::Sixteen,
             "wide" => TempoRange::Wide,
+            // Pioneer players have no ±8 %; ±10 % is the next range that covers it.
             _ => TempoRange::Ten,
         },
         jog_vinyl: s.jog_vinyl,

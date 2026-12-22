@@ -210,7 +210,8 @@ fn show_browse(app: &App) {
 /// The next tempo range of the player's range button.
 pub fn next_range(r: TempoRange) -> TempoRange {
     match r {
-        TempoRange::Six => TempoRange::Ten,
+        TempoRange::Six => TempoRange::Eight,
+        TempoRange::Eight => TempoRange::Ten,
         TempoRange::Ten => TempoRange::Sixteen,
         TempoRange::Sixteen => TempoRange::Wide,
         TempoRange::Wide => TempoRange::Six,
@@ -465,7 +466,8 @@ mod tests {
 
     #[test]
     fn range_button_cycles() {
-        assert_eq!(next_range(TempoRange::Six), TempoRange::Ten);
+        assert_eq!(next_range(TempoRange::Six), TempoRange::Eight);
+        assert_eq!(next_range(TempoRange::Eight), TempoRange::Ten);
         assert_eq!(next_range(TempoRange::Wide), TempoRange::Six);
     }
 }

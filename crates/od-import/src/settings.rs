@@ -55,6 +55,7 @@ pub enum WaveformColor {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TempoRange {
     Six,
+    Eight,
     Ten,
     Sixteen,
     Wide,
@@ -64,6 +65,7 @@ impl TempoRange {
     fn opendjdecks(self) -> &'static str {
         match self {
             TempoRange::Six => "six",
+            TempoRange::Eight => "eight",
             TempoRange::Ten => "ten",
             TempoRange::Sixteen => "sixteen",
             TempoRange::Wide => "wide",
@@ -1253,6 +1255,7 @@ fn parse_play_settings(b: &mut Builder, v: &HashMap<String, String>) {
         };
         let r = match n {
             6 => Some(TempoRange::Six),
+            8 => Some(TempoRange::Eight),
             10 => Some(TempoRange::Ten),
             16 => Some(TempoRange::Sixteen),
             100 => Some(TempoRange::Wide),

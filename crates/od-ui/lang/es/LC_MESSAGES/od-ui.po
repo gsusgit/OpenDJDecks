@@ -4925,8 +4925,8 @@ msgstr ""
 "Clic y escribe un BPM: el fader de tempo va hasta ahí (el rango se amplía si"
 " hace falta)"
 
-msgid "Click for the next tempo range: ±6 %, ±10 %, ±16 %, WIDE"
-msgstr "Clic para el siguiente rango de tempo: ±6 %, ±10 %, ±16 %, WIDE"
+msgid "Click for the next tempo range: ±6 %, ±8 %, ±10 %, ±16 %, WIDE"
+msgstr "Clic para el siguiente rango de tempo: ±6 %, ±8 %, ±10 %, ±16 %, WIDE"
 
 msgctxt "ViewMenu"
 msgid "2 Decks · horizontal"
@@ -7599,8 +7599,8 @@ msgstr ""
 " hace falta)"
 
 msgctxt "Jog"
-msgid "Click for the next tempo range: ±6 %, ±10 %, ±16 %, WIDE"
-msgstr "Clic para el siguiente rango de tempo: ±6 %, ±10 %, ±16 %, WIDE"
+msgid "Click for the next tempo range: ±6 %, ±8 %, ±10 %, ±16 %, WIDE"
+msgstr "Clic para el siguiente rango de tempo: ±6 %, ±8 %, ±10 %, ±16 %, WIDE"
 
 msgctxt "FirstStartBar"
 msgid "DECKS"

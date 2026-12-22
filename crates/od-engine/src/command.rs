@@ -111,6 +111,7 @@ pub enum SyncMode {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TempoRange {
     Six,
+    Eight,
     #[default]
     Ten,
     Sixteen,
@@ -122,6 +123,7 @@ impl TempoRange {
     pub fn fraction(self) -> f64 {
         match self {
             TempoRange::Six => 0.06,
+            TempoRange::Eight => 0.08,
             TempoRange::Ten => 0.10,
             TempoRange::Sixteen => 0.16,
             TempoRange::Wide => 1.0,

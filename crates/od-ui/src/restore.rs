@@ -135,6 +135,7 @@ fn range_id(r: TempoRange) -> &'static str {
 fn range_of(id: &str) -> TempoRange {
     match id {
         "six" => TempoRange::Six,
+        "eight" => TempoRange::Eight,
         "sixteen" => TempoRange::Sixteen,
         "wide" => TempoRange::Wide,
         _ => TempoRange::Ten,

@@ -84,6 +84,7 @@ pub(crate) fn deck_defaults(s: &Settings, deck: usize) -> Vec<DeckCommand> {
     let range_id = if memory.tempo_range.is_empty() { s.deck.tempo_range.as_str() } else { memory.tempo_range.as_str() };
     let range = match range_id {
         "six" => TempoRange::Six,
+        "eight" => TempoRange::Eight,
         "sixteen" => TempoRange::Sixteen,
         "wide" => TempoRange::Wide,
         _ => TempoRange::Ten,

@@ -388,7 +388,7 @@ This is the most important part of the product's user experience.
 
 - 2 or 4 decks, deck layer switching, layouts for 2 and 4
   decks and a browser-maximised layout.
-- Tempo fader with ranges (±6/10/16 %, WIDE), **Sync** (BPM and phase,
+- Tempo fader with ranges (±6/8/10/16 %, WIDE), **Sync** (BPM and phase,
   beat-aware), master deck, **Quantize**, key lock (Rubber Band), key shift
   and key sync.
 - Hot cues A–H with banks, memory cues, loops (manual, auto beat loop,

@@ -444,6 +444,7 @@ pub(crate) fn switches_sent() {
 pub(crate) fn tempo_range_id(r: od_engine::TempoRange) -> &'static str {
     match r {
         od_engine::TempoRange::Six => "six",
+        od_engine::TempoRange::Eight => "eight",
         od_engine::TempoRange::Ten => "ten",
         od_engine::TempoRange::Sixteen => "sixteen",
         od_engine::TempoRange::Wide => "wide",

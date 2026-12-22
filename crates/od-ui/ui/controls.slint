@@ -1023,14 +1023,14 @@ export component Jog inherits Rectangle {
         mouse-cursor: text;
         clicked => { bpm-pop.show(); }
     }
-    // Click the tempo / range line: the next range (±6, ±10, ±16 %, WIDE).
+    // Click the tempo / range line: the next range (±6, ±8, ±10, ±16 %, WIDE).
     if root.editable: TipArea {
         accessible-role: button;
         accessible-id: root.a11y-prefix + ".range-set";
         accessible-label: TooltipState.name-for(self.accessible-id, @tr("TEMPO RANGE"), self.tooltip);
         KeyFocus { activate => { root.range(); } }
         x: 24px; y: root.r + 14px; width: root.size - 48px; height: 20px;
-        tooltip: @tr("Click for the next tempo range: ±6 %, ±10 %, ±16 %, WIDE");
+        tooltip: @tr("Click for the next tempo range: ±6 %, ±8 %, ±10 %, ±16 %, WIDE");
         mouse-cursor: pointer;
         clicked => { root.range(); }
     }

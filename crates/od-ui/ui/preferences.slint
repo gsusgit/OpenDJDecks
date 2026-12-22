@@ -951,7 +951,7 @@ export component PreferencesWindow inherits Window {
                         alignment: start;
                         spacing: Theme.s1;
                         Heading { text: @tr("Decks"); }
-                        Row { label: @tr("Tempo range"); Choice { name: @tr("Tempo range"); accessible-id: "prefs.controller.tempo-range"; options: ["±6 %", "±10 %", "±16 %", @tr("WIDE")]; selected: root.tempo-range; picked(i) => { root.choose("deck.tempo-range", i); } } }
+                        Row { label: @tr("Tempo range"); Choice { name: @tr("Tempo range"); accessible-id: "prefs.controller.tempo-range"; options: ["±6 %", "±8 %", "±10 %", "±16 %", @tr("WIDE")]; selected: root.tempo-range; picked(i) => { root.choose("deck.tempo-range", i); } } }
                         Row { label: @tr("Quantize"); Switch { accessible-id: "prefs.controller.quantize"; label: @tr("Quantize cues, loops and jumps to the beat"); on: root.deck-quantize; toggled(v) => { root.flag("deck.quantize", v); } } }
                         Row { label: @tr("Sync"); Choice { name: @tr("Sync"); accessible-id: "prefs.controller.sync-mode"; options: [@tr("BEAT"), @tr("TEMPO ONLY"), @tr("PHRASE")]; selected: root.sync-mode; picked(i) => { root.choose("deck.sync-mode", i); } } }
                         if root.sync-mode == 2: Note { text: @tr("PHRASE: a playing deck that syncs also jumps whole beats, so it stands as far before its next phrase as the master deck."); }
