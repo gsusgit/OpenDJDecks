@@ -1028,9 +1028,10 @@ tests = [
   "od-analysis::loudness::tests::ebu_reference_997hz_minus_23",
   "od-analysis::loudness::tests::sine_minus_20_dbfs_stereo_is_minus_20_lufs",
   "od-analysis::loudness::tests::relative_gate_ignores_quiet_part",
+  "od-ui::decks::tests::auto_gain_stops_at_the_analysed_peak",
 ]
-evidence = ["od-analysis/src/loudness.rs", "perform.rs::load_track", "mixer.rs"]
-note = "`od-analysis/src/loudness.rs`; gain in `perform.rs::load_track`, engine default on (`mixer.rs` `auto_gain: true`); no toggle in UI"
+evidence = ["od-analysis/src/loudness.rs", "crates/od-ui/src/decks.rs::auto_gain_db", "mixer.rs"]
+note = "`od-analysis/src/loudness.rs`; gain in `crates/od-ui/src/decks.rs::auto_gain_db` (towards −10 LUFS, capped so the peak the deck plays stays a little under full scale); engine default on (`mixer.rs` `auto_gain: true`); Preferences › Controller › Mixer"
 
 [[feature]]
 id = "analysis-reanalyse-priority"

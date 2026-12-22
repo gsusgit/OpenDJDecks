@@ -149,13 +149,15 @@ impl Eq3 {
     }
 
     pub fn is_flat(&self) -> bool {
-        let unity = match self.mode {
-            EqMode::Isolator => 1.0,
-            EqMode::Classic => 0.0,
-        };
-        self.gains
-            .iter()
-            .all(|g| g.is_settled() && g.current() == unity)
+        // A 12-bit controller at its centre rests one step below zero
+        // (1/4095). Treat that neighbourhood as centre: the isolator is an
+        // allpass even at unity, and its sample peaks sit above the input.
+        const CENTRE: f32 = 0.01;
+        if self.kills.iter().any(|&killed| killed) {
+            return false;
+        }
+        self.gains.iter().all(|g| g.is_settled())
+            && self.knobs.iter().all(|k| k.abs() <= CENTRE)
     }
 
     /// Processes interleaved stereo in place.
@@ -221,6 +223,24 @@ mod tests {
         let tail = &buf[n..]; // second half
         let rms_out = (tail.iter().map(|v| v * v).sum::<f32>() / tail.len() as f32).sqrt();
         rms_out / std::f32::consts::FRAC_1_SQRT_2
+    }
+
+    #[test]
+    fn centre_within_a_controller_step_is_flat() {
+        let mut eq = Eq3::new(48_000);
+        // MX2 centre: 12-bit 2047 of 4095, one step below zero.
+        let centre = -1.0 / 4095.0;
+        for band in 0..3 {
+            eq.set_band(band, centre);
+        }
+        let mut settle = vec![0.0f32; 48_000 / 50 * 2];
+        eq.process(&mut settle);
+        assert!(eq.is_flat(), "controller centre should leave the EQ flat");
+        eq.set_band(1, 0.05);
+        assert!(!eq.is_flat(), "a moved knob is not flat");
+        eq.set_band(1, centre);
+        eq.set_kill(0, true);
+        assert!(!eq.is_flat(), "a kill is not flat");
     }
 
     #[test]

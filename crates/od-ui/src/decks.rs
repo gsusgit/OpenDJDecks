@@ -35,6 +35,55 @@ pub(crate) const PREVIEW_DECK: usize = 3;
 const DETAIL_SPAN: f64 = 8.0;
 /// Loudness target for auto-gain.
 const TARGET_LUFS: f32 = -10.0;
+/// Loudness-derived auto-gain stays within this many dB.
+const AUTO_GAIN_LIMIT_DB: f32 = 12.0;
+/// Room under full scale for the peak the deck actually plays. Loading
+/// resamples to the engine rate, which can lift a sample peak that sat
+/// on full scale in the file, and the deck interpolates when the tempo
+/// is off unity. A few tenths of a dB keep trim at the centre from
+/// already clipping, while the peak still reaches the top of the meter.
+const PEAK_HEADROOM_DB: f32 = 0.3;
+
+/// Auto-gain in dB for a loaded track.
+///
+/// Matches the loudness target when that would not push `peak` over full
+/// scale. Otherwise the gain stops a little under the peak, so trim at
+/// the centre is where the channel starts to clip. `peak` is the sample
+/// peak of the audio the deck plays, after the load resample. A missing
+/// loudness leaves the loudness gain at unity; a missing peak keeps the
+/// loudness gain alone. The peak ceiling still applies either way.
+pub(crate) fn auto_gain_db(loudness_lufs: Option<f32>, peak: f32) -> f32 {
+    let by_loudness = match loudness_lufs.filter(|l| l.is_finite()) {
+        Some(lufs) => (TARGET_LUFS - lufs).clamp(-AUTO_GAIN_LIMIT_DB, AUTO_GAIN_LIMIT_DB),
+        None => 0.0,
+    };
+    if peak.is_finite() && peak > 0.0 {
+        by_loudness.min(-20.0 * peak.log10() - PEAK_HEADROOM_DB)
+    } else {
+        by_loudness
+    }
+}
+
+/// Peak of interleaved samples, the level the channel meter will see
+/// before trim.
+fn sample_peak(samples: &[f32]) -> f32 {
+    samples.iter().fold(0.0f32, |m, &s| m.max(s.abs()))
+}
+
+/// Replaces the load gain with one capped by the peak of the resampled
+/// audio. The analysis peak is measured on the file, before that resample.
+fn with_playback_gain(
+    mut data: Arc<od_engine::TrackData>,
+    loudness_lufs: Option<f32>,
+) -> Arc<od_engine::TrackData> {
+    let gain = auto_gain_db(loudness_lufs, sample_peak(&data.samples));
+    if (gain - data.auto_gain_db).abs() > 1e-4 {
+        // The load thread holds the only reference until it shares the track.
+        let track = Arc::get_mut(&mut data).expect("track data is still unique while loading");
+        track.auto_gain_db = gain;
+    }
+    data
+}
 
 /// View data of a loaded track.
 #[derive(Clone)]
@@ -292,6 +341,9 @@ struct TrackSource {
     hash: od_core::ContentHash,
     cues: Vec<od_core::Cue>,
     gain: f32,
+    /// Analysed loudness, kept so the load can recap the gain on the
+    /// peak of the resampled audio.
+    loudness_lufs: Option<f32>,
 }
 
 struct Prepared {
@@ -725,15 +777,13 @@ pub(crate) fn load_track(app: &App, deck: usize, track: TrackId, play_from: Opti
     let analysis = st.src().analysis(track).unwrap_or_default();
     let cues = st.src().cues(track).unwrap_or_default();
     let scale = app.ui.window().scale_factor();
-    let gain = analysis
-        .loudness_lufs
-        .map(|l| (TARGET_LUFS - l).clamp(-12.0, 12.0))
-        .unwrap_or(0.0);
+    let gain = auto_gain_db(analysis.loudness_lufs, analysis.peak);
     let source = TrackSource {
         path: st.resolve(&t.path),
         hash: t.content_hash.clone(),
         cues: cues.clone(),
         gain,
+        loudness_lufs: analysis.loudness_lufs,
     };
     let artwork = st
         .src()
@@ -838,7 +888,7 @@ fn prepare_in_background(
             // parts follow and swap in without a gap.
             let (mix, shape) =
                 match od_stems::load_mix(track, &src.path, rate, grid, &src.cues, src.gain) {
-                    Ok(m) => m,
+                    Ok((mix, shape)) => (with_playback_gain(mix, src.loudness_lufs), shape),
                     Err(e) => {
                         tracing::warn!(error = %e, "track load failed");
                         let _ = tx.send(Prepared::failed(deck, track));
@@ -929,6 +979,7 @@ fn prepare_in_background(
         if let Some(set) = od_stems::find_own_stems(&src.path) {
             let own = od_stems::load_mix(track, &src.path, rate, grid.clone(), &src.cues, src.gain)
                 .ok()
+                .map(|(mix, shape)| (with_playback_gain(mix, src.loudness_lufs), shape))
                 .and_then(|(mix, shape)| od_stems::attach_own_stems(&set, &mix, shape).ok());
             if let Some(data) = own {
                 let vocals = data
@@ -960,6 +1011,7 @@ fn prepare_in_background(
             src.gain,
         ) {
             Ok(data) => {
+                let data = with_playback_gain(data, src.loudness_lufs);
                 let vocals = data
                     .stems
                     .as_ref()
@@ -1340,10 +1392,8 @@ pub(crate) fn refresh_analysis(app: &App) {
             m.key = k.format(st.settings.key_notation());
             m.musical_key = Some(k);
         }
-        m.source.gain = a
-            .loudness_lufs
-            .map(|l| (TARGET_LUFS - l).clamp(-12.0, 12.0))
-            .unwrap_or(0.0);
+        m.source.gain = auto_gain_db(a.loudness_lufs, a.peak);
+        m.source.loudness_lufs = a.loudness_lufs;
         swaps.push((i, m.id, m.source.clone(), m.grid.clone(), m.musical_key));
         // Rebuild the per-track view parts on the next frame — the waveform
         // lane included: on a first-ever load its tiles were drawn from the
@@ -3718,6 +3768,37 @@ fn demo(app: &Rc<App>) {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn auto_gain_stops_at_the_analysed_peak() {
+        // Quiet and peaky: loudness would ask for +8 dB, the peak only allows
+        // about +6 dB, and the gain stops a little under full scale.
+        let peak = 0.5;
+        let gain = auto_gain_db(Some(-18.0), peak);
+        let by_peak = -20.0 * peak.log10() - PEAK_HEADROOM_DB;
+        assert!((gain - by_peak).abs() < 1e-5, "peak-limited gain {gain}");
+        let ceiling = 10f32.powf(-PEAK_HEADROOM_DB / 20.0);
+        assert!((peak * 10f32.powf(gain / 20.0) - ceiling).abs() < 1e-5);
+
+        // A resampled peak above the file peak pulls the gain down with it.
+        let played = auto_gain_db(Some(-18.0), 1.5);
+        assert!((1.5 * 10f32.powf(played / 20.0) - ceiling).abs() < 1e-5);
+
+        // Already loud: loudness pulls the track down, and the peak cap
+        // does not push it back up.
+        assert_eq!(auto_gain_db(Some(-6.0), 1.0), -4.0);
+
+        // Headroom to spare: loudness alone sets the gain.
+        assert_eq!(auto_gain_db(Some(-16.0), 0.25), 6.0);
+
+        // Incomplete analysis: no loudness stays at unity while the peak
+        // has room; a peak already at full scale is still pulled under it.
+        // No peak keeps the loudness gain, still within ±12 dB.
+        assert_eq!(auto_gain_db(None, 0.5), 0.0);
+        assert!((auto_gain_db(None, 1.0) + PEAK_HEADROOM_DB).abs() < 1e-5);
+        assert_eq!(auto_gain_db(Some(-30.0), 0.0), 12.0);
+        assert_eq!(auto_gain_db(Some(f32::NAN), 0.5), 0.0);
+    }
 
     #[test]
     fn typed_bpm_picks_range_and_fader() {
