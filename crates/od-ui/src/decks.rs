@@ -1813,7 +1813,7 @@ pub(crate) fn deck_fields(s: &DeckState, i: &DeckInputs) -> DeckFields {
         remaining_real: format::remaining_at_tempo(s.duration, s.position, s.tempo).into(),
         length: s.duration.max(0.0) as f32,
         progress: if s.duration > 0.0 {
-            (s.position / s.duration) as f32
+            (s.position / s.duration).clamp(0.0, 1.0) as f32
         } else {
             0.0
         },

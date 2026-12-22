@@ -165,7 +165,7 @@ Die Booth-Ansicht ist ein Fenster der Desktop-App; der Raspberry-Pi-Kiosk hat ke
 
 ## Jogwheels
 
-Am Controller scratcht, bendet oder sucht das Jogwheel. Der Vinyl-Modus wird pro Deck und unter **Einstellungen › Controller › Decks › Jogwheel** geschaltet. Der Platter auf dem Bildschirm zeigt, wo du bist. Auf den Player-Screens suchen ◀◀ und ▶▶, solange gedrückt; sie und die CALL-Tasten umschließen das Jogwheel ([Die Mitte des Decks](#die-mitte-des-decks)).
+Am Controller scratcht, bendet oder sucht das Jogwheel. Am Anfang des Tracks kann der Platter noch acht Sekunden in die Stille zurück, damit ein Scratch vor dem ersten Beat Platz hat. Der Vinyl-Modus wird pro Deck und unter **Einstellungen › Controller › Decks › Jogwheel** geschaltet. Der Platter auf dem Bildschirm zeigt, wo du bist. Auf den Player-Screens suchen ◀◀ und ▶▶, solange gedrückt; sie und die CALL-Tasten umschließen das Jogwheel ([Die Mitte des Decks](#die-mitte-des-decks)).
 
 ## Slip und Censor
 

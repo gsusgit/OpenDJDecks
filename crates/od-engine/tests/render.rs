@@ -534,6 +534,27 @@ fn scratch_follows_jog() {
     assert!((st.speed - 1.0).abs() < 1e-9);
 }
 
+#[test]
+fn scratch_can_move_before_the_track_start() {
+    let mut rig = Rig::new(2);
+    rig.deck(0, DeckCommand::Load(ramp_track(1, 30.0, 120.0)));
+    rig.deck(0, DeckCommand::Seek { seconds: 0.0 });
+    rig.deck(0, DeckCommand::Play);
+    rig.deck(0, DeckCommand::JogTouch(true));
+    rig.render(10);
+    // One revolution backward from the start (1.8 s).
+    rig.deck(0, DeckCommand::JogTurn(-1.0));
+    rig.render(200);
+    let before = rig.state().decks[0].position;
+    assert!(before < -1.0, "scratch stayed at the start: {before}");
+    assert!(before >= -od_engine::LEAD_IN_S, "past the lead-in: {before}");
+    // Playing forward from the lead-in reaches the track again.
+    rig.deck(0, DeckCommand::JogTouch(false));
+    rig.render(400);
+    let after = rig.state().decks[0].position;
+    assert!(after > before, "play did not leave the lead-in: {after}");
+}
+
 /// Turning a playing platter without touching it bends the speed a little:
 /// a sixteenth of a turn arriving at once (one window frame of platter
 /// steps) is a bend of a few per cent at most and moves the track ahead by
