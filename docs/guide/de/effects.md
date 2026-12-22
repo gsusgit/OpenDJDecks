@@ -24,6 +24,7 @@ Jede Einheit, **FX1** und **FX2**, wählt einen Effekt (Liste oder **‹ ›**),
 
 Echo, Delay, Ping Pong, Reverb, Flanger, Phaser, Roll, Slip Roll, Filter, Trans, Pitch, Vinyl Brake, Helix, Spiral und mehr, inklusive der Remix-Effekte unten. Am Controller werden seine Effektnamen dem nächstliegenden zugeordnet.
 
+- **REVERB** lässt den trockenen Schlag vorn. Der Pegel öffnet zuerst langsam, dann wächst der Raum; der Nachhall ist hochpassgefiltert und bleibt aus der Kick. **PARAM** macht den Nachhall heller oder dunkler, die Taktlänge setzt die Größe.
 - **LOW CUT ECHO** ist ein Echo, dessen Wiederholungen jedes Mal mehr Bässe verlieren; **PARAM** verschiebt den Schnitt.
 - **MULTI TAP** wiederholt viermal über seine Länge, abwechselnd links und rechts.
 - **JET** ist ein Flanger mit starker Rückkopplung und kurzem, hellem Sweep.

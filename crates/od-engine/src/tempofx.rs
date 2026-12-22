@@ -677,10 +677,10 @@ impl FxUnit {
                         self.tail_fb
                     }
                     _ => {
-                        self.tail_reverb.room = 0.9;
-                        self.tail_reverb.damp = 0.35;
+                        self.tail_reverb.room = 0.88;
+                        self.tail_reverb.damp = 0.46;
                         let r = self.tail_reverb.process(send);
-                        [r[0] * 2.5, r[1] * 2.5]
+                        [r[0] * 2.3, r[1] * 2.3]
                     }
                 };
                 let heard = 1.0 - g;
@@ -802,10 +802,14 @@ impl FxUnit {
                 ([x[0] + wet[0], x[1] + wet[1]], wet)
             }
             TempoFxKind::Reverb => {
-                self.reverb.room = 0.75 + 0.22 * (self.beats / 4.0).min(1.0);
-                self.reverb.damp = (0.3 - 0.28 * self.param_s).clamp(0.02, 0.9);
-                let wet = self.reverb.process([x[0] * m, x[1] * m]);
-                let w = [wet[0] * 2.5, wet[1] * 2.5];
+                // Size opens faster toward the top of the beat range.
+                let size = (self.beats / 4.0).clamp(0.0, 1.0) as f32;
+                self.reverb.room = 0.70 + 0.26 * size * size;
+                self.reverb.damp = (0.42 - 0.30 * self.param_s).clamp(0.08, 0.92);
+                // Level stays subtle through the lower quarter, then opens.
+                let shaped = m.powf(1.7);
+                let wet = self.reverb.process([x[0] * shaped, x[1] * shaped]);
+                let w = [wet[0] * 2.3, wet[1] * 2.3];
                 ([x[0] + w[0], x[1] + w[1]], w)
             }
             TempoFxKind::Spiral => {
