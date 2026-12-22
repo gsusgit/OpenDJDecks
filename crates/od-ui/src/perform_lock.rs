@@ -1,10 +1,10 @@
 //! The performance lock and what the app does while decks play (roadmap
 //! [11]).
 //!
-//! Locked, nothing can happen by accident: no track is loaded onto a deck
-//! that plays, nothing is deleted (lists, list entries, tracks, cues, stick
-//! registrations) and no beatgrid changes. Every blocked action says so in
-//! the status line.
+//! Locked, a track is not loaded onto a deck that plays. Preferences can
+//! also make the lock block deleting (lists, list entries, tracks, cues,
+//! stick registrations) and beatgrid changes. Every blocked action says so
+//! in the status line.
 //!
 //! While a deck plays (locked or not), the computer is kept awake
 //! ([`crate::keep_awake`]) and background work waits: automatic analysis
@@ -52,7 +52,7 @@ pub(crate) fn set_locked(app: &App, on: bool) {
     LOCKED.with(|l| l.set(on));
     app.ui.global::<crate::PerformLock>().set_locked(on);
     app.status(if on {
-        od_i18n::tr("Locked for the set: no loading onto a playing deck, no deleting, no grid edits")
+        od_i18n::tr("Locked for the set")
     } else {
         od_i18n::tr("Unlocked")
     });
@@ -77,7 +77,7 @@ pub(crate) fn message(what: Blocked) -> String {
 impl App {
     /// True (and says why) when the lock blocks `what`.
     pub(crate) fn guard_locked(&self, what: Blocked) -> bool {
-        if !locked() {
+        if !locked() || !blocks(self, what) {
             return false;
         }
         self.status(message(what));
@@ -85,9 +85,29 @@ impl App {
     }
 }
 
-/// True when the lock keeps a track off `deck`: locked, and the deck plays.
+/// Whether Preferences asks the lock to block `what`.
+fn blocks(app: &App, what: Blocked) -> bool {
+    let s = &app.state.borrow().settings.perform;
+    match what {
+        Blocked::Load(_) => s.lock_load,
+        Blocked::Delete => s.lock_delete,
+        Blocked::Grid => s.lock_grid,
+    }
+}
+
+/// Copies the lock switches into the UI.
+pub(crate) fn apply_settings(app: &App) {
+    let s = &app.state.borrow().settings.perform;
+    let g = app.ui.global::<crate::PerformLock>();
+    g.set_block_load(s.lock_load);
+    g.set_block_delete(s.lock_delete);
+    g.set_block_grid(s.lock_grid);
+}
+
+/// True when the lock keeps a track off `deck`: locked, load blocking is
+/// on, and the deck plays.
 pub(crate) fn blocks_load(app: &App, deck: usize) -> bool {
-    if !locked() || deck >= crate::decks::DECKS {
+    if !locked() || !blocks(app, Blocked::Load(deck)) || deck >= crate::decks::DECKS {
         return false;
     }
     if deck == crate::decks::PREVIEW_DECK && app.decks.borrow().deck_count <= deck {
@@ -178,6 +198,7 @@ pub(crate) fn paused() -> bool {
 }
 
 pub(crate) fn wire(app: &Rc<App>) {
+    apply_settings(app);
     app.ui
         .global::<crate::PerformLock>()
         .on_toggle(handler!(app, |a| toggle(&a)));
@@ -200,7 +221,7 @@ mod tests {
             "Locked: deck {} is playing. Load onto a stopped deck, or unlock",
             "Locked: nothing is deleted until you unlock",
             "Locked: the beatgrid stays as it is until you unlock",
-            "Locked for the set: no loading onto a playing deck, no deleting, no grid edits",
+            "Locked for the set",
             "Unlocked",
         ] {
             assert!(od_i18n::has_german(s), "no German for {s:?}");

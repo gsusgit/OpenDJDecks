@@ -546,6 +546,9 @@ export component PreferencesWindow inherits Window {
     in property <int> jog-mode;
     in property <int> sync-mode;
     in property <bool> auto-cue;
+    in property <bool> lock-load;
+    in property <bool> lock-delete;
+    in property <bool> lock-grid;
     in property <int> eq-mode;
     in property <int> fader-curve;
     in property <int> crossfader-curve;
@@ -957,6 +960,11 @@ export component PreferencesWindow inherits Window {
                         if root.sync-mode == 2: Note { text: @tr("PHRASE: a playing deck that syncs also jumps whole beats, so it stands as far before its next phrase as the master deck."); }
                         Row { label: @tr("Jog wheel"); Choice { name: @tr("Jog wheel"); accessible-id: "prefs.controller.jog-mode"; options: [@tr("VINYL"), @tr("PITCH BEND")]; selected: root.jog-mode; picked(i) => { root.choose("deck.jog-mode", i); } } }
                         Row { label: @tr("Auto cue"); Switch { accessible-id: "prefs.controller.auto-cue"; label: @tr("A loaded track waits at its first sound"); on: root.auto-cue; toggled(v) => { root.flag("deck.auto-cue", v); } } }
+                        Heading { text: @tr("Lock"); }
+                        Row { label: @tr("Load"); Switch { accessible-id: "prefs.controller.lock-load"; label: @tr("LOCK blocks loading onto a playing deck"); on: root.lock-load; toggled(v) => { root.flag("perform.lock-load", v); } } }
+                        Row { label: @tr("Delete"); Switch { accessible-id: "prefs.controller.lock-delete"; label: @tr("LOCK blocks deleting"); on: root.lock-delete; toggled(v) => { root.flag("perform.lock-delete", v); } } }
+                        Row { label: @tr("Grid"); Switch { accessible-id: "prefs.controller.lock-grid"; label: @tr("LOCK blocks beatgrid edits"); on: root.lock-grid; toggled(v) => { root.flag("perform.lock-grid", v); } } }
+                        Note { text: @tr("LOCK blocks only the actions turned on here. Loading onto a playing deck is on by default."); }
                         Heading { text: @tr("Mixer"); }
                         Row { label: @tr("EQ"); Choice { name: @tr("EQ"); accessible-id: "prefs.controller.eq-mode"; options: [@tr("ISOLATOR"), @tr("CLASSIC EQ")]; selected: root.eq-mode; picked(i) => { root.choose("mixer.eq-mode", i); } } }
                         Row { label: @tr("Channel fader curve"); Choice { name: @tr("Channel fader curve"); accessible-id: "prefs.controller.fader-curve"; options: [@tr("LINEAR"), @tr("SMOOTH"), @tr("SHARP")]; selected: root.fader-curve; picked(i) => { root.choose("mixer.fader-curve", i); } } }

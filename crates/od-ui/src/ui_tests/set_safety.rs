@@ -272,7 +272,19 @@ fn lock_blocks_accidents_and_playing_keeps_awake() {
     assert!(ui.wait_until(20.0, |u| crate::engine::snapshot(&u.app)
         .is_some_and(|s| s.decks[1].track == Some(u.fx.tracks[1].0))));
 
-    // Deleting a list.
+    // Default lock leaves deleting and the grid alone.
+    ui.app.state.borrow_mut().browser.node = Some(ui.fx.playlist);
+    let grid = ui.fx.lib().beatgrid(ui.fx.tracks[0].0).unwrap();
+    crate::deck_grid::act(&ui.app, 0, "shift", "10");
+    ui.pump(100);
+    assert_ne!(ui.fx.lib().beatgrid(ui.fx.tracks[0].0).unwrap(), grid, "the grid can still move");
+
+    // Deleting and grid edits block when those switches are on.
+    ui.app.state.borrow_mut().change_settings(|s| {
+        s.perform.lock_delete = true;
+        s.perform.lock_grid = true;
+    });
+    crate::perform_lock::apply_settings(&ui.app);
     ui.app.state.borrow_mut().browser.node = Some(ui.fx.playlist);
     ui.app.ui.invoke_delete_node();
     assert!(ui.fx.lib().node(ui.fx.playlist).is_ok(), "the list stays");

@@ -479,6 +479,12 @@ pub struct PerformSettings {
     pub saved_layouts: Vec<SavedLayout>,
     /// The saved layout in use ("" none, or changed since it was applied).
     pub saved_current: String,
+    /// LOCK blocks loading onto a deck that is playing.
+    pub lock_load: bool,
+    /// LOCK blocks deleting lists, tracks, cues and sticks.
+    pub lock_delete: bool,
+    /// LOCK blocks beatgrid edits.
+    pub lock_grid: bool,
 }
 
 /// A named deck layout: the layout, the hidden groups and the panels.
@@ -519,6 +525,9 @@ impl Default for PerformSettings {
             hidden: Vec::new(),
             saved_layouts: Vec::new(),
             saved_current: String::new(),
+            lock_load: true,
+            lock_delete: false,
+            lock_grid: false,
         }
     }
 }

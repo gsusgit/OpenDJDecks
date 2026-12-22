@@ -66,7 +66,7 @@ The range only applies to tracks analysed from now on. To change an analysed tra
 
 ## Controller
 
-**Decks** holds the defaults sent to every deck: tempo range, quantize, sync mode (**BEAT**, **TEMPO ONLY** or **PHRASE**, see [Phrases](phrases.md#mix-on-the-phrase)), jog mode and auto cue. **Mixer** holds EQ and fader curves. The rest is in [Controllers](controllers.md).
+**Decks** holds the defaults sent to every deck: tempo range, quantize, sync mode (**BEAT**, **TEMPO ONLY** or **PHRASE**, see [Phrases](phrases.md#mix-on-the-phrase)), jog mode and auto cue. **Lock** chooses what **LOCK** blocks: loading onto a playing deck, deleting, and beatgrid edits. **Mixer** holds EQ and fader curves. The rest is in [Controllers](controllers.md).
 
 ## Keyboard
 

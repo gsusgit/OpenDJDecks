@@ -1763,8 +1763,8 @@ pub(super) const ES: &[(&str, &str)] = &[
         "Bloqueado: el beatgrid se queda como está hasta que lo desbloquees",
     ),
     (
-        "Locked for the set: no loading onto a playing deck, no deleting, no grid edits",
-        "Bloqueado para el set: no cargar en un deck que suena, no borrar, no editar el grid",
+        "Locked for the set",
+        "Bloqueado para el set",
     ),
     ("Unlocked", "Desbloqueado"),
     (
@@ -1781,8 +1781,22 @@ pub(super) const ES: &[(&str, &str)] = &[
         "Práctica: SYNC sigue off hasta que termines la práctica",
     ),
     (
-        "Lock for the set: no loading onto a playing deck, no deleting, no grid edits",
-        "Bloquear para el set: no cargar en un deck que suena, no borrar, no cambiar el grid",
+        "Lock for the set",
+        "Bloquear para el set",
+    ),
+    (
+        "Locked for the set. Click to unlock",
+        "Bloqueado para el set. Clic para desbloquear",
+    ),
+    (
+        "LOCK blocks loading onto a playing deck",
+        "BLOQUEAR impide cargar en un deck que suena",
+    ),
+    ("LOCK blocks deleting", "BLOQUEAR impide borrar"),
+    ("LOCK blocks beatgrid edits", "BLOQUEAR impide cambiar el grid"),
+    (
+        "LOCK blocks only the actions turned on here. Loading onto a playing deck is on by default.",
+        "BLOQUEAR solo impide las acciones activadas aquí. Cargar en un deck que suena viene activado.",
     ),
     ("NOW", "YA"),
     ("BEAT", "BEAT"),

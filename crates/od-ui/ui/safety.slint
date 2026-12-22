@@ -296,6 +296,10 @@ export global PerformLock {
     in property <bool> playing;
     // Keeping awake works on this system ("" fine, else why not).
     in property <string> awake-note;
+    // Preferences: what LOCK blocks. Load is on by default.
+    in property <bool> block-load: true;
+    in property <bool> block-delete;
+    in property <bool> block-grid;
     callback toggle();
 }
 
@@ -336,8 +340,8 @@ export component LockKey inherits Rectangle {
     }
     t := TipArea {
         tooltip: PerformLock.locked
-            ? @tr("Locked: no loading onto a playing deck, no deleting, no grid edits. Click to unlock")
-            : @tr("Lock for the set: no loading onto a playing deck, no deleting, no grid edits");
+            ? @tr("Locked for the set. Click to unlock")
+            : @tr("Lock for the set");
         command: "perform.lock";
         mouse-cursor: pointer;
         clicked => { PerformLock.toggle(); }

@@ -2482,6 +2482,46 @@ msgctxt "PreferencesWindow"
 msgid "A loaded track waits at its first sound"
 msgstr "Un track cargado espera en su primer sonido"
 
+#: ui/preferences.slint:960
+msgctxt "PreferencesWindow"
+msgid "Lock"
+msgstr "Bloqueo"
+
+#: ui/preferences.slint:961
+msgctxt "PreferencesWindow"
+msgid "Load"
+msgstr "Carga"
+
+#: ui/preferences.slint:961
+msgctxt "PreferencesWindow"
+msgid "LOCK blocks loading onto a playing deck"
+msgstr "BLOQUEAR impide cargar en un deck que suena"
+
+#: ui/preferences.slint:962
+msgctxt "PreferencesWindow"
+msgid "Delete"
+msgstr "Borrar"
+
+#: ui/preferences.slint:962
+msgctxt "PreferencesWindow"
+msgid "LOCK blocks deleting"
+msgstr "BLOQUEAR impide borrar"
+
+#: ui/preferences.slint:963
+msgctxt "PreferencesWindow"
+msgid "Grid"
+msgstr "Grid"
+
+#: ui/preferences.slint:963
+msgctxt "PreferencesWindow"
+msgid "LOCK blocks beatgrid edits"
+msgstr "BLOQUEAR impide cambiar el grid"
+
+#: ui/preferences.slint:964
+msgctxt "PreferencesWindow"
+msgid "LOCK blocks only the actions turned on here. Loading onto a playing deck is on by default."
+msgstr "BLOQUEAR solo impide las acciones activadas aquí. Cargar en un deck que suena viene activado."
+
 #: ui/preferences.slint:448
 msgctxt "PreferencesWindow"
 msgid "Mixer"
@@ -6388,19 +6428,13 @@ msgstr "BLOQUEAR"
 
 #: ui/safety.slint:318
 msgctxt "LockKey"
-msgid ""
-"Locked: no loading onto a playing deck, no deleting, no grid edits. Click to"
-" unlock"
-msgstr ""
-"Bloqueado: no cargar en un deck que suena, no borrar, no cambiar el grid. "
-"Clic para desbloquear"
+msgid "Locked for the set. Click to unlock"
+msgstr "Bloqueado para el set. Clic para desbloquear"
 
 #: ui/safety.slint:319
 msgctxt "LockKey"
-msgid "Lock for the set: no loading onto a playing deck, no deleting, no grid edits"
-msgstr ""
-"Bloquear para el set: no cargar en un deck que suena, no borrar, no cambiar "
-"el grid"
+msgid "Lock for the set"
+msgstr "Bloquear para el set"
 
 #: ui/topbar.slint:717
 msgctxt "TopBar"

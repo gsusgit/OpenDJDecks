@@ -66,7 +66,7 @@ Der Bereich gilt für alle Tracks, die ab jetzt analysiert werden. Um einen anal
 
 ## Controller
 
-**Decks** enthält die Standards, die an jedes Deck gehen: Tempobereich, Quantisieren, Sync-Modus (**BEAT**, **NUR TEMPO** oder **PHRASE**, siehe [Phrasen](phrases.md#auf-der-phrase-mixen)), Jog-Modus und Auto Cue. **Mixer** enthält EQ und Faderkurven. Den Rest findest du unter [Controller](controllers.md).
+**Decks** enthält die Standards, die an jedes Deck gehen: Tempobereich, Quantisieren, Sync-Modus (**BEAT**, **NUR TEMPO** oder **PHRASE**, siehe [Phrasen](phrases.md#auf-der-phrase-mixen)), Jog-Modus und Auto Cue. **Sperre** wählt, was **SPERREN** blockiert: Laden auf ein spielendes Deck, Löschen und Grid-Änderungen. **Mixer** enthält EQ und Faderkurven. Den Rest findest du unter [Controller](controllers.md).
 
 ## Tastatur
 
