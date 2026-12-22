@@ -90,3 +90,26 @@ fn the_results_sit_under_their_headers() {
         }
     }
 }
+
+/// Choosing a previous search puts it in the field. The search itself may
+/// wait for the daemon; the field must still show the chosen query.
+#[test]
+fn a_recent_search_fills_the_field() {
+    let ui = Ui::open((1440, 900));
+    ui.app.ui.invoke_select_section("soulseek".into());
+    ui.pump(300);
+    ui.app.state.borrow_mut().change_settings(|s| {
+        s.soulseek.recent_searches = vec!["bicep glue".into()];
+    });
+    crate::soulseek::refresh(&ui.app);
+    ui.pump(100);
+    ui.click("soulseek.history");
+    assert!(
+        ui.wait_until(2.0, |u| u.has("soulseek.history0")),
+        "the recent menu opens"
+    );
+    ui.click("soulseek.history0");
+    ui.pump(200);
+    assert_eq!(ui.app.ui.get_soulseek_query(), "bicep glue");
+    assert_eq!(ui.value("soulseek.query"), "bicep glue");
+}
