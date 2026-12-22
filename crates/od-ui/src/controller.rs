@@ -333,7 +333,8 @@ pub(crate) fn handle_event(app: &App, e: ControllerEvent) {
 
 pub(crate) fn next_tempo_range(r: TempoRange) -> TempoRange {
     match r {
-        TempoRange::Six => TempoRange::Ten,
+        TempoRange::Six => TempoRange::Eight,
+        TempoRange::Eight => TempoRange::Ten,
         TempoRange::Ten => TempoRange::Sixteen,
         TempoRange::Sixteen => TempoRange::Wide,
         TempoRange::Wide => TempoRange::Six,
@@ -1233,6 +1234,8 @@ mod tests {
         assert_eq!(pads::pad_beats(9), 32.0);
         assert_eq!(pads::pad_jump(0), -1.0);
         assert_eq!(pads::pad_jump(7), 8.0);
+        assert_eq!(next_tempo_range(TempoRange::Six), TempoRange::Eight);
+        assert_eq!(next_tempo_range(TempoRange::Eight), TempoRange::Ten);
         assert_eq!(next_tempo_range(TempoRange::Wide), TempoRange::Six);
     }
 

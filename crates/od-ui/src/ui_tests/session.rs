@@ -196,7 +196,7 @@ fn deck_and_mixer_defaults_reach_the_engine() {
     ] {
         prefs_el(&w, l);
     }
-    w.invoke_choose("deck.tempo-range".into(), 2);
+    w.invoke_choose("deck.tempo-range".into(), 3);
     w.invoke_choose("deck.jog-mode".into(), 1);
     w.invoke_choose("mixer.eq-mode".into(), 1);
     w.invoke_choose("mixer.fader-curve".into(), 2);

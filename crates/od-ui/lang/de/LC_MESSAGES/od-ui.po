@@ -5032,8 +5032,8 @@ msgstr "BIS PHRASE"
 msgid "Click to type a BPM: the tempo fader goes there (the range widens if needed)"
 msgstr "Klicken und BPM eintippen: der Tempo-Fader geht dorthin (der Bereich wird bei Bedarf erweitert)"
 
-msgid "Click for the next tempo range: ±6 %, ±10 %, ±16 %, WIDE"
-msgstr "Klicken für den nächsten Tempobereich: ±6 %, ±10 %, ±16 %, WIDE"
+msgid "Click for the next tempo range: ±6 %, ±8 %, ±10 %, ±16 %, WIDE"
+msgstr "Klicken für den nächsten Tempobereich: ±6 %, ±8 %, ±10 %, ±16 %, WIDE"
 
 msgctxt "ViewMenu"
 msgid "2 Decks · horizontal"
@@ -7489,8 +7489,8 @@ msgid "Click to type a BPM: the tempo fader goes there (the range widens if need
 msgstr "Klicken und BPM eintippen: der Tempo-Fader geht dorthin (der Bereich wird bei Bedarf erweitert)"
 
 msgctxt "Jog"
-msgid "Click for the next tempo range: ±6 %, ±10 %, ±16 %, WIDE"
-msgstr "Klicken für den nächsten Tempobereich: ±6 %, ±10 %, ±16 %, WIDE"
+msgid "Click for the next tempo range: ±6 %, ±8 %, ±10 %, ±16 %, WIDE"
+msgstr "Klicken für den nächsten Tempobereich: ±6 %, ±8 %, ±10 %, ±16 %, WIDE"
 
 msgctxt "FirstStartBar"
 msgid "DECKS"

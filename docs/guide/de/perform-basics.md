@@ -123,7 +123,7 @@ Die Linie davor folgt der Statusgrammatik: durchgezogen grün im Plan, gestriche
 
 ## Tempo und Sync
 
-- Der **Tempo-Fader** ändert die Geschwindigkeit; oben ist langsamer, wie am Player. Die Bereichstaste bei den Setup-Tasten neben dem Fader schaltet durch **±6 %**, **±10 %**, **±16 %** und **WIDE**. Der Standard kommt aus **Einstellungen › Controller › Decks**, und im Feld auf dem Platter kannst du eine BPM eintippen.
+- Der **Tempo-Fader** ändert die Geschwindigkeit; oben ist langsamer, wie am Player. Die Bereichstaste bei den Setup-Tasten neben dem Fader schaltet durch **±6 %**, **±8 %**, **±10 %**, **±16 %** und **WIDE**. Der Standard kommt aus **Einstellungen › Controller › Decks**, und im Feld auf dem Platter kannst du eine BPM eintippen.
 - **SYNC**, über **CUE** und **PLAY**, koppelt ein Deck an das **MASTER**-Deck, nach Tempo und Taktposition. `⇧Q` und `⇧Y` machen Deck 1 und 2 zum Master. Unter **Einstellungen › Controller › Decks › Sync** wählst du Beat-Sync, nur Tempo oder Phrasen-Sync. Ein Rechtsklick auf **PLAY** startet ein gecuetes Deck auf der nächsten Phrase des Masters ([Phrasen](phrases.md#auf-der-phrase-mixen)).
 - **Q** (Quantisieren) lässt Cues, Loops und Sprünge auf dem Beat landen.
 - **KEY SYNC** bringt das Deck in die Tonart des Master-Decks.

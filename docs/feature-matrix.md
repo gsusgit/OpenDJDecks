@@ -151,7 +151,7 @@ Priority (gaps only): **P1** = an experienced DJ hits it in the first session an
 | 2 / 4 decks, deck layers | DONE | `on_set_deck_count`, four-deck controllers switch to 4 decks (`perform.rs::frame`), `DeckSelect` in `od-controller/src/session.rs` | 3 |  |
 | Play / Cue (player-style cue logic) | DONE | `DeckCommand::Cue`; UI + controller | 2 |  |
 | Jog: vinyl scratch, bend, search; vinyl mode toggle | DONE | `DeckCommand::JogTurn/JogTouch/SetJogMode`, `handle_action` | 2 |  |
-| Tempo fader, ranges ±6/10/16/WIDE, reset | DONE | `TempoRange`; the range key above CUE (and on compact decks) and the controller cycle ±6 / ±10 / ±16 % / WIDE; the platter shows the range | 3 |  |
+| Tempo fader, ranges ±6/8/10/16/WIDE, reset | DONE | `TempoRange`; the range key above CUE (and on compact decks) and the controller cycle ±6 / ±8 / ±10 / ±16 % / WIDE; the platter shows the range | 3 |  |
 | Master tempo / key lock (Rubber Band) | DONE | `od-engine/src/keylock`, UI toggle + controller | 4 |  |
 | Key shift (±semitones) | DONE | `decks.rs::key_shift`; ‹ ±0 › in the deck header (click resets), Key Shift pad mode, keyboard | 2 | P2 |
 | Key sync | DONE | `decks.rs::toggle_key_sync`; KEY SYNC in the deck header, keyboard and controller (`deck.key_sync` with LED); the track key reaches the engine on load | 1 | P2 |

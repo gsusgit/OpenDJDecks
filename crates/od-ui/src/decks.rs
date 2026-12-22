@@ -1766,6 +1766,7 @@ fn bar_counter(s: &DeckState, meta: Option<&Loaded>, mode: &str) -> String {
 pub(crate) fn tempo_range_label(r: TempoRange) -> &'static str {
     match r {
         TempoRange::Six => "±6%",
+        TempoRange::Eight => "±8%",
         TempoRange::Ten => "±10%",
         TempoRange::Sixteen => "±16%",
         TempoRange::Wide => "WIDE",
@@ -2640,7 +2641,7 @@ pub(crate) fn tempo_for_bpm(track_bpm: f64, target: f64, current: TempoRange) ->
     let range = if fits(current) {
         current
     } else {
-        [TempoRange::Six, TempoRange::Ten, TempoRange::Sixteen, TempoRange::Wide].into_iter().find(|r| fits(*r))?
+        [TempoRange::Six, TempoRange::Eight, TempoRange::Ten, TempoRange::Sixteen, TempoRange::Wide].into_iter().find(|r| fits(*r))?
     };
     Some((range, (pct / range.fraction()) as f32))
 }
@@ -3643,7 +3644,7 @@ pub(crate) fn wire(app: &Rc<App>) {
             None => a.status("Type a tempo the track can reach (half to double its BPM)"),
         }
     }));
-    // Tempo range of the fader: ±6 → ±10 → ±16 → WIDE → ±6.
+    // Tempo range of the fader: ±6 → ±8 → ±10 → ±16 → WIDE → ±6.
     ui.on_deck_tempo_range(handler!(app, |a, d: i32| {
         engine::ensure_engine(&a);
         let d = idx(d);
@@ -3806,6 +3807,8 @@ mod tests {
         let (r, f) = tempo_for_bpm(120.0, 126.0, Ten).unwrap();
         assert_eq!(r, Ten);
         assert!((f - 0.5).abs() < 1e-6);
+        // +7 % does not fit ±6 %: the smallest range that does is ±8 %.
+        assert_eq!(tempo_for_bpm(120.0, 128.4, Six).unwrap().0, Eight);
         // +12 % does not fit ±10 %: the smallest range that does.
         assert_eq!(tempo_for_bpm(120.0, 134.4, Ten).unwrap().0, Sixteen);
         assert_eq!(tempo_for_bpm(120.0, 180.0, Six).unwrap().0, Wide);
@@ -4046,6 +4049,7 @@ mod tests {
 
     #[test]
     fn tempo_ranges() {
+        assert_eq!(tempo_range_label(TempoRange::Eight), "±8%");
         assert_eq!(tempo_range_label(TempoRange::Ten), "±10%");
         assert_eq!(tempo_range_label(TempoRange::Wide), "WIDE");
     }

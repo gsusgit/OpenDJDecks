@@ -17,6 +17,7 @@ fn position_advances_at_tempo_ratios() {
         (-1.0, TempoRange::Sixteen, 0.84),
         (0.25, TempoRange::Wide, 1.25),
         (1.0, TempoRange::Six, 1.06),
+        (1.0, TempoRange::Eight, 1.08),
     ] {
         let mut rig = Rig::new(2);
         rig.deck(0, DeckCommand::Load(ramp_track(1, 20.0, 120.0)));

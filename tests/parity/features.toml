@@ -1287,7 +1287,7 @@ note = "`DeckCommand::JogTurn/JogTouch/SetJogMode`, `handle_action`"
 [[feature]]
 id = "deck-tempo-fader"
 area = "deck"
-name = "Tempo fader, ranges ±6/10/16/WIDE, reset"
+name = "Tempo fader, ranges ±6/8/10/16/WIDE, reset"
 scope = "in"
 status = "done"
 tests = [
@@ -1295,7 +1295,7 @@ tests = [
   "od-ui::decks::tests::tempo_ranges",
   "od-controller::mappings::tempo_is_bipolar_with_centre_detent",
 ]
-note = "`TempoRange`; the range key above CUE (and on compact decks) and the controller cycle ±6 / ±10 / ±16 % / WIDE; the platter shows the range"
+note = "`TempoRange`; the range key above CUE (and on compact decks) and the controller cycle ±6 / ±8 / ±10 / ±16 % / WIDE; the platter shows the range"
 
 [[feature]]
 id = "deck-key-lock"

@@ -149,7 +149,7 @@ pub struct DeviceSyncSettings {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DeckSettings {
-    /// Tempo fader range: "six", "ten", "sixteen" or "wide".
+    /// Tempo fader range: "six", "eight", "ten", "sixteen" or "wide".
     pub tempo_range: String,
     /// Quantize on at start.
     pub quantize: bool,
@@ -256,7 +256,7 @@ impl Default for MixerSettings {
     }
 }
 
-pub const TEMPO_RANGES: [&str; 4] = ["six", "ten", "sixteen", "wide"];
+pub const TEMPO_RANGES: [&str; 5] = ["six", "eight", "ten", "sixteen", "wide"];
 pub const JOG_MODES: [&str; 2] = ["vinyl", "bend"];
 pub const SYNC_MODES: [&str; 3] = ["beat", "tempo", "phrase"];
 pub const EQ_MODES: [&str; 2] = ["isolator", "classic"];
