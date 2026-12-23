@@ -840,3 +840,41 @@ fn keylock_audio_follows_the_playhead_after_a_loop() {
         }
     }
 }
+
+/// Loading a track must not take master from the deck that is playing.
+/// A master choice sticks until that deck loads or unloads; otherwise the
+/// playing deck, synced to the old master, jumps to the new track's tempo.
+#[test]
+fn loading_a_track_leaves_the_playing_deck_as_master() {
+    let mut rig = Rig::new(2);
+    rig.deck(0, DeckCommand::Load(sine_track(1, 30.0, 300.0, 0.3, 128.0)));
+    rig.deck(1, DeckCommand::Load(sine_track(2, 30.0, 300.0, 0.3, 124.0)));
+    rig.deck(0, DeckCommand::Play);
+    rig.render(10);
+    rig.send(Command::SetMasterDeck(Some(0)));
+    rig.deck(0, DeckCommand::Pause);
+    rig.deck(1, DeckCommand::SetSync(true));
+    rig.deck(1, DeckCommand::Play);
+    rig.render(20);
+    let before = rig.state().decks[1].bpm;
+    assert!(before > 0.0);
+
+    rig.deck(0, DeckCommand::Unload);
+    rig.render(4);
+    rig.deck(0, DeckCommand::Load(sine_track(3, 30.0, 300.0, 0.3, 100.0)));
+    rig.render(20);
+    let st = rig.state();
+    assert_eq!(st.master_deck, Some(1), "the playing deck stays master");
+    assert!(
+        (st.decks[1].bpm - before).abs() < 1e-4,
+        "playing tempo {} moved to {}",
+        before,
+        st.decks[1].bpm
+    );
+    assert!(!st.decks[0].is_master);
+
+    // The master key still names a deck after that load.
+    rig.send(Command::SetMasterDeck(Some(0)));
+    rig.render(4);
+    assert_eq!(rig.state().master_deck, Some(0));
+}

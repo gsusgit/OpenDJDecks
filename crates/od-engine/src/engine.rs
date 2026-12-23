@@ -545,6 +545,14 @@ impl EngineProcessor {
                 } else if let DeckCommand::Load(t) = c {
                     ctx.dispose_track(t);
                 }
+                // Loading or unloading releases a master choice on this deck.
+                // Otherwise the finished load would take master back, and a
+                // playing deck with sync on would follow the new tempo.
+                if matches!(c, DeckCommand::Load(_) | DeckCommand::Unload)
+                    && self.explicit_master == Some(d)
+                {
+                    self.explicit_master = None;
+                }
             }
             Command::Channel(ch, c) => {
                 if let Some(chn) = self.channels.get_mut(ch) {

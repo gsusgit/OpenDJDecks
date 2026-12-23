@@ -45,7 +45,9 @@ pub enum Command {
     /// keeps phase on jumps.
     SetQuantize(bool),
     /// Explicitly selects the sync master deck (`None` = automatic: the
-    /// first playing deck that is not synced to another one).
+    /// first playing deck that is not synced to another one). Loading or
+    /// unloading that deck releases the choice, so the deck that is playing
+    /// stays master.
     SetMasterDeck(Option<usize>),
     /// Enables/disables the record tap (master stereo into the record ring).
     SetRecordTap(bool),
