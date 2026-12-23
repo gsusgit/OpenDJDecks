@@ -94,21 +94,23 @@ fn node(r: &crate::TreeRow) -> Entry {
 
 /// The sources of the rail at the left edge of the lists column, in the
 /// order they are drawn (`ui/sidebar.slint`, `rail-items`): all tracks,
-/// playlists, the Explorer, histories, Soulseek, Beatport and Spotify.
+/// playlists, the Explorer, histories, recordings, Soulseek, Beatport and Spotify.
 /// The sampler is not one of them — it is a panel of Perform and the navbar
 /// toggles it.
-pub(crate) const RAIL: [&str; 7] = [
+pub(crate) const RAIL: [&str; 8] = [
     "All tracks",
     "Playlists",
     "Explorer",
     "Histories",
+    "Recordings",
     "Soulseek",
     "Beatport",
     "Spotify",
 ];
-const RAIL_SOULSEEK: usize = 4;
-const RAIL_BEATPORT: usize = 5;
-const RAIL_SPOTIFY: usize = 6;
+const RAIL_RECORDINGS: usize = 4;
+const RAIL_SOULSEEK: usize = 5;
+const RAIL_BEATPORT: usize = 6;
+const RAIL_SPOTIFY: usize = 7;
 
 /// Everything in the lists column, in the order it is drawn
 /// (`ui/sidebar.slint`), in groups with the source of the rail each belongs
@@ -361,6 +363,10 @@ pub(crate) fn enter(app: &App) {
 /// One level in from the rail: the source's first entry is opened; a source
 /// without entries keeps the focus.
 fn enter_source(app: &App, r: usize) {
+    if r == RAIL_RECORDINGS {
+        app.ui.invoke_select_section("recordings".into());
+        return;
+    }
     if r == RAIL_SOULSEEK {
         app.ui.invoke_select_section("soulseek".into());
         return;
@@ -592,7 +598,8 @@ mod tests {
         assert_eq!(first_of(&groups, 0), Some(0));
         assert_eq!(first_of(&groups, 3), Some(3));
         assert_eq!(first_of(&groups, 2), None, "no Explorer roots");
-        assert_eq!(RAIL.len(), 7, "one per source of the rail");
+        assert_eq!(RAIL.len(), 8, "one per source of the rail");
+        assert_eq!(RAIL[RAIL_RECORDINGS], "Recordings", "recordings sit after the histories");
         assert_eq!(RAIL[RAIL_SPOTIFY], "Spotify", "the last source, as sidebar.slint draws it");
     }
 }

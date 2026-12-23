@@ -113,10 +113,12 @@ component RecordKey inherits HorizontalLayout {
             x: 12px; y: (parent.height - 8px) / 2; width: 8px; height: 8px; border-radius: 4px;
             background: Theme.ink(true, rk.pressed, rk.has-hover, false, root.recording);
         }
-        probe-time := Text { visible: false; text: @tr("REC {}", "00:00.0"); font-family: Theme.family; font-size: Theme.control; font-weight: Theme.weight-semi; letter-spacing: 1px; }
+        // deck_time is m:ss.t, and a long set passes 100 minutes ("100:59.7").
+        // Three minute digits keep that time inside the key.
+        probe-time := Text { visible: false; text: @tr("REC {}", "999:59.9"); font-family: Theme.family; font-size: Theme.control; font-weight: Theme.weight-semi; letter-spacing: 1px; }
         probe-rest := Text { visible: false; text: @tr("RECORD"); font-family: Theme.family; font-size: Theme.control; font-weight: Theme.weight-semi; letter-spacing: 1px; }
         Text {
-            x: 26px; height: parent.height;
+            x: 26px; width: parent.width - 30px; height: parent.height;
             text: root.recording ? @tr("REC {}", root.recording-time) : @tr("RECORD");
             font-family: Theme.family; font-size: Theme.control; font-weight: Theme.weight-semi; letter-spacing: 1px;
             color: Theme.ink(true, rk.pressed, rk.has-hover, false, root.recording);

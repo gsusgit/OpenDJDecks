@@ -1,8 +1,8 @@
 // Browser sidebar: the source rail only navigates, and the middle panel
 // shows one section at a time — the collection (ALL) with AUTO SORT, the
 // playlists (LISTS), the Explorer (FILES) or the histories (HISTORY).
-// SOULSEEK and BEATPORT have their own middle panel too: BEATPORT its
-// lenses, SOULSEEK its two views (Search and Downloads).
+// RECORDINGS, SOULSEEK, BEATPORT and SPOTIFY open their own pages:
+// BEATPORT its lenses, SOULSEEK its two views (Search and Downloads).
 
 import { Theme } from "tokens.slint";
 import { HLine } from "lines.slint";
@@ -352,6 +352,7 @@ export component Sidebar inherits Rectangle {
         { a11y: "browser.rail.playlists", label: @tr("LISTS"), icon: "list", tone: Theme.attention, tip: @tr("Playlists, sets and smart lists") },
         { a11y: "browser.rail.explorer", label: @tr("FILES"), icon: "folder", tone: Theme.bone-2, tip: @tr("Explorer: folders on disk") },
         { a11y: "browser.rail.histories", label: @tr("HISTORY"), icon: "clock", tone: Theme.bone-2, tip: @tr("Histories: every session you played") },
+        { a11y: "browser.rail.recordings", label: @tr("RECORDINGS"), icon: "mic", tone: Theme.w656, tip: @tr("Recordings: your mixes") },
         { a11y: "browser.rail.soulseek", label: "SOULSEEK", icon: "search", tone: Theme.w546, tip: @tr("Soulseek: search the network and download by hand") },
         { a11y: "browser.rail.beatport", label: "BEATPORT", icon: "bag", tone: Theme.live, tip: @tr("Beatport: charts, genres and search of the catalogue") },
         { a11y: "browser.rail.spotify", label: "SPOTIFY", icon: "spotify", tone: Theme.w436, tip: @tr("Spotify: your liked songs, albums and playlists, to find in Soulseek") },
@@ -373,9 +374,10 @@ export component Sidebar inherits Rectangle {
     changed section => { root.follow-open(); }
     // The section the rail lights: the selected one, never the scroll.
     function rail-current(i: int) -> bool {
-        if (i == 4) { return root.section == "soulseek"; }
-        if (i == 5) { return root.section == "beatport"; }
-        if (i == 6) { return root.section == "spotify"; }
+        if (i == 4) { return root.section == "recordings"; }
+        if (i == 5) { return root.section == "soulseek"; }
+        if (i == 6) { return root.section == "beatport"; }
+        if (i == 7) { return root.section == "spotify"; }
         if (root.section != "library") { return false; }
         if (i == 0) { return root.view == "all"; }
         if (i == 1) { return root.view == "lists"; }
@@ -404,9 +406,10 @@ export component Sidebar inherits Rectangle {
             if (root.section != "library") { root.select-section("library"); }
             root.view = "history";
         }
-        if (i == 4) { root.select-section("soulseek"); }
-        if (i == 5) { root.select-section("beatport"); }
-        if (i == 6) { root.select-section("spotify"); }
+        if (i == 4) { root.select-section("recordings"); }
+        if (i == 5) { root.select-section("soulseek"); }
+        if (i == 6) { root.select-section("beatport"); }
+        if (i == 7) { root.select-section("spotify"); }
     }
 
     property <length> tree-row: Theme.touch ? 44px : 26px;
@@ -436,7 +439,7 @@ export component Sidebar inherits Rectangle {
         for it[i] in root.rail-items: RailItem {
             row: Math.floor(i / 4); col: Math.mod(i, 4);
             accessible-id: it.a11y; label: it.label; icon: it.icon; iconic: true; tone: it.tone; tooltip: it.tip;
-            busy: i == 4 && root.soulseek-active > 0;
+            busy: i == 5 && root.soulseek-active > 0;
             current: root.rail-current(i);
             marked: root.rail-focus == i;
             clicked => { root.rail-click(i); }
@@ -459,7 +462,7 @@ export component Sidebar inherits Rectangle {
         spacing: 0px;
         for it[i] in root.rail-items: RailItem {
             accessible-id: it.a11y; label: it.label; icon: it.icon; iconic: root.tight; tone: it.tone; tooltip: it.tip;
-            busy: i == 4 && root.soulseek-active > 0;
+            busy: i == 5 && root.soulseek-active > 0;
             current: root.rail-current(i);
             marked: root.rail-focus == i;
             clicked => { root.rail-click(i); }
@@ -501,6 +504,7 @@ export component Sidebar inherits Rectangle {
                 text: root.section == "soulseek" ? "SOULSEEK"
                     : root.section == "beatport" ? "BEATPORT"
                     : root.section == "spotify" ? "SPOTIFY"
+                    : root.section == "recordings" ? @tr("RECORDINGS")
                     : root.view == "lists" ? @tr("LISTS")
                     : root.view == "files" ? @tr("FILES")
                     : root.view == "history" ? @tr("HISTORY")
@@ -684,6 +688,19 @@ export component Sidebar inherits Rectangle {
                         selected: root.spotify-node == n.id;
                         clicked => { root.spotify-select-node(n.id); }
                         toggled => { root.spotify-toggle-node(n.id); }
+                    }
+                }
+                // RECORDINGS: the mixes are listed in the page beside this column.
+                if root.section == "recordings": VerticalLayout {
+                    alignment: start;
+                    Heading { heading-label: "browser.tree.recordings"; label: @tr("RECORDINGS"); }
+                    HorizontalLayout {
+                        padding-left: Theme.s3; padding-right: Theme.s3;
+                        Text {
+                            min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+                            text: @tr("Recordings: your mixes");
+                            font-family: Theme.family; font-size: Theme.control; color: Theme.bone-3; wrap: word-wrap;
+                        }
                     }
                 }
                 // SOULSEEK: the search and the downloads, each its own view.
