@@ -1023,7 +1023,7 @@ export component AppWindow inherits Window {
                 }
                 if !(root.mode == "perform" && Lighting.panel) && root.mode != "create" && (!root.kiosk || root.browser-open || (root.mode == "perform" && PerformLayout.layout == "browse")): Rectangle {
                     vertical-stretch: 1;
-                    // The source rail needs its seven sources at the 24 px minimum.
+                    // The source rail needs its eight sources at the 24 px minimum.
                     min-height: max(root.kiosk ? 180px : 218px, browser-row.min-height);
                     browser-row := HorizontalLayout {
                     lists := Sidebar {

@@ -296,6 +296,8 @@ fn source_rail_switches_sources() {
     // The two pages of their own, at the foot of the rail: the click is a
     // Slint function with one branch per index, so an index added to
     // `rail-items` and forgotten there does nothing at all (it happened).
+    ui.click("browser.rail.recordings");
+    assert_eq!(ui.app.ui.get_section(), "recordings");
     ui.click("browser.rail.beatport");
     assert_eq!(ui.app.ui.get_section(), "beatport");
     ui.click("browser.rail.collection");
@@ -774,9 +776,9 @@ fn controller_back_reaches_the_rail_of_sources() {
     turn(-5);
     assert_eq!(ui.value("browser.rail.collection"), "controller");
     turn(20);
-    assert_eq!(ui.app.ui.get_browse_rail(), 5);
-    assert_eq!(ui.value("browser.rail.beatport"), "controller");
-    turn(-2);
+    assert_eq!(ui.app.ui.get_browse_rail(), 7);
+    assert_eq!(ui.value("browser.rail.spotify"), "controller");
+    turn(-4);
     assert_eq!(ui.value("browser.rail.histories"), "controller");
     turn(-2);
     assert_eq!(ui.value("browser.rail.playlists"), "controller");
