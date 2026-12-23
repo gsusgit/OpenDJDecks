@@ -540,6 +540,8 @@ impl EngineProcessor {
                 {
                     self.pending_start[d] = None;
                 }
+                // Read before `apply` takes the command.
+                let releases_master = matches!(c, DeckCommand::Load(_) | DeckCommand::Unload);
                 if let Some(deck) = self.decks.get_mut(d) {
                     deck.apply(c, &mut ctx);
                 } else if let DeckCommand::Load(t) = c {
@@ -548,9 +550,7 @@ impl EngineProcessor {
                 // Loading or unloading releases a master choice on this deck.
                 // Otherwise the finished load would take master back, and a
                 // playing deck with sync on would follow the new tempo.
-                if matches!(c, DeckCommand::Load(_) | DeckCommand::Unload)
-                    && self.explicit_master == Some(d)
-                {
+                if releases_master && self.explicit_master == Some(d) {
                     self.explicit_master = None;
                 }
             }
