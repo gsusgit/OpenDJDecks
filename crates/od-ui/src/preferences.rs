@@ -439,6 +439,32 @@ pub(crate) fn refresh_spotify(app: &App) {
     });
 }
 
+/// Pushes AI & Tags settings and live provider status into the Preferences window.
+pub(crate) fn refresh_tag_cleaner(app: &App) {
+    let cfg = app.state.borrow().settings.tag_cleaner.clone();
+    let creds = crate::tag_cleaner::creds::load();
+    let status = crate::tag_cleaner::provider::detect_provider_status(&cfg, &creds);
+    let provider_idx = crate::tag_cleaner::provider::AI_PROVIDERS
+        .iter()
+        .position(|p| *p == cfg.ai_provider.as_str())
+        .unwrap_or(0) as i32;
+    let hint = crate::tag_cleaner::provider::model_hint(&cfg.ai_provider);
+    with_window(app, |w| {
+        w.set_tag_ai_provider(provider_idx);
+        w.set_tag_ai_model(cfg.ai_model.clone().into());
+        w.set_tag_ai_model_hint(hint.into());
+        w.set_tag_custom_base_url(cfg.custom_base_url.clone().into());
+        w.set_tag_custom_has_key(creds.has_custom_api_key());
+        w.set_tag_ai_state(status.state.as_str().into());
+        w.set_tag_ai_status(status.message.clone().into());
+        w.set_tag_discogs_has_token(creds.has_discogs_token());
+        w.set_tag_cleanup_junk(cfg.cleanup_junk);
+        w.set_tag_fetch_artwork(cfg.fetch_artwork);
+        w.set_tag_rename_files(cfg.rename_files);
+        w.set_tag_backup_before_write(cfg.backup_before_write);
+    });
+}
+
 /// Runs `f` on the Preferences window's theme, if the window exists.
 pub(crate) fn with_theme(app: &App, f: impl FnOnce(&crate::Theme<'_>)) {
     with_window(app, |w| f(&w.global::<crate::Theme>()));
@@ -471,6 +497,7 @@ pub(crate) fn refresh(app: &App) {
     refresh_soulseek(app);
     refresh_beatport(app);
     refresh_spotify(app);
+    refresh_tag_cleaner(app);
     let devices: Vec<String> = od_audio_io::list_devices(od_audio_io::Backend::Default)
         .map(|d| {
             d.into_iter()
@@ -1315,6 +1342,23 @@ const PAGE_TERMS: &[(&str, &[&str])] = &[
         "analysis",
         &[
             "analysis",
+            "ai",
+            "tags",
+            "tag",
+            "cleaner",
+            "discogs",
+            "musicbrainz",
+            "artwork",
+            "cover",
+            "ollama",
+            "openai",
+            "claude",
+            "opencode",
+            "cursor",
+            "metadata",
+            "metadatos",
+            "caratula",
+            "carátula",
             "analyse",
             "bpm",
             "key",
@@ -1928,6 +1972,11 @@ fn choose(app: &App, key: &str, i: i32) {
             drop(p);
             refresh(app);
         }
+        "tags.provider" => {
+            if let Some(&prov) = crate::tag_cleaner::provider::AI_PROVIDERS.get(i) {
+                change(app, |s| s.tag_cleaner.ai_provider = prov.to_string());
+            }
+        }
         _ => tracing::warn!(key, "unknown choice"),
     }
 }
@@ -1986,6 +2035,10 @@ fn flag(app: &App, key: &str, v: bool) {
         "adv.backup" => change(app, |s| s.advanced.backup_on_start = v),
         "update.auto" => change(app, |s| s.update.auto_check = v),
         "update.pre" => change(app, |s| s.update.prereleases = v),
+        "tags.cleanup-junk" => change(app, |s| s.tag_cleaner.cleanup_junk = v),
+        "tags.fetch-artwork" => change(app, |s| s.tag_cleaner.fetch_artwork = v),
+        "tags.rename-files" => change(app, |s| s.tag_cleaner.rename_files = v),
+        "tags.backup-before-write" => change(app, |s| s.tag_cleaner.backup_before_write = v),
         _ => tracing::warn!(key, "unknown flag"),
     }
 }
@@ -1994,6 +2047,8 @@ fn flag(app: &App, key: &str, v: bool) {
 fn text(app: &App, key: &str, v: &str) {
     match key {
         "rec.pattern" => change(app, |s| s.recording.name_pattern = v.to_string()),
+        "tags.model" => change(app, |s| s.tag_cleaner.ai_model = v.trim().to_string()),
+        "tags.base-url" => change(app, |s| s.tag_cleaner.custom_base_url = v.trim().to_string()),
         _ => tracing::warn!(key, "unknown text setting"),
     }
 }
@@ -2036,7 +2091,10 @@ fn act(app: &App, what: &str) {
                         s.browser.font_size = d.browser.font_size;
                         s.browser.line_spacing = d.browser.line_spacing.clone();
                     }
-                    "analysis" => s.analysis = d.analysis.clone(),
+                    "analysis" => {
+                        s.analysis = d.analysis.clone();
+                        s.tag_cleaner = d.tag_cleaner.clone();
+                    }
                     "controller" => {
                         s.controller = d.controller.clone();
                         s.deck = d.deck.clone();
@@ -2071,6 +2129,23 @@ fn act(app: &App, what: &str) {
             }
         }
         "mapping.clear" => change(app, |s| s.controller.mapping_file.clear()),
+        "tags.test" => refresh_tag_cleaner(app),
+        "tags.clear-api-key" => {
+            let mut creds = crate::tag_cleaner::creds::load();
+            creds.custom_api_key.clear();
+            if let Err(e) = crate::tag_cleaner::creds::save(&creds) {
+                tracing::warn!(error = %e, "failed to clear custom AI API key");
+            }
+            refresh_tag_cleaner(app);
+        }
+        "tags.clear-discogs" => {
+            let mut creds = crate::tag_cleaner::creds::load();
+            creds.discogs_token.clear();
+            if let Err(e) = crate::tag_cleaner::creds::save(&creds) {
+                tracing::warn!(error = %e, "failed to clear Discogs token");
+            }
+            refresh_tag_cleaner(app);
+        }
         "rec.folder" => {
             if let Some(d) = rfd::FileDialog::new()
                 .set_title(od_i18n::tr("Folder for recordings"))
@@ -2247,6 +2322,28 @@ fn wire_window(app: &Rc<App>, w: &PreferencesWindow) {
     w.on_spotify_disconnect(handler!(app, |a| crate::spotify::disconnect(&a)));
     w.on_spotify_set_client_id(handler!(app, |a, t: SharedString| {
         crate::spotify::set_client_id(&a, t.as_str())
+    }));
+    w.on_tag_save_api_key(handler!(app, |a, t: SharedString| {
+        let trimmed = t.trim().to_string();
+        if !trimmed.is_empty() {
+            let mut creds = crate::tag_cleaner::creds::load();
+            creds.custom_api_key = trimmed;
+            if let Err(e) = crate::tag_cleaner::creds::save(&creds) {
+                tracing::warn!(error = %e, "failed to save custom AI API key");
+            }
+        }
+        refresh_tag_cleaner(&a);
+    }));
+    w.on_tag_save_discogs_token(handler!(app, |a, t: SharedString| {
+        let trimmed = t.trim().to_string();
+        if !trimmed.is_empty() {
+            let mut creds = crate::tag_cleaner::creds::load();
+            creds.discogs_token = trimmed;
+            if let Err(e) = crate::tag_cleaner::creds::save(&creds) {
+                tracing::warn!(error = %e, "failed to save Discogs token");
+            }
+        }
+        refresh_tag_cleaner(&a);
     }));
     w.on_soulseek_check(handler!(app, |a| crate::soulseek::connect(&a, true)));
     w.on_soulseek_set_socket(handler!(app, |a, t: SharedString| {

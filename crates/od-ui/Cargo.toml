@@ -56,6 +56,9 @@ serde.workspace = true
 toml.workspace = true
 rfd = "0.15"
 symphonia.workspace = true
+lofty.workspace = true
+# HTTP client for metadata catalogues and optional AI endpoints (rustls).
+ureq = "3"
 # Edit mode: the rendered edit is written as WAV.
 hound = "3"
 rtrb = "0.4"
