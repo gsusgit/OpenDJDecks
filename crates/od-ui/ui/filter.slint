@@ -1,5 +1,5 @@
 // Quick filter bar under the track table header: BPM range, key and tempo
-// relative to the master deck, minimum rating and one tag value.
+// relative to the master deck and minimum rating.
 
 import { Theme } from "tokens.slint";
 import { VLine } from "lines.slint";
@@ -8,20 +8,11 @@ import { FilterView } from "structs.slint";
 
 export component FilterBar inherits Rectangle {
     in property <FilterView> filter;
-    // "Category: Value" entries of the Tags menu.
-    in property <[string]> user-tags;
     // (field, value): "bpm-min", "bpm-max", "pct", "key" ("1" / ""),
-    // "rating" (0..5), "user-tag" ("" = any), "clear".
+    // "rating" (0..5), "clear".
     callback edit(string, string);
     height: 40px;
     accessible-id: "browser.filter"; accessible-role: groupbox;
-
-    tag-menu := ContextMenuArea {
-        Menu {
-            MenuItem { title: @tr("Any Tags"); activated => { root.edit("user-tag", ""); } }
-            for t in root.user-tags: MenuItem { title: t; activated => { root.edit("user-tag", t); } }
-        }
-    }
     HorizontalLayout {
         padding-left: Theme.s4;
         padding-right: Theme.s3;
@@ -83,16 +74,6 @@ export component FilterBar inherits Rectangle {
                     }
                 }
             }
-        }
-        VLine { width: 1px; tone: Theme.rule; }
-        tag := PlateButton {
-            accessible-id: "browser.filter.user-tag"; accessible-role: button;
-            compact: true;
-            label: root.filter.user-tag == "" ? @tr("TAGS: ANY") : root.filter.user-tag;
-            tone: Theme.w436;
-            active: root.filter.user-tag != "";
-            tooltip: @tr("Only tracks with this tag value");
-            clicked => { tag-menu.show({ x: self.x, y: self.y + self.height }); }
         }
         VLine { width: 1px; tone: Theme.rule; }
         LineToggle {

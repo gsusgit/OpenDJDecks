@@ -896,22 +896,22 @@ fn main_states() -> Vec<State> {
             setup: |u| {
                 perform(u, 2, "standard");
                 super::dj_craft::fill_queue(u);
-                u.app.ui.set_queue_open(true);
+                u.app.ui.invoke_select_section("queue".into());
                 u.app.ui.global::<crate::Queue>().set_auto(true);
                 u.app.ui.global::<crate::Queue>().set_mixing(od_i18n::trf("MIXING DECK {} › DECK {} · {} BEATS", &[&1, &2, &16]).into());
                 u.pump(200);
             },
-            teardown: Some(|u| u.app.ui.set_queue_open(false)),
+            teardown: Some(|u| u.app.ui.invoke_select_section("library".into())),
         },
         State {
             id: "queue.prepare (rows)",
             setup: |u| {
                 prepare(u, "view.layout.player");
                 super::dj_craft::fill_queue(u);
-                u.app.ui.set_queue_open(true);
+                u.app.ui.invoke_select_section("queue".into());
                 u.pump(200);
             },
-            teardown: Some(|u| u.app.ui.set_queue_open(false)),
+            teardown: Some(|u| u.app.ui.invoke_select_section("library".into())),
         },
         State {
             id: "queue.alert dead air",

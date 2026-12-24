@@ -1,14 +1,12 @@
 //! Browser sources beyond the library tree — the tag list (a holding area)
-//! and play histories — plus the Tags panel and the reference track of the
-//! quick filter.
+//! and play histories — plus the reference track of the quick filter.
 
-use super::filter::{Reference, user_tag_text, parse_user_tag};
+use super::filter::Reference;
 use super::Special;
 use crate::app::{App, handler};
-use crate::models::model;
-use crate::{UserTagChip, TreeRow, engine};
+use crate::{TreeRow, engine};
 use od_core::TrackId;
-use od_library::{UserTag, NodeKind, TrackRecord};
+use od_library::{NodeKind, TrackRecord};
 use slint::SharedString;
 use std::rc::Rc;
 
@@ -401,108 +399,10 @@ pub(crate) fn history_year(years: &[String], chosen: Option<&str>) -> Option<Str
         .or_else(|| years.last().cloned())
 }
 
-/// Tags panel chips: every value in the library, `on` when every
-/// selected track carries it.
-pub(crate) fn user_tag_chips(
-    catalog: &std::collections::BTreeMap<String, std::collections::BTreeMap<String, u32>>,
-    selected: &[Vec<UserTag>],
-) -> Vec<UserTagChip> {
-    let mut out = Vec::new();
-    for (cat, values) in catalog {
-        for (i, (v, n)) in values.iter().enumerate() {
-            let tag = UserTag::new(cat, v);
-            out.push(UserTagChip {
-                category: cat.into(),
-                value: v.into(),
-                count: *n as i32,
-                on: !selected.is_empty() && selected.iter().all(|t| t.contains(&tag)),
-                first: i == 0,
-            });
-        }
-    }
-    out
-}
-
-/// Tags or untags: when every track has `tag` it is removed, else added.
-pub(crate) fn toggle_tag(selected: &[Vec<UserTag>], tag: &UserTag) -> Vec<Vec<UserTag>> {
-    let all = !selected.is_empty() && selected.iter().all(|t| t.contains(tag));
-    selected
-        .iter()
-        .map(|t| {
-            let mut t = t.clone();
-            t.retain(|x| x != tag);
-            if !all {
-                t.push(tag.clone());
-                t.sort();
-            }
-            t
-        })
-        .collect()
-}
-
-fn set_tag(app: &App, tag: UserTag, force_on: bool) {
-    if app.guard_read_only() {
-        return;
-    }
-    let ids = app.state.borrow().selected_ids();
-    if ids.is_empty() {
-        app.status("Select tracks to tag them");
-        return;
-    }
-    let current: Vec<Vec<UserTag>> = ids
-        .iter()
-        .map(|id| app.state.borrow().lib.user_tags(*id).unwrap_or_default())
-        .collect();
-    let next = if force_on {
-        current
-            .iter()
-            .map(|t| {
-                let mut t = t.clone();
-                if !t.contains(&tag) {
-                    t.push(tag.clone());
-                }
-                t
-            })
-            .collect()
-    } else {
-        toggle_tag(&current, &tag)
-    };
-    for (id, (old, new)) in ids.iter().zip(current.iter().zip(next)) {
-        if *old != new {
-            let r = app.state.borrow_mut().lib.set_user_tags(*id, new);
-            if app.report(r).is_none() {
-                return;
-            }
-        }
-    }
-    app.after_edit(&od_i18n::trf("Tags {} updated", &[&user_tag_text(&tag)]));
-}
-
-/// Projects the Tags panel, the filter's Tags menu and the tag list count.
+/// Projects the tag list count.
 pub(crate) fn refresh(app: &App) {
-    let ui = &app.ui;
-    let (catalog, selected) = {
-        let st = app.state.borrow();
-        let lib = st.src();
-        let catalog = lib.user_tag_catalog().unwrap_or_default();
-        let ids = st.selected_ids();
-        let selected: Vec<Vec<UserTag>> = ids
-            .iter()
-            .map(|id| st.browser.user_tags.get(id).cloned().unwrap_or_default())
-            .collect();
-        (catalog, selected)
-    };
-    let options: Vec<SharedString> = catalog
-        .iter()
-        .flat_map(|(c, vs)| {
-            vs.keys()
-                .map(move |v| SharedString::from(format!("{c}: {v}")))
-        })
-        .collect();
-    ui.set_user_tag_options(model(options));
-    ui.set_user_tag_chips(model(user_tag_chips(&catalog, &selected)));
     let st = app.state.borrow();
-    ui.set_tag_list_count(st.browser.tag_list.len() as i32);
+    app.ui.set_tag_list_count(st.browser.tag_list.len() as i32);
 }
 
 /// Opens a special source in the list.
@@ -541,20 +441,6 @@ pub(crate) fn wire(app: &Rc<App>) {
         &a,
         action.as_str()
     )));
-    ui.on_user_tag_toggle(handler!(
-        app,
-        |a, category: SharedString, value: SharedString| set_tag(
-            &a,
-            UserTag::new(&category, &value),
-            false
-        )
-    ));
-    ui.on_user_tag_add(handler!(app, |a, text: SharedString| {
-        match parse_user_tag(&text) {
-            Some(tag) => set_tag(&a, tag, true),
-            None => a.status("Type a Tags as Category: Value, e.g. Mood: Peak"),
-        }
-    }));
     ui.on_panels_changed(handler!(app, |a| refresh(&a)));
 }
 
@@ -598,28 +484,4 @@ mod tests {
         assert_eq!(crate::browser::tree::decode_stick_id(TAG_LIST), None);
     }
 
-    #[test]
-    fn user_tag_toggle_and_chips() {
-        let peak = UserTag::new("Mood", "Peak");
-        let a = vec![peak.clone()];
-        let b = vec![UserTag::new("Mood", "Warm")];
-        // Not all have it: added to every track.
-        let next = toggle_tag(&[a.clone(), b.clone()], &peak);
-        assert!(next.iter().all(|t| t.contains(&peak)));
-        // All have it: removed from every track.
-        let next = toggle_tag(&next, &peak);
-        assert!(next.iter().all(|t| !t.contains(&peak)));
-        assert_eq!(next[1], b);
-        let mut cat = std::collections::BTreeMap::new();
-        cat.entry("Mood".to_string())
-            .or_insert_with(std::collections::BTreeMap::new)
-            .insert("Peak".to_string(), 3);
-        cat.entry("Mood".to_string())
-            .or_insert_with(std::collections::BTreeMap::new)
-            .insert("Warm".to_string(), 1);
-        let chips = user_tag_chips(&cat, &[a]);
-        assert_eq!(chips.len(), 2);
-        assert!(chips[0].first && chips[0].on && chips[0].count == 3);
-        assert!(!chips[1].first && !chips[1].on);
-    }
 }

@@ -97,9 +97,10 @@ fn node(r: &crate::TreeRow) -> Entry {
 /// playlists, the Explorer, histories, recordings, Soulseek, Beatport and Spotify.
 /// The sampler is not one of them — it is a panel of Perform and the navbar
 /// toggles it.
-pub(crate) const RAIL: [&str; 8] = [
+pub(crate) const RAIL: [&str; 9] = [
     "All tracks",
     "Playlists",
+    "Queue",
     "Explorer",
     "Histories",
     "Recordings",
@@ -107,10 +108,11 @@ pub(crate) const RAIL: [&str; 8] = [
     "Beatport",
     "Spotify",
 ];
-const RAIL_RECORDINGS: usize = 4;
-const RAIL_SOULSEEK: usize = 5;
-const RAIL_BEATPORT: usize = 6;
-const RAIL_SPOTIFY: usize = 7;
+const RAIL_QUEUE: usize = 2;
+const RAIL_RECORDINGS: usize = 5;
+const RAIL_SOULSEEK: usize = 6;
+const RAIL_BEATPORT: usize = 7;
+const RAIL_SPOTIFY: usize = 8;
 
 /// Everything in the lists column, in the order it is drawn
 /// (`ui/sidebar.slint`), in groups with the source of the rail each belongs
@@ -130,7 +132,7 @@ fn groups(app: &App) -> Vec<(usize, Vec<Entry>)> {
                 .collect(),
         ),
         (
-            2,
+            3,
             app.ui
                 .get_explorer()
                 .iter()
@@ -143,7 +145,7 @@ fn groups(app: &App) -> Vec<(usize, Vec<Entry>)> {
                 })
                 .collect(),
         ),
-        (3, app.ui.get_histories().iter().map(|r| node(&r)).collect()),
+        (4, app.ui.get_histories().iter().map(|r| node(&r)).collect()),
     ]
 }
 
@@ -363,6 +365,10 @@ pub(crate) fn enter(app: &App) {
 /// One level in from the rail: the source's first entry is opened; a source
 /// without entries keeps the focus.
 fn enter_source(app: &App, r: usize) {
+    if r == RAIL_QUEUE {
+        app.ui.invoke_select_section("queue".into());
+        return;
+    }
     if r == RAIL_RECORDINGS {
         app.ui.invoke_select_section("recordings".into());
         return;
@@ -598,7 +604,7 @@ mod tests {
         assert_eq!(first_of(&groups, 0), Some(0));
         assert_eq!(first_of(&groups, 3), Some(3));
         assert_eq!(first_of(&groups, 2), None, "no Explorer roots");
-        assert_eq!(RAIL.len(), 8, "one per source of the rail");
+        assert_eq!(RAIL.len(), 9, "one per source of the rail");
         assert_eq!(RAIL[RAIL_RECORDINGS], "Recordings", "recordings sit after the histories");
         assert_eq!(RAIL[RAIL_SPOTIFY], "Spotify", "the last source, as sidebar.slint draws it");
     }

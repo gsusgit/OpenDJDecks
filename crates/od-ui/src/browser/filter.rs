@@ -1,8 +1,8 @@
-//! The quick filter bar: BPM range, minimum rating, one tag value, and
+//! The quick filter bar: BPM range, minimum rating, and
 //! key / tempo relative to the master deck.
 
 use od_core::MusicalKey;
-use od_library::{UserTag, TrackRecord};
+use od_library::TrackRecord;
 
 /// The track the master-relative conditions compare with.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -19,7 +19,6 @@ pub(crate) struct Filter {
     pub bpm_max: Option<f64>,
     /// Minimum stars, 0 = any.
     pub rating_min: u8,
-    pub user_tag: Option<UserTag>,
     /// Key compatible with the reference (Camelot distance ≤ 1).
     pub key_match: bool,
     /// Tempo within ± this percentage of the reference (double / half time count).
@@ -40,24 +39,12 @@ fn number(v: &str) -> Option<f64> {
         .filter(|x| x.is_finite() && *x >= 0.0)
 }
 
-/// "Category: Value" → Tags ("" or no value = none).
-pub(crate) fn parse_user_tag(v: &str) -> Option<UserTag> {
-    let (c, v) = v.split_once(':')?;
-    let t = UserTag::new(c, v);
-    (!t.category.is_empty() && !t.value.is_empty()).then_some(t)
-}
-
-pub(crate) fn user_tag_text(t: &UserTag) -> String {
-    format!("{}: {}", t.category, t.value)
-}
-
 impl Filter {
     /// Any condition set.
     pub fn active(&self) -> bool {
         self.bpm_min.is_some()
             || self.bpm_max.is_some()
             || self.rating_min > 0
-            || self.user_tag.is_some()
             || self.key_match
             || self.bpm_pct.is_some()
             || self.unplayed
@@ -81,16 +68,15 @@ impl Filter {
             "pct" => self.bpm_pct = number(value),
             "key" => self.key_match = !value.is_empty(),
             "rating" => self.rating_min = value.trim().parse::<u8>().unwrap_or(0).min(5),
-            "user-tag" => self.user_tag = parse_user_tag(value),
             "unplayed" => self.unplayed = !value.is_empty(),
             "clear" => *self = Filter::default(),
             _ => {}
         }
     }
 
-    /// Whether `t` (with its tag values) passes. Master-relative
-    /// conditions are skipped without a reference (or its BPM / key).
-    pub fn matches(&self, t: &TrackRecord, tags: &[UserTag], reference: Option<&Reference>) -> bool {
+    /// Whether `t` passes. Master-relative conditions are skipped
+    /// without a reference (or its BPM / key).
+    pub fn matches(&self, t: &TrackRecord, reference: Option<&Reference>) -> bool {
         if let Some(lo) = self.bpm_min
             && !t.bpm.is_some_and(|b| b >= lo)
         {
@@ -102,11 +88,6 @@ impl Filter {
             return false;
         }
         if t.tags.rating < self.rating_min {
-            return false;
-        }
-        if let Some(m) = &self.user_tag
-            && !tags.contains(m)
-        {
             return false;
         }
         if let Some(r) = reference {
@@ -146,9 +127,6 @@ impl Filter {
         if self.rating_min > 0 {
             out.push(("rating", od_i18n::trf("RATING ≥ {}", &[&self.rating_min])));
         }
-        if let Some(t) = &self.user_tag {
-            out.push(("user-tag", user_tag_text(t)));
-        }
         if self.unplayed {
             out.push(("unplayed", od_i18n::tr("NOT PLAYED TONIGHT").to_string()));
         }
@@ -171,12 +149,6 @@ impl Filter {
             bpm_min: num(self.bpm_min).into(),
             bpm_max: num(self.bpm_max).into(),
             rating: self.rating_min as i32,
-            user_tag: self
-                .user_tag
-                .as_ref()
-                .map(user_tag_text)
-                .unwrap_or_default()
-                .into(),
             key_match: self.key_match,
             unplayed: self.unplayed,
             bpm_pct: num(self.bpm_pct).into(),
@@ -302,9 +274,8 @@ mod tests {
         f.edit("bpm-max", "126");
         f.edit("rating", "3");
         f.edit("key", "on");
-        f.edit("user-tag", "Genre: House");
         let fields: Vec<&str> = f.chips().iter().map(|c| c.0).collect();
-        assert_eq!(fields, ["bpm", "key", "rating", "user-tag"]);
+        assert_eq!(fields, ["bpm", "key", "rating"]);
         assert_eq!(f.chips()[0].1, "BPM 120–126");
         for field in fields {
             f.edit(field, "");
@@ -315,33 +286,23 @@ mod tests {
     }
 
     #[test]
-    fn bpm_range_rating_and_user_tag() {
+    fn bpm_range_and_rating() {
         let mut f = Filter::default();
         assert!(!f.active());
         f.edit("bpm-min", "120");
         f.edit("bpm-max", "126,5");
         assert_eq!((f.bpm_min, f.bpm_max), (Some(120.0), Some(126.5)));
-        assert!(f.matches(&track(Some(124.0), None, 0), &[], None));
-        assert!(!f.matches(&track(Some(128.0), None, 0), &[], None));
+        assert!(f.matches(&track(Some(124.0), None, 0), None));
+        assert!(!f.matches(&track(Some(128.0), None, 0), None));
         assert!(
-            !f.matches(&track(None, None, 0), &[], None),
+            !f.matches(&track(None, None, 0), None),
             "unanalysed tracks fail a BPM range"
         );
         f.edit("rating", "3");
-        assert!(!f.matches(&track(Some(124.0), None, 2), &[], None));
-        assert!(f.matches(&track(Some(124.0), None, 4), &[], None));
-        f.edit("user-tag", "Mood: Peak");
-        let peak = [UserTag::new("Mood", "Peak")];
-        assert!(f.matches(&track(Some(124.0), None, 4), &peak, None));
-        assert!(!f.matches(
-            &track(Some(124.0), None, 4),
-            &[UserTag::new("Mood", "Warm")],
-            None
-        ));
-        assert_eq!(f.view(None).user_tag, "Mood: Peak");
+        assert!(!f.matches(&track(Some(124.0), None, 2), None));
+        assert!(f.matches(&track(Some(124.0), None, 4), None));
         f.edit("clear", "");
         assert_eq!(f, Filter::default());
-        assert_eq!(parse_user_tag("no colon"), None);
     }
 
     #[test]
@@ -356,23 +317,23 @@ mod tests {
             label: "MASTER".into(),
         };
         assert!(
-            f.matches(&track(Some(124.0), Some("9A"), 0), &[], Some(&master)),
+            f.matches(&track(Some(124.0), Some("9A"), 0), Some(&master)),
             "adjacent key, 0.8 % slower"
         );
         assert!(
-            f.matches(&track(Some(63.0), Some("8B"), 0), &[], Some(&master)),
+            f.matches(&track(Some(63.0), Some("8B"), 0), Some(&master)),
             "relative key, half time"
         );
         assert!(
-            !f.matches(&track(Some(124.0), Some("10A"), 0), &[], Some(&master)),
+            !f.matches(&track(Some(124.0), Some("10A"), 0), Some(&master)),
             "two steps away"
         );
         assert!(
-            !f.matches(&track(Some(115.0), Some("8A"), 0), &[], Some(&master)),
+            !f.matches(&track(Some(115.0), Some("8A"), 0), Some(&master)),
             "8 % slower"
         );
         // No master deck: the relative conditions do not hide anything.
-        assert!(f.matches(&track(Some(90.0), Some("1B"), 0), &[], None));
+        assert!(f.matches(&track(Some(90.0), Some("1B"), 0), None));
     }
 
     #[test]

@@ -9,6 +9,7 @@ import { HLine } from "lines.slint";
 import { Caps, Toggle, PlateButton, Glyph, TipArea, TooltipState, Stepper, Disclosure, KeyFocus } from "controls.slint";
 import { TreeItem } from "rail.slint";
 import { TreeRow, ExplorerRow, SpotifyNode } from "structs.slint";
+import { Queue } from "queue.slint";
 
 component Heading inherits Rectangle {
     in property <string> label;
@@ -350,6 +351,7 @@ export component Sidebar inherits Rectangle {
     property <[{ a11y: string, label: string, icon: string, tone: color, tip: string }]> rail-items: [
         { a11y: "browser.rail.collection", label: @tr("ALL"), icon: "record", tone: Theme.w486, tip: @tr("Collection: every track") },
         { a11y: "browser.rail.playlists", label: @tr("LISTS"), icon: "list", tone: Theme.attention, tip: @tr("Playlists, sets and smart lists") },
+        { a11y: "browser.rail.queue", label: @tr("QUEUE"), icon: "play", tone: Theme.attention, tip: @tr("Queue: what plays next, requests and auto-play") },
         { a11y: "browser.rail.explorer", label: @tr("FILES"), icon: "folder", tone: Theme.bone-2, tip: @tr("Explorer: folders on disk") },
         { a11y: "browser.rail.histories", label: @tr("HISTORY"), icon: "clock", tone: Theme.bone-2, tip: @tr("Histories: every session you played") },
         { a11y: "browser.rail.recordings", label: @tr("RECORDINGS"), icon: "mic", tone: Theme.w656, tip: @tr("Recordings: your mixes") },
@@ -374,15 +376,16 @@ export component Sidebar inherits Rectangle {
     changed section => { root.follow-open(); }
     // The section the rail lights: the selected one, never the scroll.
     function rail-current(i: int) -> bool {
-        if (i == 4) { return root.section == "recordings"; }
-        if (i == 5) { return root.section == "soulseek"; }
-        if (i == 6) { return root.section == "beatport"; }
-        if (i == 7) { return root.section == "spotify"; }
+        if (i == 2) { return root.section == "queue"; }
+        if (i == 5) { return root.section == "recordings"; }
+        if (i == 6) { return root.section == "soulseek"; }
+        if (i == 7) { return root.section == "beatport"; }
+        if (i == 8) { return root.section == "spotify"; }
         if (root.section != "library") { return false; }
         if (i == 0) { return root.view == "all"; }
         if (i == 1) { return root.view == "lists"; }
-        if (i == 2) { return root.view == "files"; }
-        if (i == 3) { return root.view == "history"; }
+        if (i == 3) { return root.view == "files"; }
+        if (i == 4) { return root.view == "history"; }
         return false;
     }
     // A source of the rail: the middle panel shows that section only.
@@ -398,18 +401,19 @@ export component Sidebar inherits Rectangle {
             if (root.section != "library") { root.select-section("library"); }
             root.view = "lists";
         }
-        if (i == 2) {
+        if (i == 2) { root.select-section("queue"); }
+        if (i == 3) {
             if (root.section != "library") { root.select-section("library"); }
             root.view = "files";
         }
-        if (i == 3) {
+        if (i == 4) {
             if (root.section != "library") { root.select-section("library"); }
             root.view = "history";
         }
-        if (i == 4) { root.select-section("recordings"); }
-        if (i == 5) { root.select-section("soulseek"); }
-        if (i == 6) { root.select-section("beatport"); }
-        if (i == 7) { root.select-section("spotify"); }
+        if (i == 5) { root.select-section("recordings"); }
+        if (i == 6) { root.select-section("soulseek"); }
+        if (i == 7) { root.select-section("beatport"); }
+        if (i == 8) { root.select-section("spotify"); }
     }
 
     property <length> tree-row: Theme.touch ? 44px : 26px;
@@ -439,7 +443,7 @@ export component Sidebar inherits Rectangle {
         for it[i] in root.rail-items: RailItem {
             row: Math.floor(i / 4); col: Math.mod(i, 4);
             accessible-id: it.a11y; label: it.label; icon: it.icon; iconic: true; tone: it.tone; tooltip: it.tip;
-            busy: i == 5 && root.soulseek-active > 0;
+            busy: (i == 2 && Queue.auto) || (i == 6 && root.soulseek-active > 0);
             current: root.rail-current(i);
             marked: root.rail-focus == i;
             clicked => { root.rail-click(i); }
@@ -462,7 +466,7 @@ export component Sidebar inherits Rectangle {
         spacing: 0px;
         for it[i] in root.rail-items: RailItem {
             accessible-id: it.a11y; label: it.label; icon: it.icon; iconic: root.tight; tone: it.tone; tooltip: it.tip;
-            busy: i == 5 && root.soulseek-active > 0;
+            busy: (i == 2 && Queue.auto) || (i == 6 && root.soulseek-active > 0);
             current: root.rail-current(i);
             marked: root.rail-focus == i;
             clicked => { root.rail-click(i); }
@@ -501,7 +505,8 @@ export component Sidebar inherits Rectangle {
                 horizontal-stretch: 1;
                 vertical-alignment: center;
                 overflow: elide;
-                text: root.section == "soulseek" ? "SOULSEEK"
+                text: root.section == "queue" ? @tr("QUEUE")
+                    : root.section == "soulseek" ? "SOULSEEK"
                     : root.section == "beatport" ? "BEATPORT"
                     : root.section == "spotify" ? "SPOTIFY"
                     : root.section == "recordings" ? @tr("RECORDINGS")
@@ -688,6 +693,21 @@ export component Sidebar inherits Rectangle {
                         selected: root.spotify-node == n.id;
                         clicked => { root.spotify-select-node(n.id); }
                         toggled => { root.spotify-toggle-node(n.id); }
+                    }
+                }
+                // QUEUE: what plays next and unattended auto-play, listed in the main pane.
+                if root.section == "queue": VerticalLayout {
+                    alignment: start;
+                    Heading { heading-label: "browser.tree.queue"; label: @tr("QUEUE"); }
+                    HorizontalLayout {
+                        padding-left: Theme.s3; padding-right: Theme.s3;
+                        Text {
+                            min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+                            text: Queue.auto
+                                ? @tr("Auto-play is on: the queue plays and mixes by itself.")
+                                : @tr("Queue: what plays next, requests and auto-play");
+                            font-family: Theme.family; font-size: Theme.control; color: Queue.auto ? Theme.live : Theme.bone-3; wrap: word-wrap;
+                        }
                     }
                 }
                 // RECORDINGS: the mixes are listed in the page beside this column.

@@ -550,6 +550,25 @@ impl Library {
         Ok(n > 0)
     }
 
+    /// Stores or replaces cover art for a track in the library.
+    pub fn set_artwork(&mut self, id: TrackId, data: &[u8], media_type: &str) -> Result<()> {
+        self.tx(|tx| {
+            tx.execute(
+                "INSERT OR REPLACE INTO artwork (track_id, media_type, data) VALUES (?1, ?2, ?3)",
+                params![id.0, media_type, data],
+            )?;
+            record_change(tx, "tags", Some(id), None)
+        })
+    }
+
+    /// Removes stored cover art for a track from the library.
+    pub fn remove_artwork(&mut self, id: TrackId) -> Result<()> {
+        self.tx(|tx| {
+            tx.execute("DELETE FROM artwork WHERE track_id = ?1", [id.0])?;
+            record_change(tx, "tags", Some(id), None)
+        })
+    }
+
     pub fn artwork(&self, id: TrackId) -> Result<Option<(Vec<u8>, String)>> {
         Ok(self
             .conn

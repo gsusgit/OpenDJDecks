@@ -416,8 +416,8 @@ fn view_menu_layouts_and_panels() {
     press_action(&ui, "view.layout.player");
     assert_eq!(ui.app.ui.get_mode(), "prepare");
     // Panels from the View menu and their keys.
-    press_action(&ui, "view.panel.user-tag");
-    assert!(ui.app.ui.get_user_tag_open());
+    press_action(&ui, "view.panel.info");
+    assert!(ui.app.ui.get_info_open());
     // The layout is remembered.
     ui.app.ui.invoke_menu_action("view.layout.browser".into());
     let Ui { fx, app, .. } = ui;

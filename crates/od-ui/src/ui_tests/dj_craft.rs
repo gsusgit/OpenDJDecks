@@ -403,7 +403,11 @@ fn queue_requests_do_not_play_auto_play_and_dead_air() {
     ui.pump(200);
     let bravo_id = ui.fx.tracks[1].0;
     assert!(crate::queue::is_dnp(&ui.app, bravo_id));
+    ui.app.ui.invoke_select_section("library".into());
+    ui.pump(100);
     assert!(ui.has(&format!("browser.row{}.dnp", row_of(&ui, "Bravo Tune"))), "marked in the list");
+    ui.app.ui.invoke_select_section("queue".into());
+    ui.pump(100);
     let rows: Vec<crate::QueueRow> = q(&ui).get_rows().iter().collect();
     assert!(rows[1].dnp && rows[0].next && !rows[1].next);
     assert_eq!(ui.value("queue.row1.detail"), "DO NOT PLAY");
@@ -721,17 +725,16 @@ fn new_controls_are_tab_stops_named_and_in_the_help() {
         }),
         ("queue and alert", |u| {
             u.app.state.borrow_mut().devices.emergency = None;
-            u.app.ui.invoke_select_section("library".into());
+            u.app.ui.invoke_select_section("queue".into());
             u.app.ui.invoke_set_mode("perform".into());
             u.wait_until(30.0, |u| u.has("mixer.ch1.fader"));
             fill_queue(u);
-            u.app.ui.set_queue_open(true);
             fake_alert(u, "dnp");
             u.pump(300);
         }),
         ("filter", |u| {
             fake_alert(u, "");
-            u.app.ui.set_queue_open(false);
+            u.app.ui.invoke_select_section("library".into());
             u.app.ui.invoke_set_mode("prepare".into());
             u.app.ui.invoke_select_node(-1);
             u.app.ui.set_filter_open(true);

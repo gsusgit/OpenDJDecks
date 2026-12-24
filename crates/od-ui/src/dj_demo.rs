@@ -153,8 +153,7 @@ fn queue(app: &Rc<App>) {
     app.ui.invoke_set_mode("perform".into());
     // The browse layout: lanes over the list, so the queue has the height.
     app.ui.global::<crate::PerformLayout>().set_layout("browse".into());
-    app.ui.invoke_select_section("library".into());
-    app.ui.set_queue_open(true);
+    app.ui.invoke_select_section("queue".into());
 }
 
 fn dead_air(app: &Rc<App>) {

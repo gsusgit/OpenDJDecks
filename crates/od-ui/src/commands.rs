@@ -350,13 +350,14 @@ pub(crate) fn run(app: &Rc<App>, id: &str) {
         "view.layout.two" => shell::set_prepare_layout(app, "two"),
         "view.layout.dual" => shell::set_prepare_layout(app, "dual"),
         "view.layout.simple" => shell::set_prepare_layout(app, "simple"),
+        "view.panel.info" => ui.set_info_open(!ui.get_info_open()),
         "view.panel.queue" => {
-            ui.set_queue_open(!ui.get_queue_open());
-            ui.invoke_panels_changed();
-        }
-        "view.panel.user-tag" => {
-            ui.set_user_tag_open(!ui.get_user_tag_open());
-            ui.invoke_panels_changed();
+            let next = if ui.get_section() == "queue" {
+                "library"
+            } else {
+                "queue"
+            };
+            ui.invoke_select_section(next.into());
         }
         "perform.mixer.panel" => shell::toggle_panel(app, "mixer"),
         "perform.mix-preview.panel" => shell::toggle_panel(app, "mix-preview"),

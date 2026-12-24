@@ -7,6 +7,7 @@ export { DragState }
 export { LaneDrag } from "wave.slint";
 export { PopupPlace }
 export { DeckLive, DeckLiveView, DeckTime, GridEdit, DeckGrid, DeckGridView, DeckMix, AnalysisSure, EditInPrepare, PlayerTabs } from "structs.slint";
+import { InfoPanel } from "info.slint";
 import { Caps, PlateButton, Field, LineToggle, Splitter, TooltipState, PopupPlace, FirstStart, GuideMark, ControllerSetup, KeyFocus, FocusRing, PageTitle } from "controls.slint";
 import { FirstStartBar } from "first_start.slint";
 import { ControllerSetupBar } from "controller_setup.slint";
@@ -29,9 +30,8 @@ export { Gig }
 import { PreparePlayer } from "player.slint";
 import { TrackTable, TableStyle } from "table.slint";
 export { TableStyle }
-import { UserTagPanel } from "user_tags.slint";
-import { ColumnView, ColumnChoice, FilterView, FilterChip, UserTagChip, TrackInfo, SoulseekRow, SoulseekTransfer, BeatportRow, BeatportChip, SpotifyRow, SpotifyNode } from "structs.slint";
-export { ColumnView, ColumnChoice, FilterView, FilterChip, UserTagChip }
+import { ColumnView, ColumnChoice, FilterView, FilterChip, TrackInfo, SoulseekRow, SoulseekTransfer, BeatportRow, BeatportChip, SpotifyRow, SpotifyNode } from "structs.slint";
+export { ColumnView, ColumnChoice, FilterView, FilterChip }
 import { FilterChips } from "filter.slint";
 import { DeviceLine, StickCheck, StickCheckRow, StickCheckPanel, Emergency, EmergencyKey, EmergencyBand, FormatBadges } from "devices.slint";
 export { Emergency }
@@ -46,7 +46,7 @@ import { Create, CreateDeck, CreateNote, CreateView } from "create.slint";
 export { Create, CreateDeck, CreateNote }
 export { Club, ClubStep, ClubItem }
 import { Mic } from "mic.slint";
-import { Queue, QueueRow, QueuePanel, SetAlertBar } from "queue.slint";
+import { Queue, QueueRow, QueuePage, SetAlertBar } from "queue.slint";
 export { Queue, QueueRow }
 import { Rec, RecTrack, RecBar, RecordingRow, RecordingsPage, RecEdit, RecEditRow } from "rec.slint";
 import { SoulseekPage, SoulseekDownloads } from "soulseek.slint";
@@ -124,10 +124,10 @@ export component AppWindow inherits Window {
     // The list header's keys shorten when a panel takes the room (small window).
     // [31] The hot cue panel of a deck in CUE EDIT (Perform).
     property <bool> cue-edit-open: CueEditPerform.deck > 0 && root.mode == "perform";
-    property <bool> list-tight: root.width < 1100px || (root.width < 1500px && (root.user-tag-open || root.queue-open || root.cue-edit-open));
+    property <bool> list-tight: root.width < 1100px || (root.width < 1500px && (root.info-open || root.cue-edit-open));
     // The list header cannot hold the search as well: it gets a line of its own.
     // Too narrow for the lists, the list and a panel beside it.
-    property <bool> lists-yield: !root.kiosk && root.width < 1100px && (root.user-tag-open || root.queue-open || root.cue-edit-open) && root.section == "library";
+    property <bool> lists-yield: !root.kiosk && root.width < 1100px && (root.info-open || root.cue-edit-open) && root.section == "library";
     property <bool> search-row: !root.kiosk && root.width < 1180px;
     in-out property <string> mode: "prepare";
     in-out property <string> section: "library";
@@ -519,28 +519,29 @@ export component AppWindow inherits Window {
     in property <[MenuTarget]> menu-playlists;
     // Lists added to last: inline in the row menu.
     in property <[MenuTarget]> menu-recent;
-    // The cover of the track in the Prepare player (only filled while a
-    // Prepare layout with a player is shown).
+    // Sub-browser under the list (View > Sub Browser).
+    // Track info panel (right of the browser).
+    in-out property <bool> info-open: false;
+    // The selected track, and the cover shown in the Prepare player.
     in property <TrackInfo> track-info;
+    callback info-edit(string, string);
+    callback info-set-artwork();
+    callback info-remove-artwork();
+    callback info-remove-track();
     // Browser: columns (choice, order, secondary sort), quick filter, row
-    // reorder, Tags, tag list, histories, tree drag.
+    // reorder, tag list, histories, tree drag.
     in property <[ColumnView]> columns;
     in property <[ColumnChoice]> column-choices;
     in property <string> key-sort: "circle";
     in property <bool> reorderable;
     in property <bool> filter-open;
     in property <FilterView> filter;
-    in property <[string]> user-tag-options;
     in property <[TreeRow]> histories;
     // AUTO SORT groups and lists (sidebar).
     in property <[TreeRow]> auto-sort;
     in property <int> tag-list-count;
     // [76] Tracks rendered from CREATE (the CREATED list).
     in property <int> created-count;
-    in-out property <bool> user-tag-open;
-    in property <[UserTagChip]> user-tag-chips;
-    // [29] The queue panel beside the list.
-    in-out property <bool> queue-open;
     callback sort-then(string);
     callback toggle-column(string);
     callback set-key-sort(string);
@@ -554,8 +555,6 @@ export component AppWindow inherits Window {
     callback node-dropped(int, int);
     callback add-to-tag-list();
     callback tag-list-action(string);
-    callback user-tag-toggle(string, string);
-    callback user-tag-add(string);
     callback panels-changed();
     callback import-folder();
     callback explorer-select(int);
@@ -709,8 +708,8 @@ export component AppWindow inherits Window {
                 MenuItem { title: @tr("Full"); checkable: true; checked: DeckLayout.level == "full"; activated => { DeckLayout.set-level("full"); } }
             }
             MenuSeparator { }
-            MenuItem { title: @tr("Tags"); checkable: true; checked: root.user-tag-open; activated => { root.menu-action("view.panel.user-tag"); } }
-            MenuItem { title: @tr("Queue"); checkable: true; checked: root.queue-open; activated => { root.menu-action("view.panel.queue"); } }
+            MenuItem { title: @tr("Queue"); checkable: true; checked: root.section == "queue"; activated => { root.menu-action("view.panel.queue"); } }
+            MenuItem { title: @tr("Info Panel"); checkable: true; checked: root.info-open; activated => { root.menu-action("view.panel.info"); } }
             MenuItem { title: @tr("Filter Bar"); checkable: true; checked: root.filter-open; activated => { root.menu-action("browser.filter"); } }
             MenuSeparator { }
             MenuItem { title: @tr("Library"); activated => { root.select-section("library"); } }
@@ -1023,7 +1022,8 @@ export component AppWindow inherits Window {
                 }
                 if !(root.mode == "perform" && Lighting.panel) && root.mode != "create" && (!root.kiosk || root.browser-open || (root.mode == "perform" && PerformLayout.layout == "browse")): Rectangle {
                     vertical-stretch: 1;
-                    // The source rail needs its eight sources at the 24 px minimum.
+                    // The source rail needs its eight sources at the 24 px minimum;
+                    // an open sub browser needs its own room as well.
                     min-height: max(root.kiosk ? 180px : 218px, browser-row.min-height);
                     browser-row := HorizontalLayout {
                     lists := Sidebar {
@@ -1118,7 +1118,7 @@ export component AppWindow inherits Window {
                                 accessible-value: self.text; accessible-read-only: self.read-only;
                                 width: parent.width; height: parent.height;
                                 text: root.node-title;
-                                read-only: root.node-kind == "all" || root.node-kind == "explorer" || root.node-kind == "history" || root.node-kind == "taglist" || root.node-kind == "auto" || root.read-only;
+                                read-only: root.node-kind == "all" || root.node-kind == "explorer" || root.node-kind == "similar" || root.node-kind == "history" || root.node-kind == "taglist" || root.node-kind == "auto" || root.read-only;
                                 font-family: Theme.family; font-size: Theme.heading; font-weight: Theme.weight-semi;
                                 color: Theme.bone;
                                 vertical-alignment: center;
@@ -1148,7 +1148,7 @@ export component AppWindow inherits Window {
                             if root.node-kind == "duplicates" && !root.kiosk && root.duplicate-groups > 0: VerticalLayout { horizontal-stretch: 0; alignment: center; PlateButton { accessible-id: "browser.duplicates.keep-first"; accessible-role: button; horizontal-stretch: 0; compact: true; label: @tr("KEEP ONE OF EACH"); tone: Theme.fault; tooltip: @tr("Remove every copy but the oldest of each group from the collection (the files stay on disk)"); clicked => { root.duplicates-action("keep-first"); } } }
                             if root.node-kind == "taglist" && !root.kiosk: VerticalLayout { horizontal-stretch: 0; alignment: center; PlateButton { accessible-id: "browser.tag-list.save"; accessible-role: button; horizontal-stretch: 0; compact: true; label: @tr("SAVE AS PLAYLIST"); tone: Theme.live; tooltip: @tr("Make a playlist of the tag list"); clicked => { root.tag-list-action("save"); } } }
                             if root.node-kind == "taglist" && !root.kiosk: VerticalLayout { horizontal-stretch: 0; alignment: center; PlateButton { accessible-id: "browser.tag-list.clear"; accessible-role: button; horizontal-stretch: 0; compact: true; label: @tr("CLEAR"); tone: Theme.fault; tooltip: @tr("Empty the tag list"); clicked => { root.tag-list-action("clear"); } } }
-                            if root.node-kind != "all" && root.node-kind != "stick" && root.node-kind != "explorer" && root.node-kind != "history" && root.node-kind != "taglist" && root.node-kind != "auto" && !root.read-only && !root.kiosk: VerticalLayout { horizontal-stretch: 0; alignment: center; PlateButton { accessible-id: "browser.delete-list"; accessible-role: button; horizontal-stretch: 0; compact: true; label: @tr("DELETE"); tone: Theme.fault; enabled: !(PerformLock.locked && PerformLock.block-delete); tooltip: PerformLock.locked && PerformLock.block-delete ? @tr("Locked for the set: nothing is deleted") : @tr("Delete the open list"); command: "browser.delete.list"; clicked => { root.delete-node(); } } }
+                            if root.node-kind != "all" && root.node-kind != "stick" && root.node-kind != "explorer" && root.node-kind != "similar" && root.node-kind != "history" && root.node-kind != "taglist" && root.node-kind != "auto" && !root.read-only && !root.kiosk: VerticalLayout { horizontal-stretch: 0; alignment: center; PlateButton { accessible-id: "browser.delete-list"; accessible-role: button; horizontal-stretch: 0; compact: true; label: @tr("DELETE"); tone: Theme.fault; enabled: !(PerformLock.locked && PerformLock.block-delete); tooltip: PerformLock.locked && PerformLock.block-delete ? @tr("Locked for the set: nothing is deleted") : @tr("Delete the open list"); command: "browser.delete.list"; clicked => { root.delete-node(); } } }
                             // Load target of a double-click (Perform): the free deck or a fixed one.
                             VerticalLayout { horizontal-stretch: 0; alignment: center; PlateButton {
                                 accessible-id: "browser.target"; accessible-role: button;
@@ -1337,13 +1337,14 @@ export component AppWindow inherits Window {
                             playlists: root.menu-playlists;
                             recent: root.menu-recent;
                             explorer: root.node-kind == "explorer";
+                            removable-list: !root.read-only && (root.node-kind == "playlist" || root.node-kind == "set" || root.node-kind == "taglist");
+                            read-only: root.read-only;
                             columns: root.columns;
                             column-choices: root.column-choices;
                             key-sort: root.key-sort;
                             reorderable: root.reorderable;
                             filter-open: root.filter-open;
                             filter: root.filter;
-                            user-tag-options: root.user-tag-options;
                             sort-then(c) => { root.sort-then(c); }
                             toggle-column(c) => { root.toggle-column(c); }
                             set-key-sort(o) => { root.set-key-sort(o); }
@@ -1485,6 +1486,10 @@ export component AppWindow inherits Window {
                         }
 
                         }
+                        // ── Queue section ──
+                        if root.section == "queue": QueuePage {
+                            vertical-stretch: 1;
+                        }
                         // ── Recordings section ──
                         if root.section == "recordings": SectionTitle { title: @tr("RECORDINGS"); sub: @tr("{} MIXES", root.recordings.length); }
                         if root.section == "recordings": RecordingsPage {
@@ -1571,22 +1576,24 @@ export component AppWindow inherits Window {
                         width: parent.width - Theme.key-gap - 2 * Theme.s1;
                     }
                     }
-                    if root.user-tag-open && root.section == "library": UserTagPanel {
-                        chips: root.user-tag-chips;
-                        selection-count: root.selection-count;
-                        read-only: root.read-only;
-                        toggle(c, v) => { root.user-tag-toggle(c, v); }
-                        add(t) => { root.user-tag-add(t); }
-                    }
-                    if root.queue-open && root.section == "library": QueuePanel { }
                     if root.cue-edit-open && root.section == "library": CueEditPanel { narrow: root.width < 1600px; }
-                    // Kiosk browse screen: back to the decks (the only key left of
-                    // the old right-hand strip).
+                    if root.info-open && (root.section == "library" || root.section == "queue"): InfoPanel {
+                        accessible-id: "info.panel"; accessible-role: groupbox;
+                        info: root.track-info;
+                        edit(f, v) => { root.info-edit(f, v); }
+                        set-artwork => { root.info-set-artwork(); }
+                        remove-artwork => { root.info-remove-artwork(); }
+                        remove-track => { root.info-remove-track(); }
+                        close => { root.info-open = false; }
+                    }
+                    // Kiosk browse screen: back to the decks (hidden on desktop).
                     if root.kiosk && root.browser-open && PerformLayout.layout != "browse": Rectangle {
                         background: Theme.ground-band; border-radius: Theme.r-panel;
                         horizontal-stretch: 0;
                         width: 44px;
                         VerticalLayout {
+                            width: 44px;
+                            spacing: 0px;
                             RailItem {
                                 accessible-id: "browser.decks"; label: @tr("DECKS"); icon: "decks"; iconic: true; tone: Theme.w486;
                                 tooltip: @tr("Back to the decks");

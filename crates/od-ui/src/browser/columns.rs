@@ -49,8 +49,6 @@ pub(crate) const COLUMNS: &[Column] = &[
     col("genre", "GENRE", 0.0, 1.0, false, "genre"),
     col("label", "LABEL", 0.0, 1.0, false, "label"),
     col("comment", "COMMENT", 0.0, 2.0, false, "comment"),
-    col("user-tag", "TAGS", 0.0, 1.5, false, ""),
-    col("colour", "COLOUR", 28.0, 0.0, false, "colour"),
     col("bpm", "BPM", 58.0, 0.0, true, "bpm"),
     col("key", "KEY", 46.0, 0.0, true, "key"),
     col("match", "MATCH", 44.0, 0.0, true, "match"),
@@ -83,8 +81,8 @@ pub(crate) const EXPLORER_COLUMNS: &[&str] = &[
 /// Order in which columns stay when the table is narrow: the title always,
 /// then what you browse by. Columns not listed step out first.
 const KEEP_ORDER: &[&str] = &[
-    "title", "bpm", "key", "artist", "time", "artwork", "match", "rating", "genre", "user-tag",
-    "colour", "album", "label", "year", "plays", "tonight", "comment", "stems", "date-added",
+    "title", "bpm", "key", "artist", "time", "artwork", "match", "rating", "genre",
+    "album", "label", "year", "plays", "tonight", "comment", "stems", "date-added",
     "bitrate", "preview",
 ];
 
