@@ -40,6 +40,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 rusqlite = { version = "0.37", features = ["bundled"] }
 symphonia = { version = "0.5", features = ["all"] }
+lofty = "0.26"
 rayon = "1"
 blake3 = "1"
 tempfile = "3"

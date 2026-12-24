@@ -37,6 +37,10 @@ pub struct Settings {
     /// Spotify: the Client ID of his own app. The session is kept apart, in
     /// a private file (never in the library).
     pub spotify: SpotifySettings,
+    /// Automated tag cleaner: metadata hygiene, artwork lookup, and optional
+    /// AI provider. Secrets (Discogs token, custom API key) live in a private
+    /// 0600 file, never in the library.
+    pub tag_cleaner: TagCleanerSettings,
 }
 
 /// The queue in Perform ([29]).
@@ -134,6 +138,43 @@ pub struct BeatportSettings {
 #[serde(default)]
 pub struct SpotifySettings {
     pub client_id: String,
+}
+
+/// Automated tag cleaner preferences (AI & TAGS page).
+///
+/// Secrets (Discogs token, custom API key) are stored separately in
+/// `<data_dir>/tag_cleaner/credentials.json` with `0600` permissions.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TagCleanerSettings {
+    /// `"off"` | `"openai"` | `"claude"` | `"opencode"` | `"cursor"` | `"custom"`.
+    pub ai_provider: String,
+    /// Optional model override (blank uses the provider's default).
+    pub ai_model: String,
+    /// OpenAI-compatible base URL when `ai_provider == "custom"` (e.g. Ollama).
+    pub custom_base_url: String,
+    /// Strip junk/encoder/URL/scene frames and normalize formatting.
+    pub cleanup_junk: bool,
+    /// Fetch missing artwork from Cover Art Archive / iTunes / Discogs.
+    pub fetch_artwork: bool,
+    /// Rename files on disk to `Artist - Title.<ext>` (off by default).
+    pub rename_files: bool,
+    /// Copy original audio files into the backup cache before writing tags.
+    pub backup_before_write: bool,
+}
+
+impl Default for TagCleanerSettings {
+    fn default() -> Self {
+        Self {
+            ai_provider: "off".into(),
+            ai_model: String::new(),
+            custom_base_url: String::new(),
+            cleanup_junk: true,
+            fetch_artwork: true,
+            rename_files: false,
+            backup_before_write: true,
+        }
+    }
 }
 
 /// "Sync all sticks" (Devices).
@@ -630,6 +671,7 @@ impl Default for Settings {
             soulseek: SoulseekSettings::default(),
             beatport: BeatportSettings::default(),
             spotify: SpotifySettings::default(),
+            tag_cleaner: TagCleanerSettings::default(),
         }
     }
 }

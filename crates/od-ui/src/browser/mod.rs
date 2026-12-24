@@ -214,7 +214,7 @@ const INFO_ART_CACHE: usize = 8;
 /// One cached cover: the track (source is a stick?, id), a fingerprint of the
 /// stored picture (a replaced cover is decoded again) and its thumbnail.
 pub(crate) struct InfoArt {
-    key: (bool, TrackId),
+    pub(crate) key: (bool, TrackId),
     fingerprint: u64,
     image: slint::Image,
 }
@@ -903,7 +903,9 @@ pub(crate) fn wire(app: &Rc<App>) {
     ));
     ui.on_info_set_artwork(handler!(app, |a| track_ops::set_artwork_current(&a)));
     ui.on_info_remove_artwork(handler!(app, |a| track_ops::remove_artwork_current(&a)));
+    ui.on_info_auto_clean(handler!(app, |a| crate::tag_cleaner::worker::start_for_current(&a)));
     ui.on_info_remove_track(handler!(app, |a| track_ops::remove_current_track(&a)));
+    track_ops::wire(app);
     ui.on_row_rated(handler!(app, |a, i: i32, n: i32| {
         select_row(&a, i as usize, false, false);
         edit_tags(&a, |t| t.rating = menu_rating(n as i64), "Rating set");
@@ -1417,6 +1419,7 @@ fn row_menu(app: &App, i: usize, action: &str) {
             }
         }
         "rating" => edit_tags(app, |t| t.rating = menu_rating(n), "Rating set"),
+        "auto-clean" => crate::tag_cleaner::worker::start_for_selection(app),
         "analyse" => {
             if app.guard_read_only() {
                 return;

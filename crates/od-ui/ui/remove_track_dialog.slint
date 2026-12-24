@@ -1,0 +1,86 @@
+// In-app confirmation modal for removing tracks from the library and moving
+// their files to the system Trash (matches TagCleanDialog's visual style).
+
+import { Theme } from "tokens.slint";
+import { HLine } from "lines.slint";
+import { Caps, PlateButton } from "controls.slint";
+
+export global RemoveTrackConfirm {
+    in property <bool> open;
+    in property <string> title;
+    in property <string> detail;
+    in property <string> warning;
+    callback confirm();
+    callback cancel();
+}
+
+export component RemoveTrackDialog inherits Rectangle {
+    background: #00000099;
+    TouchArea { }
+
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: min(520px, parent.width - 48px);
+        height: min(content.preferred-height, parent.height - 64px);
+        background: Theme.plate;
+        border-width: 1px;
+        border-color: Theme.rule;
+        border-radius: Theme.r-panel;
+
+        content := VerticalLayout {
+            padding: Theme.s4;
+            spacing: Theme.s3;
+
+            Caps {
+                text: RemoveTrackConfirm.title;
+            }
+            HLine { tone: Theme.rule; }
+
+            Text {
+                accessible-id: "remove-track.detail";
+                accessible-role: AccessibleRole.text;
+                accessible-value: self.text;
+                text: RemoveTrackConfirm.detail;
+                font-family: Theme.family;
+                font-size: Theme.body;
+                color: Theme.bone;
+                wrap: word-wrap;
+            }
+
+            if RemoveTrackConfirm.warning != "": Text {
+                accessible-id: "remove-track.warning";
+                accessible-role: AccessibleRole.text;
+                accessible-value: self.text;
+                text: RemoveTrackConfirm.warning;
+                font-family: Theme.family;
+                font-size: Theme.control;
+                color: Theme.bone-2;
+                wrap: word-wrap;
+            }
+
+            HLine { tone: Theme.rule; }
+
+            HorizontalLayout {
+                spacing: Theme.s2;
+                alignment: end;
+                PlateButton {
+                    accessible-id: "remove-track.cancel";
+                    accessible-role: button;
+                    compact: true;
+                    label: @tr("CANCEL");
+                    clicked => { RemoveTrackConfirm.cancel(); }
+                }
+                PlateButton {
+                    accessible-id: "remove-track.confirm";
+                    accessible-role: button;
+                    compact: true;
+                    label: @tr("REMOVE");
+                    tone: Theme.fault;
+                    tooltip: @tr("Remove from library and move file to Trash");
+                    clicked => { RemoveTrackConfirm.confirm(); }
+                }
+            }
+        }
+    }
+}

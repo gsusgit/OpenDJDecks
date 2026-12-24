@@ -8,6 +8,10 @@ export { LaneDrag } from "wave.slint";
 export { PopupPlace }
 export { DeckLive, DeckLiveView, DeckTime, GridEdit, DeckGrid, DeckGridView, DeckMix, AnalysisSure, EditInPrepare, PlayerTabs } from "structs.slint";
 import { InfoPanel } from "info.slint";
+import { TagClean, TagCleanRow, TagCleanDialog } from "tag_clean_dialog.slint";
+export { TagClean, TagCleanRow }
+import { RemoveTrackConfirm, RemoveTrackDialog } from "remove_track_dialog.slint";
+export { RemoveTrackConfirm }
 import { Caps, PlateButton, Field, LineToggle, Splitter, TooltipState, PopupPlace, FirstStart, GuideMark, ControllerSetup, KeyFocus, FocusRing, PageTitle } from "controls.slint";
 import { FirstStartBar } from "first_start.slint";
 import { ControllerSetupBar } from "controller_setup.slint";
@@ -527,6 +531,7 @@ export component AppWindow inherits Window {
     callback info-edit(string, string);
     callback info-set-artwork();
     callback info-remove-artwork();
+    callback info-auto-clean();
     callback info-remove-track();
     // Browser: columns (choice, order, secondary sort), quick filter, row
     // reorder, tag list, histories, tree drag.
@@ -1582,6 +1587,8 @@ export component AppWindow inherits Window {
                         info: root.track-info;
                         edit(f, v) => { root.info-edit(f, v); }
                         set-artwork => { root.info-set-artwork(); }
+                        tag-clean-busy: TagClean.busy;
+                        auto-clean => { root.info-auto-clean(); }
                         remove-artwork => { root.info-remove-artwork(); }
                         remove-track => { root.info-remove-track(); }
                         close => { root.info-open = false; }
@@ -1710,6 +1717,8 @@ export component AppWindow inherits Window {
     // Tooltips draw above everything.
     // Library import review: preview, result with before / after, undo.
     if ImportReview.stage != "": ImportReviewDialog { width: 100%; height: 100%; }
+    if TagClean.open: TagCleanDialog { width: 100%; height: 100%; }
+    if RemoveTrackConfirm.open: RemoveTrackDialog { width: 100%; height: 100%; }
     // Encrypted library import: the user picks the file and types the key.
     if root.encrypted-import-open: Rectangle {
         background: #00000099;

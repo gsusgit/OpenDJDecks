@@ -666,6 +666,20 @@ export component PreferencesWindow inherits Window {
     // What his app must list as its redirect URI, exactly.
     in property <string> spotify-redirect;
 
+    // AI & Tags: automated tag cleaner, metadata catalogues and optional AI.
+    in property <int> tag-ai-provider: 0;
+    in property <string> tag-ai-model;
+    in property <string> tag-ai-model-hint;
+    in property <string> tag-custom-base-url;
+    in property <bool> tag-custom-has-key;
+    in property <string> tag-ai-state: "off";
+    in property <string> tag-ai-status;
+    in property <bool> tag-discogs-has-token;
+    in property <bool> tag-cleanup-junk: true;
+    in property <bool> tag-fetch-artwork: true;
+    in property <bool> tag-rename-files: false;
+    in property <bool> tag-backup-before-write: true;
+
     callback select-page(string);
     // Choices by key ("audio.device", "view.language", …) and index.
     callback choose(string, int);
@@ -686,6 +700,9 @@ export component PreferencesWindow inherits Window {
     callback spotify-connect(string);
     callback spotify-disconnect();
     callback spotify-set-client-id(string);
+    // AI & Tags page: secret credentials saved to the 0600 file and cleared from the field.
+    callback tag-save-api-key(string);
+    callback tag-save-discogs-token(string);
     // A typed setting by key ("rec.pattern"), on Return.
     callback text(string, string);
     callback search-keys(string);
@@ -941,6 +958,196 @@ export component PreferencesWindow inherits Window {
                             Button { a11y-label: "prefs.analysis.stems-remove"; label: @tr("REMOVE MODEL"); tone: Theme.fault; tooltip: @tr("Delete the model from this computer (stems you already separated stay)"); clicked => { root.act("stems.remove"); } }
                         }
                         if root.stems-state != "unsupported": Note { text: @tr("The model is downloaded once and stays on this computer; your music never leaves it. Removing the model does not remove stems you already separated."); }
+
+                        Heading { text: @tr("AI Provider"); }
+                        Row {
+                            label: @tr("Provider");
+                            ChoiceStack {
+                                accessible-id: "prefs.tags.provider";
+                                name: @tr("Provider");
+                                options: [
+                                    @tr("OFF"),
+                                    "OPENAI / CHATGPT",
+                                    "CLAUDE",
+                                    "OPENCODE GO",
+                                    "CURSOR",
+                                    @tr("CUSTOM / OLLAMA"),
+                                ];
+                                selected: root.tag-ai-provider;
+                                picked(i) => { root.choose("tags.provider", i); }
+                            }
+                        }
+                        Row {
+                            label: @tr("Model");
+                            HorizontalLayout {
+                                horizontal-stretch: 1;
+                                spacing: Theme.s2;
+                                tc-model := Field {
+                                    accessible-id: "prefs.tags.model";
+                                    accessible-role: AccessibleRole.text-input;
+                                    accessible-value: self.text;
+                                    horizontal-stretch: 1; min-width: 160px; height: 28px;
+                                    text: root.tag-ai-model;
+                                    placeholder: root.tag-ai-model-hint;
+                                    tone: Theme.w546;
+                                    accepted(t) => { root.text("tags.model", t); }
+                                }
+                                Button {
+                                    a11y-label: "prefs.tags.save-model";
+                                    label: @tr("SAVE");
+                                    tooltip: @tr("Save optional model override");
+                                    clicked => { root.text("tags.model", tc-model.text); }
+                                }
+                            }
+                        }
+                        if root.tag-ai-provider == 5: Row {
+                            label: @tr("Base URL");
+                            HorizontalLayout {
+                                horizontal-stretch: 1;
+                                spacing: Theme.s2;
+                                tc-url := Field {
+                                    accessible-id: "prefs.tags.base-url";
+                                    accessible-role: AccessibleRole.text-input;
+                                    accessible-value: self.text;
+                                    horizontal-stretch: 1; min-width: 160px; height: 28px;
+                                    text: root.tag-custom-base-url;
+                                    placeholder: "http://localhost:11434/v1";
+                                    tone: Theme.w546;
+                                    accepted(t) => { root.text("tags.base-url", t); }
+                                }
+                                Button {
+                                    a11y-label: "prefs.tags.save-url";
+                                    label: @tr("SAVE");
+                                    tooltip: @tr("Save custom OpenAI-compatible Base URL");
+                                    clicked => { root.text("tags.base-url", tc-url.text); }
+                                }
+                            }
+                        }
+                        if root.tag-ai-provider == 5: Row {
+                            label: @tr("API Key");
+                            HorizontalLayout {
+                                horizontal-stretch: 1;
+                                spacing: Theme.s2;
+                                tc-api-key := Field {
+                                    accessible-id: "prefs.tags.api-key";
+                                    accessible-role: AccessibleRole.text-input;
+                                    horizontal-stretch: 1; min-width: 160px; height: 28px;
+                                    placeholder: root.tag-custom-has-key ? @tr("Saved (enter new key to replace)") : @tr("Optional for local Ollama");
+                                    tone: Theme.w546;
+                                    accepted(t) => { root.tag-save-api-key(t); tc-api-key.text = ""; }
+                                }
+                                Button {
+                                    a11y-label: "prefs.tags.save-api-key";
+                                    label: @tr("SAVE");
+                                    tooltip: @tr("Save API key in private 0600 credentials file");
+                                    clicked => { root.tag-save-api-key(tc-api-key.text); tc-api-key.text = ""; }
+                                }
+                                if root.tag-custom-has-key: Button {
+                                    a11y-label: "prefs.tags.clear-api-key";
+                                    label: @tr("CLEAR");
+                                    tone: Theme.fault;
+                                    tooltip: @tr("Remove saved custom API key");
+                                    clicked => { root.act("tags.clear-api-key"); }
+                                }
+                            }
+                        }
+                        Row {
+                            label: @tr("Status");
+                            HorizontalLayout {
+                                horizontal-stretch: 1;
+                                spacing: Theme.s2;
+                                Text {
+                                    accessible-id: "prefs.tags.status";
+                                    accessible-role: AccessibleRole.text;
+                                    accessible-value: self.text;
+                                    horizontal-stretch: 1;
+                                    min-width: 0px;
+                                    text: root.tag-ai-status;
+                                    font-family: Theme.family; font-size: Theme.control;
+                                    color: root.tag-ai-state == "ready" ? Theme.live
+                                        : root.tag-ai-state == "needs-setup" ? Theme.attention
+                                        : root.tag-ai-state == "error" ? Theme.fault : Theme.bone-2;
+                                    vertical-alignment: center;
+                                    wrap: word-wrap;
+                                }
+                                Button {
+                                    a11y-label: "prefs.tags.test";
+                                    label: @tr("TEST");
+                                    tone: Theme.live;
+                                    tooltip: @tr("Check whether the selected AI provider is ready on this computer");
+                                    clicked => { root.act("tags.test"); }
+                                }
+                            }
+                        }
+
+                        Heading { text: @tr("Metadata Sources"); }
+                        Note { text: @tr("MusicBrainz, Cover Art Archive and iTunes Search work automatically without an API key. Add a personal Discogs token below to include Discogs releases and artwork."); }
+                        Row {
+                            label: @tr("Discogs Token");
+                            HorizontalLayout {
+                                horizontal-stretch: 1;
+                                spacing: Theme.s2;
+                                tc-discogs := Field {
+                                    accessible-id: "prefs.tags.discogs-token";
+                                    accessible-role: AccessibleRole.text-input;
+                                    horizontal-stretch: 1; min-width: 160px; height: 28px;
+                                    placeholder: root.tag-discogs-has-token ? @tr("Saved (enter new token to replace)") : @tr("Optional personal access token");
+                                    tone: Theme.w546;
+                                    accepted(t) => { root.tag-save-discogs-token(t); tc-discogs.text = ""; }
+                                }
+                                Button {
+                                    a11y-label: "prefs.tags.save-discogs";
+                                    label: @tr("SAVE");
+                                    tooltip: @tr("Save Discogs personal token in private 0600 credentials file");
+                                    clicked => { root.tag-save-discogs-token(tc-discogs.text); tc-discogs.text = ""; }
+                                }
+                                if root.tag-discogs-has-token: Button {
+                                    a11y-label: "prefs.tags.clear-discogs";
+                                    label: @tr("CLEAR");
+                                    tone: Theme.fault;
+                                    tooltip: @tr("Remove saved Discogs token");
+                                    clicked => { root.act("tags.clear-discogs"); }
+                                }
+                            }
+                        }
+
+                        Heading { text: @tr("Cleaning Options"); }
+                        Row {
+                            label: @tr("Junk & Format");
+                            Switch {
+                                accessible-id: "prefs.tags.cleanup-junk";
+                                label: @tr("Clean junk tags & fix formatting");
+                                on: root.tag-cleanup-junk;
+                                toggled(v) => { root.flag("tags.cleanup-junk", v); }
+                            }
+                        }
+                        Row {
+                            label: @tr("Artwork");
+                            Switch {
+                                accessible-id: "prefs.tags.fetch-artwork";
+                                label: @tr("Fetch missing artwork");
+                                on: root.tag-fetch-artwork;
+                                toggled(v) => { root.flag("tags.fetch-artwork", v); }
+                            }
+                        }
+                        Row {
+                            label: @tr("Filenames");
+                            Switch {
+                                accessible-id: "prefs.tags.rename-files";
+                                label: @tr("Rename files to Artist - Title");
+                                on: root.tag-rename-files;
+                                toggled(v) => { root.flag("tags.rename-files", v); }
+                            }
+                        }
+                        Row {
+                            label: @tr("Safety");
+                            Switch {
+                                accessible-id: "prefs.tags.backup-before-write";
+                                label: @tr("Back up original files before writing");
+                                on: root.tag-backup-before-write;
+                                toggled(v) => { root.flag("tags.backup-before-write", v); }
+                            }
+                        }
                     }
                 }
 
@@ -1549,6 +1756,8 @@ export component PreferencesWindow inherits Window {
                         Note { text: @tr("In developer.spotify.com › Dashboard: create an app with the Web API, add exactly this redirect URI, add your account under User Management, and paste its Client ID above. Then CONNECT and allow it in the browser. Only playlists you own or collaborate on can be opened."); }
                     }
                 }
+
+
 
                 // ── Footer: back to the defaults, at the bottom left ──
                 HLine { tone: Theme.rule; }

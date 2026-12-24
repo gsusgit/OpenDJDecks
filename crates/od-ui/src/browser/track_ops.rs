@@ -4,10 +4,13 @@
 //! - Removing tracks completely from the library and moving their files to
 //!   the system Trash (with deck-loaded guard, confirmation, and cache cleanup).
 
-use crate::app::App;
+use crate::app::{App, handler};
 use crate::{decks, player};
 use od_core::TrackId;
+use slint::{ComponentHandle, SharedString};
+use std::cell::RefCell;
 use std::fs;
+use std::rc::Rc;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -467,8 +470,32 @@ fn move_to_trash(path: &Path) -> Result<(), String> {
     }
 }
 
-/// Removes the given tracks from the library and moves their files to the
-/// system Trash, after checking decks and asking the user to confirm.
+struct RemoveTarget {
+    id: TrackId,
+    title: String,
+    path: PathBuf,
+    hash: od_core::ContentHash,
+    exists: bool,
+}
+
+thread_local! {
+    static PENDING_REMOVE: RefCell<Vec<RemoveTarget>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Wires the in-app RemoveTrackConfirm modal callbacks once at startup.
+pub(crate) fn wire(app: &Rc<App>) {
+    let g = app.ui.global::<crate::RemoveTrackConfirm>();
+    g.on_cancel(handler!(app, |a| cancel_remove(&a)));
+    g.on_confirm(handler!(app, |a| confirm_remove(&a)));
+}
+
+fn cancel_remove(app: &App) {
+    PENDING_REMOVE.with(|cell| cell.borrow_mut().clear());
+    app.ui.global::<crate::RemoveTrackConfirm>().set_open(false);
+}
+
+/// Opens the in-app confirmation modal to remove the given tracks from the
+/// library and move their files to the system Trash (after checking decks).
 pub(crate) fn remove_tracks_with_trash(app: &App, ids: Vec<TrackId>) {
     if app.guard_read_only() || app.guard_locked(crate::perform_lock::Blocked::Delete) {
         return;
@@ -478,38 +505,13 @@ pub(crate) fn remove_tracks_with_trash(app: &App, ids: Vec<TrackId>) {
     }
 
     // 1. Deck guard: never delete a track loaded on any deck.
-    {
-        let dk = app.decks.borrow();
-        let st = app.state.borrow();
-        for d in 0..decks::DECKS {
-            if let Some(loaded) = dk.loaded_id(d)
-                && ids.contains(&loaded)
-            {
-                let title = st
-                    .lib
-                    .track(loaded)
-                    .map(|t| t.tags.title)
-                    .unwrap_or_else(|_| "Track".into());
-                drop(st);
-                drop(dk);
-                app.status(format!(
-                    "Unload \"{title}\" from Deck {} before removing it",
-                    d + 1
-                ));
-                return;
-            }
-        }
+    if let Some(msg) = loaded_deck_guard_message(app, &ids) {
+        app.status(msg);
+        return;
     }
 
     // 2. Gather track records.
-    struct Target {
-        id: TrackId,
-        title: String,
-        path: PathBuf,
-        hash: od_core::ContentHash,
-        exists: bool,
-    }
-    let targets: Vec<Target> = {
+    let targets: Vec<RemoveTarget> = {
         let st = app.state.borrow();
         ids.iter()
             .filter_map(|&id| {
@@ -524,7 +526,7 @@ pub(crate) fn remove_tracks_with_trash(app: &App, ids: Vec<TrackId>) {
                     } else {
                         t.tags.title
                     };
-                    Target {
+                    RemoveTarget {
                         id,
                         title,
                         path,
@@ -539,23 +541,21 @@ pub(crate) fn remove_tracks_with_trash(app: &App, ids: Vec<TrackId>) {
         return;
     }
 
-    // 3. Confirmation dialog.
-    let (dlg_title, dlg_desc) = if targets.len() == 1 {
+    // 3. Populate and open the in-app confirmation modal.
+    let (dlg_title, dlg_detail, dlg_warning) = if targets.len() == 1 {
         let t = &targets[0];
-        let detail = if t.exists {
-            format!(
-                "\"{}\"\n{}\n\nThis will remove the track from the library and move the file to the Trash.",
-                t.title,
-                t.path.display()
-            )
+        let warning = if t.exists {
+            "This will remove the track from the library and move the file to the Trash."
+                .to_string()
         } else {
-            format!(
-                "\"{}\"\n{}\n\nThe file is already missing on disk. This will remove the track from the library.",
-                t.title,
-                t.path.display()
-            )
+            "The file is already missing on disk. This will remove the track from the library."
+                .to_string()
         };
-        ("Remove track?".to_string(), detail)
+        (
+            "REMOVE TRACK".to_string(),
+            format!("\"{}\"\n{}", t.title, t.path.display()),
+            warning,
+        )
     } else {
         let preview: Vec<String> = targets
             .iter()
@@ -568,22 +568,54 @@ pub(crate) fn remove_tracks_with_trash(app: &App, ids: Vec<TrackId>) {
             String::new()
         };
         (
-            format!("Remove {} tracks?", targets.len()),
-            format!(
-                "{}{more}\n\nThis will remove these tracks from the library and move their files to the Trash.",
-                preview.join("\n")
-            ),
+            format!("REMOVE {} TRACKS", targets.len()),
+            format!("{}{more}", preview.join("\n")),
+            "This will remove these tracks from the library and move their files to the Trash."
+                .to_string(),
         )
     };
 
-    let confirmed = rfd::MessageDialog::new()
-        .set_title(&dlg_title)
-        .set_description(&dlg_desc)
-        .set_buttons(rfd::MessageButtons::YesNo)
-        .set_level(rfd::MessageLevel::Warning)
-        .show()
-        == rfd::MessageDialogResult::Yes;
-    if !confirmed {
+    PENDING_REMOVE.with(|cell| *cell.borrow_mut() = targets);
+    let g = app.ui.global::<crate::RemoveTrackConfirm>();
+    g.set_title(SharedString::from(dlg_title));
+    g.set_detail(SharedString::from(dlg_detail));
+    g.set_warning(SharedString::from(dlg_warning));
+    g.set_open(true);
+}
+
+fn loaded_deck_guard_message(app: &App, ids: &[TrackId]) -> Option<String> {
+    let dk = app.decks.borrow();
+    let st = app.state.borrow();
+    for d in 0..decks::DECKS {
+        if let Some(loaded) = dk.loaded_id(d)
+            && ids.contains(&loaded)
+        {
+            let title = st
+                .lib
+                .track(loaded)
+                .map(|t| t.tags.title)
+                .unwrap_or_else(|_| "Track".into());
+            return Some(format!(
+                "Unload \"{title}\" from Deck {} before removing it",
+                d + 1
+            ));
+        }
+    }
+    None
+}
+
+fn confirm_remove(app: &App) {
+    app.ui.global::<crate::RemoveTrackConfirm>().set_open(false);
+    let targets = PENDING_REMOVE.with(|cell| std::mem::take(&mut *cell.borrow_mut()));
+    if targets.is_empty() {
+        return;
+    }
+    if app.guard_read_only() || app.guard_locked(crate::perform_lock::Blocked::Delete) {
+        return;
+    }
+    let ids: Vec<TrackId> = targets.iter().map(|t| t.id).collect();
+    if let Some(msg) = loaded_deck_guard_message(app, &ids) {
+        app.status(msg);
         return;
     }
 

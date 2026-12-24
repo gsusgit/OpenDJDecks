@@ -68,6 +68,8 @@ pub struct App {
     pub(crate) beatport: RefCell<crate::beatport::Runtime>,
     /// Spotify: his library, read to find its music in Soulseek.
     pub(crate) spotify: RefCell<crate::spotify::Runtime>,
+    /// Automated tag cleaner background analysis worker & proposals.
+    pub(crate) tag_cleaner: RefCell<crate::tag_cleaner::worker::TagCleanerRuntime>,
     pub(crate) device_manager: DeviceManager,
     pub(crate) analysis: AnalysisWorker,
     pub(crate) worker_tx: Sender<WorkerEvent>,
@@ -160,6 +162,7 @@ impl App {
             soulseek: RefCell::new(Default::default()),
             beatport: RefCell::new(Default::default()),
             spotify: RefCell::new(Default::default()),
+            tag_cleaner: RefCell::new(Default::default()),
             device_manager,
             analysis,
             worker_tx: wtx,
@@ -174,6 +177,7 @@ impl App {
         crate::soulseek::wire(&app);
         crate::beatport::wire(&app);
         crate::spotify::wire(&app);
+        crate::tag_cleaner::worker::wire(&app);
         player::wire(&app);
         devices::wire(&app);
         crate::emergency::wire(&app);
@@ -367,6 +371,7 @@ impl App {
             update::poll(self);
         }
         stems_model::poll(self);
+        crate::tag_cleaner::worker::poll(self);
         crate::stick_check::poll(self);
         if devices::poll(self) {
             need_full = true;

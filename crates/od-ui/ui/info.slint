@@ -76,6 +76,8 @@ export component InfoPanel inherits Rectangle {
     callback edit(string, string);
     callback set-artwork();
     callback remove-artwork();
+    in property <bool> tag-clean-busy;
+    callback auto-clean();
     callback remove-track();
     callback close();
     background: Theme.ground-band; border-radius: Theme.r-panel;
@@ -194,12 +196,23 @@ export component InfoPanel inherits Rectangle {
         }
         HLine { tone: Theme.rule; }
         HorizontalLayout {
-            padding-left: Theme.s3;
-            padding-right: Theme.s3;
+            padding-left: Theme.s2;
+            padding-right: Theme.s2;
             padding-top: Theme.s2;
             padding-bottom: Theme.s2;
-            spacing: Theme.s2;
+            spacing: Theme.s1;
             alignment: end;
+            if !root.info.read-only: PlateButton {
+                accessible-id: "info.auto-clean";
+                accessible-role: button;
+                horizontal-stretch: 0;
+                compact: true;
+                label: @tr("AUTO (AI)");
+                tone: Theme.live;
+                enabled: root.info.has-track && !root.tag-clean-busy;
+                tooltip: @tr("Automatically clean tags, look up Discogs/MusicBrainz/iTunes metadata and fetch artwork");
+                clicked => { root.auto-clean(); }
+            }
             if !root.info.read-only: PlateButton {
                 accessible-id: "info.remove";
                 accessible-role: button;
