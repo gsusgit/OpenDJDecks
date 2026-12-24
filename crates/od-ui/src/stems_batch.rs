@@ -4,9 +4,12 @@
 //! Progress and the result show in the status line.
 
 use crate::app::App;
-use od_core::TrackId;
+use od_core::{ContentHash, TrackId};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// A finished or running batch: (done, failed, total).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -39,10 +42,126 @@ impl BatchCount {
     }
 }
 
+struct RemoteJob {
+    track: TrackId,
+    path: PathBuf,
+    hash: ContentHash,
+    url: String,
+    token: String,
+    batch_gen: u64,
+}
+
+enum RemoteEvent {
+    Started { track: TrackId },
+    Progress { track: TrackId, fraction: f32 },
+    Done { track: TrackId, hash: ContentHash },
+    AlreadyCached { track: TrackId, hash: ContentHash },
+    Failed { track: TrackId, error: String },
+    Cancelled { track: TrackId },
+}
+
+struct RemoteWorker {
+    tx: crossbeam_channel::Sender<RemoteJob>,
+    rx: crossbeam_channel::Receiver<RemoteEvent>,
+    batch_gen: Arc<AtomicU64>,
+}
+
+impl RemoteWorker {
+    fn spawn(cache: od_stems::StemCache) -> Self {
+        let (job_tx, job_rx) = crossbeam_channel::unbounded::<RemoteJob>();
+        let (ev_tx, ev_rx) = crossbeam_channel::unbounded::<RemoteEvent>();
+        let batch_gen = Arc::new(AtomicU64::new(0));
+        let worker_gen = Arc::clone(&batch_gen);
+        let _ = std::thread::Builder::new()
+            .name("od-stems-remote".into())
+            .spawn(move || {
+                while let Ok(job) = job_rx.recv() {
+                    if job.batch_gen < worker_gen.load(Ordering::Relaxed) {
+                        let _ = ev_tx.send(RemoteEvent::Cancelled { track: job.track });
+                        continue;
+                    }
+                    if cache.exists(&job.hash) {
+                        let _ = ev_tx.send(RemoteEvent::AlreadyCached {
+                            track: job.track,
+                            hash: job.hash,
+                        });
+                        continue;
+                    }
+                    let _ = ev_tx.send(RemoteEvent::Started { track: job.track });
+                    let prog_tx = ev_tx.clone();
+                    let prog_track = job.track;
+                    let prog_gen = Arc::clone(&worker_gen);
+                    let job_gen = job.batch_gen;
+                    let on_progress: Arc<dyn Fn(f32) + Send + Sync> = Arc::new(move |fraction| {
+                        if job_gen >= prog_gen.load(Ordering::Relaxed) {
+                            let _ = prog_tx.send(RemoteEvent::Progress {
+                                track: prog_track,
+                                fraction,
+                            });
+                        }
+                    });
+                    match crate::stems_remote::separate_remote_file(
+                        &job.path,
+                        &job.url,
+                        &job.token,
+                        on_progress,
+                    ) {
+                        Ok(stems) => {
+                            if job.batch_gen < worker_gen.load(Ordering::Relaxed) {
+                                let _ = ev_tx.send(RemoteEvent::Cancelled { track: job.track });
+                                continue;
+                            }
+                            // Phase 4 (95 %): writing separated stems into the local cache.
+                            let _ = ev_tx.send(RemoteEvent::Progress {
+                                track: job.track,
+                                fraction: crate::stems_remote::pct_fraction(95),
+                            });
+                            match cache.store(&job.hash, &stems) {
+                                Ok(_) => {
+                                    let _ = ev_tx.send(RemoteEvent::Done {
+                                        track: job.track,
+                                        hash: job.hash,
+                                    });
+                                }
+                                Err(e) => {
+                                    let _ = ev_tx.send(RemoteEvent::Failed {
+                                        track: job.track,
+                                        error: e.to_string(),
+                                    });
+                                }
+                            }
+                        }
+                        Err(error) => {
+                            let _ = ev_tx.send(RemoteEvent::Failed {
+                                track: job.track,
+                                error,
+                            });
+                        }
+                    }
+                }
+            });
+        Self {
+            tx: job_tx,
+            rx: ev_rx,
+            batch_gen,
+        }
+    }
+
+    fn enqueue(&self, mut job: RemoteJob) {
+        job.batch_gen = self.batch_gen.load(Ordering::Relaxed);
+        let _ = self.tx.send(job);
+    }
+
+    fn cancel_all(&self) {
+        self.batch_gen.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
 #[derive(Default)]
 struct Batch {
     #[cfg(feature = "separation")]
     worker: Option<od_stems::StemWorker>,
+    remote: Option<RemoteWorker>,
     queued: Vec<TrackId>,
     count: BatchCount,
     last_error: String,
@@ -237,50 +356,132 @@ pub(crate) fn separate_selected(app: &App) {
     separate(app, &ids);
 }
 
-#[cfg(not(feature = "separation"))]
-pub(crate) fn separate(app: &App, _ids: &[TrackId]) {
-    app.status("This build separates no stems (feature separation)");
-}
-
 /// Stops the running and queued batch (the model is about to go).
 pub(crate) fn cancel_all() {
-    #[cfg(feature = "separation")]
     BATCH.with(|b| {
-        if let Some(w) = &b.borrow().worker {
+        let b = b.borrow();
+        #[cfg(feature = "separation")]
+        if let Some(w) = &b.worker {
             w.cancel_all();
+        }
+        if let Some(r) = &b.remote {
+            r.cancel_all();
         }
     });
 }
 
 /// Queues `ids` (tracks already queued are skipped).
-#[cfg(feature = "separation")]
+///
+/// When Preferences → ANALYSIS → Stems Engine is set to `REMOTE (GPU)` with a
+/// configured URL, jobs run on the remote GPU endpoint (bypassing local model
+/// download and ignoring playback pause). Otherwise the local CPU ONNX engine
+/// is used unchanged.
 pub(crate) fn separate(app: &App, ids: &[TrackId]) {
     if ids.is_empty() {
         app.status("Select the tracks to separate first");
         return;
     }
-    if app.state.borrow().config.lite {
+    let (lite, remote_selected, remote_url) = {
+        let st = app.state.borrow();
+        (
+            st.config.lite,
+            st.settings.analysis.remote_stems_selected(),
+            st.settings.analysis.stems_remote_url.trim().to_string(),
+        )
+    };
+    if lite {
         app.status("Stems are separated on a desktop computer; the stick brings them along");
         return;
     }
-    // The model comes first; the tracks wait for it (nothing downloads
-    // until the user has been asked, see stems_model.rs).
-    if !crate::stems_model::request(app, ids) {
+    if remote_selected {
+        if remote_url.is_empty() {
+            app.status("Configure a Remote Stems URL in Preferences → ANALYSIS first");
+            return;
+        }
+        separate_remote(app, ids, &remote_url);
         return;
     }
-    let jobs: Vec<od_stems::StemJob> = {
+    #[cfg(not(feature = "separation"))]
+    {
+        app.status("This build separates no local stems (feature separation)");
+    }
+    #[cfg(feature = "separation")]
+    {
+        // The model comes first; the tracks wait for it (nothing downloads
+        // until the user has been asked, see stems_model.rs).
+        if !crate::stems_model::request(app, ids) {
+            return;
+        }
+        let jobs: Vec<od_stems::StemJob> = {
+            let st = app.state.borrow();
+            ids.iter()
+                .filter_map(|id| st.lib.track(*id).ok())
+                .map(|t| od_stems::StemJob {
+                    track: t.id,
+                    path: t.path.clone(),
+                    hash: t.content_hash.clone(),
+                })
+                .collect()
+        };
+        // Already separated: nothing to queue (the column shows READY).
+        let jobs: Vec<od_stems::StemJob> = {
+            let cache = app.decks.borrow().stem_cache();
+            jobs.into_iter().filter(|j| !cached(&cache, &j.hash)).collect()
+        };
+        if jobs.is_empty() {
+            app.status(od_i18n::tr("Every track here has its stems already"));
+            return;
+        }
+        BATCH.with(|b| {
+            let mut b = b.borrow_mut();
+            if b.count.finished() {
+                b.count = BatchCount::default();
+                b.queued.clear();
+                b.finished.clear();
+                b.failed.clear();
+            }
+            b.dirty = true;
+            let b = &mut *b;
+            let worker = b.worker.get_or_insert_with(|| {
+                let w = od_stems::StemWorker::spawn(
+                    od_stems::StemCache::open_default(),
+                    od_stems::StemWorkerOptions::default(),
+                );
+                w.set_paused(PAUSED.with(|p| p.get()));
+                w
+            });
+            let mut added = Vec::new();
+            for j in jobs {
+                if !b.queued.contains(&j.track) {
+                    added.push(j.track);
+                    worker.enqueue(j);
+                }
+            }
+            b.count.total += added.len();
+            b.queued.extend(added);
+        });
+        app.status(count().message(""));
+        start_polling(app);
+    }
+}
+
+fn separate_remote(app: &App, ids: &[TrackId], remote_url: &str) {
+    let token = crate::stems_remote::load_token();
+    let jobs: Vec<RemoteJob> = {
         let st = app.state.borrow();
         ids.iter()
             .filter_map(|id| st.lib.track(*id).ok())
-            .map(|t| od_stems::StemJob {
+            .map(|t| RemoteJob {
                 track: t.id,
                 path: t.path.clone(),
                 hash: t.content_hash.clone(),
+                url: remote_url.to_string(),
+                token: token.clone(),
+                batch_gen: 0,
             })
             .collect()
     };
-    // Already separated: nothing to queue (the column shows READY).
-    let jobs: Vec<od_stems::StemJob> = {
+    let jobs: Vec<RemoteJob> = {
         let cache = app.decks.borrow().stem_cache();
         jobs.into_iter().filter(|j| !cached(&cache, &j.hash)).collect()
     };
@@ -298,19 +499,14 @@ pub(crate) fn separate(app: &App, ids: &[TrackId]) {
         }
         b.dirty = true;
         let b = &mut *b;
-        let worker = b.worker.get_or_insert_with(|| {
-            let w = od_stems::StemWorker::spawn(
-                od_stems::StemCache::open_default(),
-                od_stems::StemWorkerOptions::default(),
-            );
-            w.set_paused(PAUSED.with(|p| p.get()));
-            w
-        });
+        let remote = b
+            .remote
+            .get_or_insert_with(|| RemoteWorker::spawn(od_stems::StemCache::open_default()));
         let mut added = Vec::new();
         for j in jobs {
             if !b.queued.contains(&j.track) {
                 added.push(j.track);
-                worker.enqueue(j);
+                remote.enqueue(j);
             }
         }
         b.count.total += added.len();
@@ -320,7 +516,6 @@ pub(crate) fn separate(app: &App, ids: &[TrackId]) {
     start_polling(app);
 }
 
-#[cfg(feature = "separation")]
 fn start_polling(app: &App) {
     let ui = slint::ComponentHandle::as_weak(&app.ui);
     TIMER.with(|t| {
@@ -344,24 +539,71 @@ fn start_polling(app: &App) {
     });
 }
 
-/// Takes the worker's events: (changed, status message, batch finished).
-#[cfg(feature = "separation")]
+/// Takes worker events (local and/or remote): (changed, status message, batch finished).
 fn poll() -> (bool, String, bool) {
-    use od_stems::StemEvent;
     BATCH.with(|b| {
         let mut b = b.borrow_mut();
-        let events: Vec<StemEvent> = b
-            .worker
-            .as_ref()
-            .map(|w| w.events().try_iter().collect())
-            .unwrap_or_default();
         let mut changed = false;
-        for e in events {
-            if !matches!(e, StemEvent::ModelDownload { .. }) {
-                b.dirty = true;
+
+        #[cfg(feature = "separation")]
+        {
+            use od_stems::StemEvent;
+            let events: Vec<StemEvent> = b
+                .worker
+                .as_ref()
+                .map(|w| w.events().try_iter().collect())
+                .unwrap_or_default();
+            for e in events {
+                if !matches!(e, StemEvent::ModelDownload { .. }) {
+                    b.dirty = true;
+                }
+                match e {
+                    StemEvent::Done { track, hash, .. }
+                    | StemEvent::AlreadyCached { track, hash } => {
+                        b.count.done += 1;
+                        b.finished.insert(track);
+                        b.fresh.push(track);
+                        b.running = None;
+                        CACHED.with(|c| c.borrow_mut().insert(hash.0.clone(), true));
+                        changed = true;
+                    }
+                    StemEvent::Failed { error, track } => {
+                        b.count.failed += 1;
+                        b.failed.insert(track);
+                        b.running = None;
+                        b.last_error = error;
+                        changed = true;
+                    }
+                    StemEvent::Cancelled { track } => {
+                        b.count.failed += 1;
+                        b.failed.insert(track);
+                        b.running = None;
+                        changed = true;
+                    }
+                    StemEvent::ModelDamaged { track } => {
+                        b.count.failed += 1;
+                        b.failed.insert(track);
+                        b.running = None;
+                        b.last_error = od_i18n::tr("The stem model is damaged").to_string();
+                        b.damaged = true;
+                        changed = true;
+                    }
+                    StemEvent::Started { track } => b.running = Some((track, 0.0)),
+                    StemEvent::Progress { track, fraction } => b.running = Some((track, fraction)),
+                    StemEvent::ModelDownload { .. } => {}
+                }
             }
+        }
+
+        let remote_events: Vec<RemoteEvent> = b
+            .remote
+            .as_ref()
+            .map(|r| r.rx.try_iter().collect())
+            .unwrap_or_default();
+        for e in remote_events {
+            b.dirty = true;
             match e {
-                StemEvent::Done { track, hash, .. } | StemEvent::AlreadyCached { track, hash } => {
+                RemoteEvent::Done { track, hash } | RemoteEvent::AlreadyCached { track, hash } => {
                     b.count.done += 1;
                     b.finished.insert(track);
                     b.fresh.push(track);
@@ -369,32 +611,29 @@ fn poll() -> (bool, String, bool) {
                     CACHED.with(|c| c.borrow_mut().insert(hash.0.clone(), true));
                     changed = true;
                 }
-                StemEvent::Failed { error, track } => {
+                RemoteEvent::Failed { track, error } => {
                     b.count.failed += 1;
                     b.failed.insert(track);
                     b.running = None;
                     b.last_error = error;
                     changed = true;
                 }
-                StemEvent::Cancelled { track } => {
+                RemoteEvent::Cancelled { track } => {
                     b.count.failed += 1;
                     b.failed.insert(track);
                     b.running = None;
                     changed = true;
                 }
-                StemEvent::ModelDamaged { track } => {
-                    b.count.failed += 1;
-                    b.failed.insert(track);
-                    b.running = None;
-                    b.last_error = od_i18n::tr("The stem model is damaged").to_string();
-                    b.damaged = true;
+                RemoteEvent::Started { track } => {
+                    b.running = Some((track, crate::stems_remote::pct_fraction(5)));
                     changed = true;
                 }
-                StemEvent::Started { track } => b.running = Some((track, 0.0)),
-                StemEvent::Progress { track, fraction } => b.running = Some((track, fraction)),
-                StemEvent::ModelDownload { .. } => {}
+                RemoteEvent::Progress { track, fraction } => {
+                    b.running = Some((track, fraction));
+                }
             }
         }
+
         let msg = b.count.message(&b.last_error);
         (changed, msg, b.count.finished())
     })

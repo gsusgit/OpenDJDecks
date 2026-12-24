@@ -1024,13 +1024,33 @@ pub(crate) fn midi_act(app: &Rc<App>, what: &str) {
     refresh(app);
 }
 
-/// Analysis > Stems: the model's state, in the words the buttons follow.
+/// Analysis > Stems: the local model state and remote GPU configuration.
 pub(crate) fn refresh_stems(app: &App) {
     let view = crate::stems_model::current_prefs_view(app);
+    let (remote_selected, remote_url) = {
+        let st = app.state.borrow();
+        (
+            st.settings.analysis.remote_stems_selected(),
+            st.settings.analysis.stems_remote_url.clone(),
+        )
+    };
+    let has_token = crate::stems_remote::has_token();
+    let (remote_state, remote_status) = if remote_url.trim().is_empty() {
+        ("needs-setup", od_i18n::tr("Enter a Remote Stems URL and click SAVE"))
+    } else if !has_token {
+        ("needs-setup", od_i18n::tr("URL saved — enter token or click TEST"))
+    } else {
+        ("idle", od_i18n::tr("Configured — click TEST to verify connection"))
+    };
     with_window(app, |w| {
         w.set_stems_state(view.state.into());
         w.set_stems_status(view.text.into());
         w.set_stems_help(view.help);
+        w.set_stems_backend(if remote_selected { 1 } else { 0 });
+        w.set_stems_remote_url(remote_url.into());
+        w.set_stems_remote_has_token(has_token);
+        w.set_stems_remote_state(remote_state.into());
+        w.set_stems_remote_status(remote_status.into());
     });
 }
 
@@ -1972,6 +1992,11 @@ fn choose(app: &App, key: &str, i: i32) {
             drop(p);
             refresh(app);
         }
+        "stems.backend" => {
+            change(app, |s| {
+                s.analysis.stems_backend = if i == 1 { "remote" } else { "local" }.to_string();
+            });
+        }
         "tags.provider" => {
             if let Some(&prov) = crate::tag_cleaner::provider::AI_PROVIDERS.get(i) {
                 change(app, |s| s.tag_cleaner.ai_provider = prov.to_string());
@@ -2048,6 +2073,7 @@ fn text(app: &App, key: &str, v: &str) {
     match key {
         "rec.pattern" => change(app, |s| s.recording.name_pattern = v.to_string()),
         "tags.model" => change(app, |s| s.tag_cleaner.ai_model = v.trim().to_string()),
+        "stems.remote-url" => change(app, |s| s.analysis.stems_remote_url = v.trim().to_string()),
         "tags.base-url" => change(app, |s| s.tag_cleaner.custom_base_url = v.trim().to_string()),
         _ => tracing::warn!(key, "unknown text setting"),
     }
@@ -2198,6 +2224,47 @@ fn act(app: &App, what: &str) {
         "stems.remove" => crate::stems_model::act(app, "remove"),
         "stems.cancel" => crate::stems_model::act(app, "cancel"),
         "stems.help" => crate::stems_model::act(app, "help"),
+        "stems.clear-remote-token" => {
+            if let Err(e) = crate::stems_remote::clear_token() {
+                tracing::warn!(error = %e, "failed to clear remote stems token");
+            }
+            refresh_stems(app);
+        }
+        "stems.test-remote" => {
+            let url = app
+                .state
+                .borrow()
+                .settings
+                .analysis
+                .stems_remote_url
+                .trim()
+                .to_string();
+            let token = crate::stems_remote::load_token();
+            let weak = app.prefs.borrow().window.as_ref().map(|w| w.as_weak());
+            with_window(app, |w| {
+                w.set_stems_remote_state("idle".into());
+                w.set_stems_remote_status(od_i18n::tr("Testing connection …").into());
+            });
+            if let Some(weak) = weak {
+                std::thread::spawn(move || {
+                    let res = crate::stems_remote::test_connection(&url, &token);
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(w) = weak.upgrade() {
+                            match res {
+                                Ok(msg) => {
+                                    w.set_stems_remote_state("ready".into());
+                                    w.set_stems_remote_status(msg.into());
+                                }
+                                Err(err) => {
+                                    w.set_stems_remote_state("error".into());
+                                    w.set_stems_remote_status(err.into());
+                                }
+                            }
+                        }
+                    });
+                });
+            }
+        }
         "import.settings" => crate::import::pick_and_import_settings(app),
         "keys.reset-all" => {
             {
@@ -2344,6 +2411,15 @@ fn wire_window(app: &Rc<App>, w: &PreferencesWindow) {
             }
         }
         refresh_tag_cleaner(&a);
+    }));
+    w.on_stems_save_remote_token(handler!(app, |a, t: SharedString| {
+        let trimmed = t.trim().to_string();
+        if !trimmed.is_empty() {
+            if let Err(e) = crate::stems_remote::save_token(&trimmed) {
+                tracing::warn!(error = %e, "failed to save remote stems token");
+            }
+        }
+        refresh_stems(&a);
     }));
     w.on_soulseek_check(handler!(app, |a| crate::soulseek::connect(&a, true)));
     w.on_soulseek_set_socket(handler!(app, |a, t: SharedString| {

@@ -89,6 +89,7 @@ mod state;
 mod stem_mix;
 mod stems_batch;
 mod stems_model;
+mod stems_remote;
 mod tag_cleaner;
 mod touch;
 mod track_edit;

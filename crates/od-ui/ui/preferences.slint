@@ -632,6 +632,11 @@ export component PreferencesWindow inherits Window {
     in property <string> stems-state: "missing";
     in property <string> stems-status;
     in property <bool> stems-help;
+    in property <int> stems-backend: 0;
+    in property <string> stems-remote-url;
+    in property <bool> stems-remote-has-token;
+    in property <string> stems-remote-state: "idle";
+    in property <string> stems-remote-status;
 
     // Soulseek: the local soulseek-rs daemon (its state and its settings).
     in property <string> soulseek-state: "unknown";
@@ -703,6 +708,8 @@ export component PreferencesWindow inherits Window {
     // AI & Tags page: secret credentials saved to the 0600 file and cleared from the field.
     callback tag-save-api-key(string);
     callback tag-save-discogs-token(string);
+    // Analysis > Stems (remote GPU): bearer token saved to the 0600 file and cleared from the field.
+    callback stems-save-remote-token(string);
     // A typed setting by key ("rec.pattern"), on Return.
     callback text(string, string);
     callback search-keys(string);
@@ -943,21 +950,111 @@ export component PreferencesWindow inherits Window {
                         Row { label: @tr("Cue points"); Switch { accessible-id: "prefs.analysis.auto-cues"; label: @tr("Set cues like my other tracks"); on: root.auto-cues; toggled(v) => { root.flag("analysis.auto-cues", v); } } }
                         Note { text: @tr("Learns where you put hot cues and memory cues — by bars from the first downbeat, the phrases and the end — and places them, with their names and colours, on newly analysed tracks that have no cues. Each placement is one undo step. The row menu offers it for any selected track."); }
                         Note { text: @tr("Changes apply to tracks analysed from now on. Use ANALYSE in the player to analyse a track again."); }
-                        if root.stems-state != "unsupported": Heading { text: @tr("Stems"); }
-                        if root.stems-state != "unsupported": Row {
+                        Heading { text: @tr("Stems"); }
+                        Row {
+                            label: @tr("Engine");
+                            Choice {
+                                name: @tr("Stems engine");
+                                accessible-id: "prefs.analysis.stems-backend";
+                                options: [@tr("LOCAL (CPU)"), @tr("REMOTE (GPU)")];
+                                selected: root.stems-backend;
+                                picked(i) => { root.choose("stems.backend", i); }
+                            }
+                        }
+                        if root.stems-backend == 0 && root.stems-state != "unsupported": Row {
                             label: @tr("Separation model");
                             Text { accessible-id: "prefs.analysis.stems-status"; accessible-value: self.text; horizontal-stretch: 1; text: root.stems-status; font-family: Theme.family; font-size: Theme.control; color: Theme.bone-2; vertical-alignment: center; wrap: word-wrap; }
                             if root.stems-state == "missing" || root.stems-state == "partial": Button { a11y-label: "prefs.analysis.stems-download"; label: @tr("DOWNLOAD"); tone: Theme.live; tooltip: @tr("Download the stem model once (it stays on this computer)"); clicked => { root.act("stems.download"); } }
                             if root.stems-state == "downloading": Button { a11y-label: "prefs.analysis.stems-cancel"; label: @tr("CANCEL"); clicked => { root.act("stems.cancel"); } }
                             if root.stems-help: Button { a11y-label: "prefs.analysis.stems-help"; label: @tr("HELP"); tooltip: @tr("Open the guide section on fixing this"); clicked => { root.act("stems.help"); } }
                         }
-                        if root.stems-state == "partial" || root.stems-state == "installed" || root.stems-state == "damaged": Row {
+                        if root.stems-backend == 0 && (root.stems-state == "partial" || root.stems-state == "installed" || root.stems-state == "damaged"): Row {
                             label: @tr("Repair");
                             Rectangle { horizontal-stretch: 1; }
                             Button { a11y-label: "prefs.analysis.stems-redownload"; label: @tr("DELETE AND DOWNLOAD AGAIN"); tooltip: @tr("Delete the model and every leftover, then download it from the start"); clicked => { root.act("stems.redownload"); } }
                             Button { a11y-label: "prefs.analysis.stems-remove"; label: @tr("REMOVE MODEL"); tone: Theme.fault; tooltip: @tr("Delete the model from this computer (stems you already separated stay)"); clicked => { root.act("stems.remove"); } }
                         }
-                        if root.stems-state != "unsupported": Note { text: @tr("The model is downloaded once and stays on this computer; your music never leaves it. Removing the model does not remove stems you already separated."); }
+                        if root.stems-backend == 0 && root.stems-state != "unsupported": Note { text: @tr("The model is downloaded once and stays on this computer; your music never leaves it. Removing the model does not remove stems you already separated."); }
+                        if root.stems-backend == 1: Note { text: @tr("Deploy tools/modal_stems.py to your Modal account with STEMS_API_TOKEN, then paste the deployed URL and token below. Runs on remote GPU with 0% local CPU and stays active while playing."); }
+                        if root.stems-backend == 1: Row {
+                            label: @tr("Remote URL");
+                            HorizontalLayout {
+                                horizontal-stretch: 1;
+                                spacing: Theme.s2;
+                                stems-url := Field {
+                                    accessible-id: "prefs.analysis.stems-remote-url";
+                                    accessible-role: AccessibleRole.text-input;
+                                    accessible-value: self.text;
+                                    horizontal-stretch: 1; min-width: 160px; height: 28px;
+                                    text: root.stems-remote-url;
+                                    placeholder: @tr("Optional Modal / remote GPU endpoint URL");
+                                    tone: Theme.w546;
+                                    accepted(t) => { root.text("stems.remote-url", t); }
+                                }
+                                Button {
+                                    a11y-label: "prefs.analysis.stems-save-url";
+                                    label: @tr("SAVE");
+                                    tooltip: @tr("Save remote GPU stem-separation endpoint URL");
+                                    clicked => { root.text("stems.remote-url", stems-url.text); }
+                                }
+                            }
+                        }
+                        if root.stems-backend == 1: Row {
+                            label: @tr("Token");
+                            HorizontalLayout {
+                                horizontal-stretch: 1;
+                                spacing: Theme.s2;
+                                stems-tok := Field {
+                                    accessible-id: "prefs.analysis.stems-remote-token";
+                                    accessible-role: AccessibleRole.text-input;
+                                    horizontal-stretch: 1; min-width: 160px; height: 28px;
+                                    placeholder: root.stems-remote-has-token ? @tr("Saved (enter new token to replace)") : @tr("Bearer token (STEMS_API_TOKEN)");
+                                    tone: Theme.w546;
+                                    accepted(t) => { root.stems-save-remote-token(t); stems-tok.text = ""; }
+                                }
+                                Button {
+                                    a11y-label: "prefs.analysis.stems-save-token";
+                                    label: @tr("SAVE");
+                                    tooltip: @tr("Save bearer token in private 0600 credentials file");
+                                    clicked => { root.stems-save-remote-token(stems-tok.text); stems-tok.text = ""; }
+                                }
+                                if root.stems-remote-has-token: Button {
+                                    a11y-label: "prefs.analysis.stems-clear-token";
+                                    label: @tr("CLEAR");
+                                    tone: Theme.fault;
+                                    tooltip: @tr("Remove saved remote stems bearer token");
+                                    clicked => { root.act("stems.clear-remote-token"); }
+                                }
+                            }
+                        }
+                        if root.stems-backend == 1: Row {
+                            label: @tr("Status");
+                            HorizontalLayout {
+                                horizontal-stretch: 1;
+                                spacing: Theme.s2;
+                                Text {
+                                    accessible-id: "prefs.analysis.stems-remote-status";
+                                    accessible-role: AccessibleRole.text;
+                                    accessible-value: self.text;
+                                    horizontal-stretch: 1;
+                                    min-width: 0px;
+                                    text: root.stems-remote-status;
+                                    font-family: Theme.family; font-size: Theme.control;
+                                    color: root.stems-remote-state == "ready" ? Theme.live
+                                        : root.stems-remote-state == "needs-setup" ? Theme.attention
+                                        : root.stems-remote-state == "error" ? Theme.fault : Theme.bone-2;
+                                    vertical-alignment: center;
+                                    wrap: word-wrap;
+                                }
+                                Button {
+                                    a11y-label: "prefs.analysis.stems-test-remote";
+                                    label: @tr("TEST");
+                                    tone: Theme.live;
+                                    tooltip: @tr("Check connectivity and token against the remote health endpoint");
+                                    clicked => { root.act("stems.test-remote"); }
+                                }
+                            }
+                        }
 
                         Heading { text: @tr("AI Provider"); }
                         Row {
