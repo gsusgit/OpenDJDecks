@@ -151,8 +151,6 @@ export struct TrackRow {
     played-at: string,
     // [29] Tagged do not play.
     dnp: bool,
-    // Track colour tag (transparent when none).
-    tag-color: color,
     // Optional columns (browser::columns).
     label: string,
     comment: string,
@@ -160,7 +158,6 @@ export struct TrackRow {
     date-added: string,
     plays: string,
     bitrate: string,
-    user-tag: string,
     // MATCH column: fit with the reference track (master deck, else a
     // playing deck, else the selected track), 0..3 segments; -1 = none.
     match-score: int,
@@ -210,8 +207,6 @@ export struct FilterView {
     bpm-max: string,
     // Minimum stars, 0 = any.
     rating: int,
-    // "Category: Value" or "" for any.
-    user-tag: string,
     // Key compatible with the master deck.
     key-match: bool,
     // [63] Only tracks not played tonight.
@@ -226,21 +221,47 @@ export struct FilterView {
 
 
 
-// A tag value in the Tags panel; `on` = every selected track has it.
-export struct UserTagChip {
-    category: string,
-    value: string,
-    count: int,
-    on: bool,
-    // First value of its category (draws the category caption).
-    first: bool,
-}
-
-// The cover of the track in the Prepare player (a thumbnail decoded from the
-// file's tags, only while a Prepare layout with a player is on screen).
+// Track info beside the list, and the cover shown in the Prepare player.
 export struct TrackInfo {
+    has-track: bool,
+    read-only: bool,
+    title: string,
+    artist: string,
+    album: string,
+    genre: string,
+    label: string,
+    remixer: string,
+    composer: string,
+    year: string,
+    comment: string,
+    bpm: string,
+    key: string,
+    time: string,
+    path: string,
+    added: string,
+    plays: string,
+    // File details: format, size, sample rate, bit rate.
+    file-type: string,
+    size: string,
+    sample-rate: string,
+    bitrate: string,
+    // Cover art from the file's tags (thumbnail).
     has-artwork: bool,
     artwork: image,
+    // [63] Tracks selected: above one, an edit goes to all of them, and a
+    // field whose values differ shows empty with MIXED.
+    count: int,
+    mixed-title: bool,
+    mixed-artist: bool,
+    mixed-album: bool,
+    mixed-genre: bool,
+    mixed-label: bool,
+    mixed-remixer: bool,
+    mixed-composer: bool,
+    mixed-year: bool,
+    mixed-comment: bool,
+    // [29] Every selected track is tagged do not play.
+    dnp: bool,
 }
 
 // A playlist / set the row context menu can add tracks to.
@@ -725,7 +746,7 @@ export global DeckGrid {
 
 // EDIT IN PREPARE: from a Perform deck to its track in the Prepare player,
 // with the editor for what you want to fix, and back to where you were.
-// Targets: "phrases", "grid", "cues", "key", "gain", "stems".
+// Targets: "phrases", "grid", "cues", "key", "gain", "info", "stems".
 // Quick fixes in place: "beat-earlier", "beat-later" (the downbeat one
 // beat), "phrase-earlier", "phrase-later" (the phrase boundary under the
 // playhead one bar), "key-alt" (the likely other key).

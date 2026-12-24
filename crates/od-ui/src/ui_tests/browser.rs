@@ -161,57 +161,6 @@ fn filter_bar_narrows_the_list() {
     assert!(!ui.has("browser.filter.rating3"));
 }
 
-/// Tags panel: typing "Mood: Peak" tags the selected track (undoable,
-/// shown in the TAGS column and offered by the filter); clicking the value
-/// untags it.
-#[test]
-fn user_tag_panel_tags_tracks() {
-    let ui = Ui::open((1440, 900));
-    let (id, title) = ui.fx.tracks[0].clone();
-    ui.click_el(&row(&ui, &title));
-    ui.app.ui.invoke_menu_action("view.panel.user-tag".into());
-    assert!(
-        ui.wait_until(5.0, |u| u.has("user_tag.add")),
-        "Tags panel open"
-    );
-    ui.click("user_tag.add");
-    ui.type_text("Mood: Peak");
-    ui.key(Key::Return);
-    let peak = od_library::UserTag::new("Mood", "Peak");
-    assert!(
-        ui.wait_until(5.0, |u| u.fx.lib().user_tags(id).unwrap() == [peak.clone()]),
-        "tag stored"
-    );
-    let shown = ui
-        .app
-        .ui
-        .get_tracks()
-        .iter()
-        .find(|r| r.title == title.as_str())
-        .map(|r| r.user_tag.to_string());
-    assert_eq!(shown.as_deref(), Some("Peak"), "TAGS cell value");
-    assert!(
-        ui.app
-            .ui
-            .get_user_tag_options()
-            .iter()
-            .any(|o| o == "Mood: Peak"),
-        "offered by the filter"
-    );
-    assert!(
-        ui.app
-            .ui
-            .get_user_tag_chips()
-            .iter()
-            .any(|c| c.value == "Peak" && c.on)
-    );
-    ui.click("user_tag.value0");
-    assert!(
-        ui.wait_until(5.0, |u| u.fx.lib().user_tags(id).unwrap().is_empty()),
-        "untagged"
-    );
-}
-
 /// Tag list: + collects the selected track, the list shows it, Delete
 /// removes it again, SAVE AS PLAYLIST makes a playlist of it.
 #[test]

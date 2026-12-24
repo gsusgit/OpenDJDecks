@@ -3240,6 +3240,33 @@ pub(crate) fn follow_grid(app: &App, id: TrackId, grid: &Beatgrid) {
 /// show read the new data from the next frame on. Decks playing from a
 /// stick keep the stick's data; the grid of an EDIT GRID session is the
 /// session's until DONE.
+/// Refreshes the cached cover art on any deck currently holding `track`.
+pub(crate) fn refresh_artwork(app: &App, track: TrackId) {
+    if app.decks.borrow().loaded_from_stick {
+        return;
+    }
+    let scale = app.ui.window().scale_factor();
+    let art = app
+        .state
+        .borrow()
+        .lib
+        .artwork(track)
+        .ok()
+        .flatten()
+        .and_then(|(data, _)| render::artwork_thumbnail(&data, (72.0 * scale) as u32));
+    let mut guard = app.decks.borrow_mut();
+    let dk = &mut *guard;
+    for d in 0..DECKS {
+        if let Some(m) = dk.loaded[d].as_mut()
+            && m.id == track
+        {
+            m.artwork = art.clone();
+            dk.views.lanes[d].track = None;
+            dk.views.lanes[d].fields = None;
+        }
+    }
+}
+
 pub(crate) fn follow_library(app: &App) {
     if app.decks.borrow().loaded_from_stick {
         return;

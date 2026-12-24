@@ -271,6 +271,7 @@ fn source_rail_switches_sources() {
     let order = [
         "collection",
         "playlists",
+        "queue",
         "explorer",
         "histories",
     ];
@@ -776,11 +777,11 @@ fn controller_back_reaches_the_rail_of_sources() {
     turn(-5);
     assert_eq!(ui.value("browser.rail.collection"), "controller");
     turn(20);
-    assert_eq!(ui.app.ui.get_browse_rail(), 7);
+    assert_eq!(ui.app.ui.get_browse_rail(), 8);
     assert_eq!(ui.value("browser.rail.spotify"), "controller");
     turn(-4);
     assert_eq!(ui.value("browser.rail.histories"), "controller");
-    turn(-2);
+    turn(-3);
     assert_eq!(ui.value("browser.rail.playlists"), "controller");
     // LOAD goes in at the source's first entry.
     crate::controller::handle_action(

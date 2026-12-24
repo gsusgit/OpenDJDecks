@@ -365,12 +365,7 @@ impl AppState {
             .iter()
             .map(|(i, _)| &base.rows[*i])
             .filter(|t| {
-                !b.filter.active()
-                    || b.filter.matches(
-                        t,
-                        b.user_tags.get(&t.id).map(Vec::as_slice).unwrap_or(&[]),
-                        b.reference.as_ref(),
-                    )
+                !b.filter.active() || b.filter.matches(t, b.reference.as_ref())
             })
             .filter(|t| !(b.filter.unplayed && !self.read_only() && b.played_tonight.contains(&t.id)))
             .cloned()
@@ -439,13 +434,7 @@ impl AppState {
             super::fuzzy::filter_rank(&mut rows, &super::fuzzy::Query::new(&b.search), ranked);
         }
         if b.filter.active() {
-            rows.retain(|t| {
-                b.filter.matches(
-                    t,
-                    b.user_tags.get(&t.id).map(Vec::as_slice).unwrap_or(&[]),
-                    b.reference.as_ref(),
-                )
-            });
+            rows.retain(|t| b.filter.matches(t, b.reference.as_ref()));
         }
         if b.filter.unplayed && !self.read_only() {
             rows.retain(|t| !b.played_tonight.contains(&t.id));
@@ -500,14 +489,12 @@ pub(crate) fn same_row(a: &TrackRow, b: &TrackRow) -> bool {
         && a.played == b.played
         && a.played_at == b.played_at
         && a.dnp == b.dnp
-        && a.tag_color == b.tag_color
         && a.label == b.label
         && a.comment == b.comment
         && a.year == b.year
         && a.date_added == b.date_added
         && a.plays == b.plays
         && a.bitrate == b.bitrate
-        && a.user_tag == b.user_tag
         && a.match_score == b.match_score
         && a.match_tip == b.match_tip
         && a.stems == b.stems
@@ -544,7 +531,6 @@ impl TrackRowView {
             t.tags.rating as i32,
             t.analysis_version >= od_analysis::ANALYSIS_VERSION,
             t.missing,
-            t.tags.color,
             t.tags.label.clone(),
             t.tags.comment.clone(),
             t.tags.year.map(|y| y.to_string()).unwrap_or_default(),
@@ -555,11 +541,6 @@ impl TrackRowView {
                 .map(bitrate_text)
                 .unwrap_or_default(),
             user_tags.iter().any(od_library::UserTag::is_do_not_play),
-            user_tags
-                .iter()
-                .map(|m| m.value.as_str())
-                .collect::<Vec<_>>()
-                .join(", "),
         )
     }
 
@@ -580,7 +561,6 @@ impl TrackRowView {
             f.rating as i32,
             f.analysed,
             f.missing,
-            f.color,
             f.label.clone(),
             f.comment.clone(),
             if f.year > 0 {
@@ -595,9 +575,8 @@ impl TrackRowView {
             } else {
                 String::new()
             },
-            // Folders carry no user tags: never "do not play", empty tag.
+            // Folders carry no user tags: never "do not play".
             false,
-            String::new(),
         )
     }
 
@@ -613,7 +592,6 @@ impl TrackRowView {
         rating: i32,
         analysed: bool,
         missing: bool,
-        color: Option<od_core::CueColor>,
         label: String,
         comment: String,
         year: String,
@@ -621,7 +599,6 @@ impl TrackRowView {
         plays: String,
         bitrate: String,
         dnp: bool,
-        user_tag: String,
     ) -> TrackRow {
         TrackRow {
             preview: self.preview,
@@ -646,16 +623,12 @@ impl TrackRowView {
             note: SharedString::new(),
             deck: self.deck,
             dnp,
-            tag_color: color
-                .map(|c| slint::Color::from_rgb_u8(c.r, c.g, c.b))
-                .unwrap_or(slint::Color::from_argb_u8(0, 0, 0, 0)),
             label: label.into(),
             comment: comment.into(),
             year: year.into(),
             date_added: date_added.into(),
             plays: plays.into(),
             bitrate: bitrate.into(),
-            user_tag: user_tag.into(),
             ..Default::default()
         }
     }

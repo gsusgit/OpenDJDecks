@@ -753,13 +753,13 @@ fn build() -> Vec<Action> {
         &["Alt+8"],
     );
     b.add_split(
-        "view.panel.user-tag",
-        "Show / hide Tags",
+        "view.panel.info",
+        "Show / hide the info panel",
         None,
         g,
         Global,
-        &["Mod+Alt+G"],
-        &["Alt+G"],
+        &["Mod+Alt+I"],
+        &["Alt+I"],
     );
     b.add_split(
         "view.panel.rec",

@@ -585,6 +585,7 @@ pub(crate) fn project(app: &App) {
     let g = app.ui.global::<crate::Queue>();
     let items = with(|s| s.items.clone());
     let next = next_playable(&items, |t| is_dnp(app, t));
+    let mut total_secs = 0.0_f64;
     let rows: Vec<QueueRow> = {
         let st = app.state.borrow();
         items
@@ -592,6 +593,9 @@ pub(crate) fn project(app: &App) {
             .enumerate()
             .map(|(i, it)| {
                 let t = it.track.and_then(|t| st.lib.track(t).ok());
+                if let Some(t) = &t {
+                    total_secs += t.duration;
+                }
                 let dnp = it.track.is_some_and(|t| {
                     st.lib
                         .user_tags(t)
@@ -626,6 +630,13 @@ pub(crate) fn project(app: &App) {
             .collect()
     };
     g.set_rows(model(rows));
+    g.set_total_time(
+        if total_secs > 0.0 {
+            format::time(total_secs).into()
+        } else {
+            SharedString::new()
+        },
+    );
     g.set_auto(with(|s| s.auto));
     let q = app.state.borrow().settings.queue.clone();
     g.set_mixes(model(
@@ -695,6 +706,43 @@ pub(crate) fn set_dnp(app: &App, on: bool) {
     project(app);
 }
 
+/// Returns the 0-based index of the first queued item pointing to `id`.
+pub(crate) fn position_of(id: TrackId) -> Option<usize> {
+    with(|s| s.items.iter().position(|it| it.track == Some(id)))
+}
+
+/// Returns the track at or after `idx` in the queue, falling back to the
+/// closest preceding matched track if `idx` is past the last matched item.
+pub(crate) fn next_track_from(idx: usize) -> Option<TrackId> {
+    with(|s| {
+        if s.items.is_empty() {
+            return None;
+        }
+        let start = idx.min(s.items.len());
+        s.items[start..]
+            .iter()
+            .find_map(|it| it.track)
+            .or_else(|| s.items[..start].iter().rev().find_map(|it| it.track))
+    })
+}
+
+/// Removes any queued items pointing to one of `ids` (e.g. after deleting tracks).
+pub(crate) fn remove_tracks(app: &App, ids: &[TrackId]) {
+    if ids.is_empty() {
+        return;
+    }
+    let changed = with(|s| {
+        let before = s.items.len();
+        s.items
+            .retain(|it| !it.track.is_some_and(|t| ids.contains(&t)));
+        s.items.len() != before
+    });
+    if changed {
+        save(app);
+        project(app);
+    }
+}
+
 pub(crate) fn wire(app: &Rc<App>) {
     load(app);
     let g = app.ui.global::<crate::Queue>();
@@ -704,6 +752,20 @@ pub(crate) fn wire(app: &Rc<App>) {
     }));
     g.on_load_next(handler!(app, |a| {
         load_next(&a);
+    }));
+    g.on_clear(handler!(app, |a| {
+        with(|s| s.items.clear());
+        save(&a);
+        project(&a);
+        a.status("Queue cleared");
+    }));
+    g.on_show_info(handler!(app, |a, i: i32| {
+        let track = with(|s| s.items.get(i.max(0) as usize).and_then(|it| it.track));
+        if let Some(id) = track {
+            a.state.borrow_mut().player.current = Some(id);
+            a.ui.set_info_open(true);
+            crate::browser::refresh_info(&a);
+        }
     }));
     g.on_remove(handler!(app, |a, i: i32| {
         with(|s| {

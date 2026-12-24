@@ -34,7 +34,6 @@ pub(crate) const MENU_ITEMS: &[(&str, &str)] = &[
     ("ctx.row.analyse", "Analyse"),
     ("ctx.row.analysis-lock", "Lock / unlock analysis"),
     ("ctx.row.add-to-playlist", "Add to playlist"),
-    ("ctx.row.add-to-tag-list", "Add to tag list"),
     ("ctx.row.reload-tag", "Reload tags from file"),
     ("ctx.row.export-track", "Export file…"),
     ("ctx.row.reset-play-count", "Reset play count"),
@@ -45,7 +44,6 @@ pub(crate) const MENU_ITEMS: &[(&str, &str)] = &[
     ("ctx.header.columns", "PREVIEW"),
     ("menu.view.full-screen", "Full Screen"),
     ("menu.view.layouts", "Prepare Layout"),
-    ("menu.view.user-tag", "Tags"),
 ];
 
 pub(crate) fn workspace_root() -> PathBuf {
@@ -215,9 +213,8 @@ pub(crate) fn open_view(ui: &Ui, view: &View, kiosk: bool) -> Result<(), String>
                     slint::ComponentHandle::global::<crate::RecEdit>(w).invoke_edit(rec);
                 }
                 "panel.queue" => {
-                    w.invoke_select_section("library".into());
                     super::dj_craft::fill_queue(ui);
-                    w.set_queue_open(true);
+                    w.invoke_select_section("queue".into());
                 }
                 _ => {
                     super::dj_craft::fake_emergency(ui, "done");
@@ -368,11 +365,26 @@ pub(crate) fn open_view(ui: &Ui, view: &View, kiosk: bool) -> Result<(), String>
             ui.app.refresh_library();
             w.invoke_select_node(set.0 as i32);
         }
-        // Library cleanup: the sidebar no longer has USB or Recordings, and the
-        // right-hand column (Similar, Info, Sub browser) is gone.
-        "browser.similar" | "browser.devices" | "browser.recordings" | "browser.info-panel"
-        | "browser.sub-browser" => {
+        // The Devices and Similar sources left the browser.
+        "browser.similar" | "browser.devices" | "browser.sub-browser" => {
             return Err("removed from the browser in the library cleanup".into());
+        }
+        "browser.recordings" => {
+            prepare_library();
+            ui.pump(200);
+            click_if("browser.rail.recordings");
+            if w.get_section() != "recordings" {
+                w.invoke_select_section("recordings".into());
+            }
+        }
+        "browser.info-panel" => {
+            prepare_library();
+            w.invoke_select_node(-1);
+            w.invoke_row_clicked(0, false, false);
+            w.set_info_open(true);
+            ui.pump(200);
+            // The file details of the INFO tab.
+            click_if("info.tab.info");
         }
         "ctx.track-row" => {
             prepare_library();

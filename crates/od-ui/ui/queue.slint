@@ -36,6 +36,8 @@ export global Queue {
     in property <bool> can-add;
     // A playable track waits and a deck is free (LOAD NEXT).
     in property <bool> can-load;
+    // Total duration of matched tracks in the queue ("" when empty).
+    in property <string> total-time;
     // "MIXING DECK 1 › DECK 2 · 16 BEATS" while auto-play mixes.
     in property <string> mixing;
     // The set alert: "" | "dead-air" | "dnp".
@@ -44,6 +46,8 @@ export global Queue {
     in property <string> alert-detail;
     callback add();
     callback load-next();
+    callback clear();
+    callback show-info(int);
     callback remove(int);
     // Moves row `i` by −1 (up) or +1 (down).
     callback move(int, int);
@@ -69,6 +73,13 @@ component QueueItem inherits Rectangle {
     height: 44px;
     // The mark: do not play struck red, a request sodium (dashed until a
     // track is behind it), else a quiet bone line; the next one is lit.
+    ContextMenuArea {
+        Menu {
+            MenuItem { title: @tr("Show info"); enabled: root.item.matched; activated => { Queue.show-info(root.index); } }
+            MenuSeparator { }
+            MenuItem { title: @tr("Remove from the queue"); activated => { Queue.remove(root.index); } }
+        }
+    }
     VLine {
         x: 2px; y: 7px; height: parent.height - 14px; weight: 2px;
         tone: root.item.dnp ? Theme.fault : root.item.request != "" ? Theme.attention : root.item.next ? Theme.live : Theme.bone-3;
@@ -126,76 +137,99 @@ component QueueItem inherits Rectangle {
     }
 }
 
-export component QueuePanel inherits Rectangle {
+export component QueuePage inherits Rectangle {
     accessible-id: "queue.panel"; accessible-role: groupbox;
-    background: Theme.ground-band; border-radius: Theme.r-panel;
-    width: 300px;
-    Flickable {
-        x: 1px; width: parent.width - 1px;
-        VerticalLayout {
-            padding: Theme.s4;
+    VerticalLayout {
+        spacing: Theme.s2;
+        // Control bar: count, total time, auto-play, load next, add, clear.
+        HorizontalLayout {
+            padding-left: Theme.s3;
+            padding-right: Theme.s3;
             spacing: Theme.s2;
-            alignment: start;
-            HorizontalLayout {
-                spacing: Theme.s2;
-                Caps { accessible-role: text; accessible-id: "queue.count"; accessible-value: Queue.rows.length; text: @tr("UP NEXT · {}", Queue.rows.length); color: Theme.bone-2; vertical-alignment: center; min-width: 0px; horizontal-stretch: 1; overflow: elide; }
-                // Auto-play: the queue plays on by itself, mixing over the
-                // chosen number of beats (CUT: at the end of the track).
-                PlateButton {
-                    accessible-id: "queue.auto";
-                    accessible-role: checkbox; accessible-checkable: true; accessible-checked: Queue.auto;
-                    horizontal-stretch: 0;
-                    compact: true; label: @tr("AUTO-PLAY"); tone: Theme.live;
-                    active: Queue.auto;
-                    tooltip: Queue.auto ? @tr("Stop playing the queue by itself") : @tr("Play the queue by itself, mixing each track into the next");
-                    clicked => { Queue.set-auto(!Queue.auto); }
-                }
-            }
-            HorizontalLayout {
-                spacing: Theme.key-gap;
-                alignment: start;
-                PlateButton {
-                    accessible-id: "queue.load-next";
-                    compact: true; label: @tr("LOAD NEXT"); tone: Theme.live;
-                    enabled: Queue.can-load;
-                    tooltip: @tr("Load the next track of the queue to a free deck");
-                    command: "queue.next";
-                    clicked => { Queue.load-next(); }
-                }
-                PlateButton {
-                    accessible-id: "queue.add";
-                    compact: true; label: @tr("ADD"); glyph: "plus";
-                    enabled: Queue.can-add;
-                    tooltip: @tr("Add the tracks selected in the browser to the queue");
-                    command: "queue.add";
-                    clicked => { Queue.add(); }
-                }
+            height: Theme.touch-mode ? 44px : 28px;
+            Caps {
+                accessible-role: text; accessible-id: "queue.count"; accessible-value: Queue.rows.length;
+                text: Queue.total-time != ""
+                    ? @tr("UP NEXT · {}", Queue.rows.length) + "  ·  " + Queue.total-time
+                    : @tr("UP NEXT · {}", Queue.rows.length);
+                color: Theme.bone-2;
+                font-size: Theme.control;
+                font-weight: Theme.weight-semi;
+                vertical-alignment: center;
+                min-width: 0px;
+                overflow: elide;
             }
             if Queue.mixing != "": Caps {
                 accessible-role: text; accessible-id: "queue.mixing"; accessible-value: self.text;
-                text: Queue.mixing; color: Theme.attention; overflow: elide;
+                text: Queue.mixing;
+                color: Theme.attention;
+                vertical-alignment: center;
+                min-width: 0px;
+                overflow: elide;
             }
+            Rectangle { horizontal-stretch: 1; min-width: 0px; }
+            // Auto-play: the queue plays on by itself, mixing over the
+            // chosen number of beats (CUT: at the end of the track).
+            PlateButton {
+                accessible-id: "queue.auto";
+                accessible-role: checkbox; accessible-checkable: true; accessible-checked: Queue.auto;
+                horizontal-stretch: 0;
+                compact: true; label: @tr("AUTO-PLAY"); tone: Theme.live;
+                active: Queue.auto;
+                tooltip: Queue.auto ? @tr("Stop playing the queue by itself") : @tr("Play the queue by itself, mixing each track into the next");
+                clicked => { Queue.set-auto(!Queue.auto); }
+            }
+            PlateButton {
+                accessible-id: "queue.load-next";
+                horizontal-stretch: 0;
+                compact: true; label: @tr("LOAD NEXT"); tone: Theme.live;
+                enabled: Queue.can-load;
+                tooltip: @tr("Load the next track of the queue to a free deck");
+                command: "queue.next";
+                clicked => { Queue.load-next(); }
+            }
+            PlateButton {
+                accessible-id: "queue.add";
+                horizontal-stretch: 0;
+                compact: true; label: @tr("ADD"); glyph: "plus";
+                enabled: Queue.can-add;
+                tooltip: @tr("Add the tracks selected in the browser to the queue");
+                command: "queue.add";
+                clicked => { Queue.add(); }
+            }
+            PlateButton {
+                accessible-id: "queue.clear";
+                horizontal-stretch: 0;
+                compact: true; label: @tr("CLEAR"); tone: Theme.fault;
+                enabled: Queue.rows.length > 0;
+                tooltip: @tr("Empty the queue");
+                clicked => { Queue.clear(); }
+            }
+        }
+        // Request input and auto-play / silence-warning settings.
+        HorizontalLayout {
+            padding-left: Theme.s3;
+            padding-right: Theme.s3;
+            spacing: Theme.s3;
             Field {
                 accessible-id: "queue.request";
+                horizontal-stretch: 1;
+                min-width: 160px;
                 height: Theme.touch-mode ? 44px : 28px;
                 placeholder: @tr("REQUEST: ARTIST, TITLE · RETURN");
                 tone: Theme.attention;
                 accepted(t) => { Queue.request(t); self.text = ""; }
             }
-            if Queue.rows.length == 0: Text {
-                text: @tr("Nothing queued. ADD takes the tracks selected in the browser; a request typed above is matched to the library.");
-                wrap: word-wrap;
-                font-family: Theme.family; font-size: Theme.control; color: Theme.bone-3;
-            }
-            for r[i] in Queue.rows: QueueItem { item: r; index: i; count: Queue.rows.length; }
-            HLine { tone: Theme.rule; }
+            VLine { width: 1px; tone: Theme.rule; }
             HorizontalLayout {
+                horizontal-stretch: 0;
                 spacing: Theme.s2;
-                Caps { text: @tr("MIX BEATS"); vertical-alignment: center; min-width: 0px; horizontal-stretch: 1; overflow: elide; }
+                Caps { text: @tr("MIX BEATS"); vertical-alignment: center; }
                 HorizontalLayout {
                     spacing: Theme.key-gap;
                     for m[i] in Queue.mixes: PlateButton {
                         accessible-id: "queue.mix\{i}";
+                        horizontal-stretch: 0;
                         compact: true; label: m;
                         selected: Queue.mix == i;
                         tooltip: i == 0 ? @tr("Auto-play cuts to the next track when one ends") : @tr("Auto-play mixes over {} beats", m);
@@ -203,19 +237,40 @@ export component QueuePanel inherits Rectangle {
                     }
                 }
             }
+            VLine { width: 1px; tone: Theme.rule; }
             HorizontalLayout {
+                horizontal-stretch: 0;
                 spacing: Theme.s2;
-                Caps { text: @tr("WARN BEFORE SILENCE"); vertical-alignment: center; min-width: 0px; horizontal-stretch: 1; overflow: elide; }
+                Caps { text: @tr("WARN BEFORE SILENCE"); vertical-alignment: center; }
                 HorizontalLayout {
                     spacing: Theme.key-gap;
                     for w[i] in Queue.warns: PlateButton {
                         accessible-id: "queue.warn\{i}";
+                        horizontal-stretch: 0;
                         compact: true; label: w;
                         selected: Queue.warn == i;
                         tooltip: @tr("Warn {} before the music runs out with nothing cued", w);
                         clicked => { Queue.set-warn(i); }
                     }
                 }
+            }
+        }
+        HLine { tone: Theme.rule; }
+        list := Flickable {
+            vertical-stretch: 1;
+            VerticalLayout {
+                width: list.width;
+                padding-left: Theme.s3;
+                padding-right: Theme.s3;
+                padding-bottom: Theme.s3;
+                spacing: Theme.s1;
+                alignment: start;
+                if Queue.rows.length == 0: Text {
+                    text: @tr("Nothing queued. ADD takes the tracks selected in the browser; a request typed above is matched to the library.");
+                    wrap: word-wrap;
+                    font-family: Theme.family; font-size: Theme.control; color: Theme.bone-3;
+                }
+                for r[i] in Queue.rows: QueueItem { item: r; index: i; count: Queue.rows.length; }
             }
         }
     }

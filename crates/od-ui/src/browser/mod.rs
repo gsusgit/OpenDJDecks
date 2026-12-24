@@ -8,6 +8,7 @@ pub(crate) mod flow;
 pub(crate) mod fuzzy;
 pub(crate) mod navigate;
 mod sources;
+mod track_ops;
 mod tracks;
 pub(crate) mod tree;
 
@@ -73,7 +74,7 @@ pub(crate) struct BrowserState {
     pub previews: HashMap<(bool, TrackId), slint::Image>,
     /// Cover thumbnails for the ARTWORK column (`None`: the track has none).
     pub artworks: HashMap<(bool, TrackId), Option<slint::Image>>,
-    /// A source outside the tree of lists (tag list, a history).
+    /// A source outside the tree of lists (tag list, similar, a history).
     pub special: Option<Special>,
     /// Quick filter and its reference track (master deck).
     pub filter: filter::Filter,
@@ -84,7 +85,7 @@ pub(crate) struct BrowserState {
     pub match_ref: Option<filter::Reference>,
     /// The tag list (holding area), stored in the library meta.
     pub tag_list: Vec<TrackId>,
-    /// Tag values of the source's tracks (column, filter, panel).
+    /// Tag values of the source's tracks (used for do-not-play).
     pub user_tags: HashMap<TrackId, Vec<UserTag>>,
     /// History sessions in sidebar order (of the shown year).
     pub histories: Vec<String>,
@@ -200,7 +201,7 @@ pub(crate) struct BrowserViews {
     /// while an edge is dragged.
     pub measured: std::cell::RefCell<std::collections::HashMap<String, f32>>,
     pub art: tracks::ArtLoader,
-    /// Decoded 264 px covers of the selected track (the Prepare players),
+    /// Decoded 264 px covers of the selected track (Info panel and players),
     /// most recent first, at most INFO_ART_CACHE: reselecting a track does not
     /// decode its cover again.
     pub info_art: std::cell::RefCell<Vec<InfoArt>>,
@@ -888,6 +889,21 @@ pub(crate) fn wire(app: &Rc<App>) {
             decks::load_selected_into_free_deck(&a);
         }
     }));
+    ui.on_info_edit(handler!(
+        app,
+        |a, field: SharedString, value: SharedString| {
+            let (field, value) = (field.to_string(), value.trim().to_string());
+            if field == "dnp" {
+                crate::queue::set_dnp(&a, !value.is_empty());
+                refresh_info(&a);
+                return;
+            }
+            edit_tags(&a, |t| set_tag_field(t, &field, &value), "Tags saved");
+        }
+    ));
+    ui.on_info_set_artwork(handler!(app, |a| track_ops::set_artwork_current(&a)));
+    ui.on_info_remove_artwork(handler!(app, |a| track_ops::remove_artwork_current(&a)));
+    ui.on_info_remove_track(handler!(app, |a| track_ops::remove_current_track(&a)));
     ui.on_row_rated(handler!(app, |a, i: i32, n: i32| {
         select_row(&a, i as usize, false, false);
         edit_tags(&a, |t| t.rating = menu_rating(n as i64), "Rating set");
@@ -1400,10 +1416,6 @@ fn row_menu(app: &App, i: usize, action: &str) {
                 app.after_edit(&format!("Added {} track(s) to {name}", ids.len()));
             }
         }
-        "color" => {
-            let color = menu_color(n);
-            edit_tags(app, |t| t.color = color, "Colour set");
-        }
         "rating" => edit_tags(app, |t| t.rating = menu_rating(n), "Rating set"),
         "analyse" => {
             if app.guard_read_only() {
@@ -1435,6 +1447,10 @@ fn row_menu(app: &App, i: usize, action: &str) {
             }
         }
         "remove" => remove_selected(app),
+        "delete-track" => {
+            let ids = app.state.borrow().selected_ids();
+            track_ops::remove_tracks_with_trash(app, ids);
+        }
         "import" => crate::explorer::import_selection(app),
         "analysis-lock" => {
             if app.guard_read_only() || app.guard_locked(crate::perform_lock::Blocked::Grid) {
@@ -1545,6 +1561,10 @@ fn row_menu(app: &App, i: usize, action: &str) {
         "memory-to-hot" => edit_selected_cues(app, "Memory cues made hot cues", memory_to_hot),
         "sort-hot" => edit_selected_cues(app, "Hot cues sorted by time", sort_hot_cues),
         "cues-like" => set_cues_like(app),
+        "info" => {
+            app.ui.set_info_open(true);
+            refresh_info(app);
+        }
         "taglist" => sources::add_selected_to_tag_list(app),
         "stems" => crate::stems_batch::separate_selected(app),
         "queue" => {
@@ -1703,16 +1723,26 @@ pub(crate) fn remember_recent_list(app: &App, node: NodeId) {
     );
 }
 
-/// Track colour for menu entry `n` (1..=8 the eight colour tags, else none).
-pub(crate) fn menu_color(n: i64) -> Option<od_core::CueColor> {
-    od_core::TRACK_COLORS
-        .get((n as usize).wrapping_sub(1))
-        .map(|(_, c)| *c)
-}
-
 /// Star rating for a click / menu value, 0..=5.
 pub(crate) fn menu_rating(n: i64) -> u8 {
     n.clamp(0, 5) as u8
+}
+
+/// Sets one text tag field from the info panel ("" clears it).
+pub(crate) fn set_tag_field(t: &mut od_core::TrackTags, field: &str, value: &str) {
+    let v = value.to_string();
+    match field {
+        "title" => t.title = v,
+        "artist" => t.artist = v,
+        "album" => t.album = v,
+        "genre" => t.genre = v,
+        "label" => t.label = v,
+        "remixer" => t.remixer = v,
+        "composer" => t.composer = v,
+        "comment" => t.comment = v,
+        "year" => t.year = value.parse().ok(),
+        _ => {}
+    }
 }
 
 /// The cover art of the track as a square thumbnail of size px. Decoding a
@@ -1760,11 +1790,12 @@ pub(crate) fn artwork_image(
 }
 
 /// Whether anything on screen shows the selected track's cover (the artwork
-/// of TrackInfo): the Prepare players (the player, 2 players, dual and
-/// simple layouts; not the full browser). Anything else does not need it
-/// decoded.
+/// of TrackInfo): the Info panel, or the Prepare players (the player, 2
+/// players, dual and simple layouts; not the full browser). Anything else
+/// does not need it decoded.
 fn artwork_needed(app: &App) -> bool {
-    app.ui.get_mode() == "prepare" && app.ui.get_prepare_layout() != "browser"
+    app.ui.get_info_open()
+        || (app.ui.get_mode() == "prepare" && app.ui.get_prepare_layout() != "browser")
 }
 
 thread_local! {
@@ -1772,34 +1803,123 @@ thread_local! {
     static ARTWORK_NEEDED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Frame tick: the Prepare layout changes in Slint without telling Rust, so
-/// when the cover becomes needed it is filled in and the compact players are
-/// filled again (the cover was left out while it was not shown).
+/// Frame tick: the Info panel is opened (or the Prepare layout changes) in
+/// Slint without telling Rust, so when the cover becomes needed the info and
+/// the compact players are filled again (the cover was left out while it was
+/// not shown).
 pub(crate) fn poll_artwork(app: &App) {
     let needed = artwork_needed(app);
     if ARTWORK_NEEDED.with(|n| n.replace(needed)) == needed || !needed {
         return;
     }
-    refresh_artwork(app);
+    refresh_info(app);
     player::refresh_minis(app);
 }
 
-/// Fills in the cover of the current track for the Prepare players.
-pub(crate) fn refresh_artwork(app: &App) {
+/// Fills the info panel from the current track.
+pub(crate) fn refresh_info(app: &App) {
     let st = app.state.borrow();
-    // The cover is decoded only when something shows it (see artwork_needed).
-    let info = if artwork_needed(app)
-        && let Some(id) = st.player.current
-        && let Some(img) = artwork_image(app, st.src(), st.read_only(), id, 264)
-    {
-        crate::TrackInfo {
-            has_artwork: true,
-            artwork: img,
+    let info = st
+        .player
+        .current
+        .and_then(|id| st.src().track(id).ok())
+        .map(|t| crate::TrackInfo {
+            has_track: true,
+            read_only: st.read_only(),
+            title: t.tags.title.clone().into(),
+            artist: t.tags.artist.clone().into(),
+            album: t.tags.album.clone().into(),
+            genre: t.tags.genre.clone().into(),
+            label: t.tags.label.clone().into(),
+            remixer: t.tags.remixer.clone().into(),
+            composer: t.tags.composer.clone().into(),
+            year: t
+                .tags
+                .year
+                .map(|y| y.to_string())
+                .unwrap_or_default()
+                .into(),
+            comment: t.tags.comment.clone().into(),
+            bpm: t.bpm.map(|b| format!("{b:.2}")).unwrap_or_default().into(),
+            key: st.key_text(&t).into(),
+            time: crate::format::time(t.duration).into(),
+            path: st.resolve(&t.path).display().to_string().into(),
+            added: t.date_added.clone().into(),
+            plays: t.play_count.to_string().into(),
+            file_type: t
+                .format
+                .map(|f| format!("{f:?}").to_uppercase())
+                .unwrap_or_default()
+                .into(),
+            size: crate::format::bytes(t.file_size).into(),
+            sample_rate: if t.sample_rate > 0 {
+                format!("{:.1} kHz", t.sample_rate as f64 / 1000.0)
+            } else {
+                String::new()
+            }
+            .into(),
+            bitrate: t
+                .bit_rate
+                .map(|b| format!("{b} kbps"))
+                .unwrap_or_default()
+                .into(),
+            has_artwork: false,
+            artwork: Default::default(),
+            ..Default::default()
+        });
+    // [63] A selection of many: the shared values, MIXED where they differ.
+    let ids: Vec<TrackId> = if st.read_only() { Vec::new() } else { st.selected_ids() };
+    let info = info.map(|mut i| {
+        if ids.len() > 1 {
+            let tracks: Vec<od_core::TrackTags> = ids.iter().filter_map(|id| st.lib.track(*id).ok().map(|t| t.tags)).collect();
+            i.count = tracks.len() as i32;
+            macro_rules! shared {
+                ($field:ident, $mixed:ident, $get:expr) => {{
+                    let first = tracks.first().map($get).unwrap_or_default();
+                    if tracks.iter().all(|t| $get(t) == first) {
+                        i.$field = first.into();
+                    } else {
+                        i.$field = SharedString::new();
+                        i.$mixed = true;
+                    }
+                }};
+            }
+            shared!(title, mixed_title, |t: &od_core::TrackTags| t.title.clone());
+            shared!(artist, mixed_artist, |t: &od_core::TrackTags| t.artist.clone());
+            shared!(album, mixed_album, |t: &od_core::TrackTags| t.album.clone());
+            shared!(genre, mixed_genre, |t: &od_core::TrackTags| t.genre.clone());
+            shared!(label, mixed_label, |t: &od_core::TrackTags| t.label.clone());
+            shared!(remixer, mixed_remixer, |t: &od_core::TrackTags| t.remixer.clone());
+            shared!(composer, mixed_composer, |t: &od_core::TrackTags| t.composer.clone());
+            shared!(year, mixed_year, |t: &od_core::TrackTags| t.year.map(|y| y.to_string()).unwrap_or_default());
+            shared!(comment, mixed_comment, |t: &od_core::TrackTags| t.comment.clone());
+        } else {
+            i.count = 1;
         }
-    } else {
-        crate::TrackInfo::default()
-    };
-    app.ui.set_track_info(info);
+        i.dnp = !ids.is_empty()
+            && ids.iter().all(|id| {
+                st.lib
+                    .user_tags(*id)
+                    .map(|v| v.iter().any(UserTag::is_do_not_play))
+                    .unwrap_or(false)
+            });
+        i
+    });
+    // The cover is decoded only when something shows it (see artwork_needed).
+    let want_artwork = artwork_needed(app);
+    let info = info.map(|mut i| {
+        if want_artwork
+            && let Some(img) = st
+                .player
+                .current
+                .and_then(|id| artwork_image(app, st.src(), st.read_only(), id, 264))
+        {
+            i.has_artwork = true;
+            i.artwork = img;
+        }
+        i
+    });
+    app.ui.set_track_info(info.unwrap_or_default());
 }
 
 #[cfg(test)]
@@ -1807,12 +1927,22 @@ mod tag_tests {
     use super::*;
 
     #[test]
-    fn colour_and_rating_menu_values() {
-        assert_eq!(menu_color(1), Some(od_core::TRACK_COLORS[0].1));
-        assert_eq!(menu_color(8), Some(od_core::TRACK_COLORS[7].1));
-        assert_eq!(menu_color(0), None);
-        assert_eq!(menu_color(9), None);
+    fn rating_menu_values() {
         assert_eq!((menu_rating(4), menu_rating(9), menu_rating(-1)), (4, 5, 0));
+    }
+
+    #[test]
+    fn info_fields_edit_the_right_tag() {
+        let mut t = od_core::TrackTags::default();
+        set_tag_field(&mut t, "comment", "warm-up opener");
+        set_tag_field(&mut t, "year", "2019");
+        set_tag_field(&mut t, "genre", "Drum & Bass");
+        assert_eq!(
+            (t.comment.as_str(), t.year, t.genre.as_str()),
+            ("warm-up opener", Some(2019), "Drum & Bass")
+        );
+        set_tag_field(&mut t, "year", "");
+        assert_eq!(t.year, None);
     }
 }
 
@@ -1859,7 +1989,7 @@ mod tests {
         let old = od_core::TrackTags {
             title: "Old".into(),
             rating: 4,
-            color: super::menu_color(2),
+            color: Some(od_core::TRACK_COLORS[1].1),
             ..Default::default()
         };
         let file = od_core::TrackTags {
@@ -1872,6 +2002,6 @@ mod tests {
             (t.title.as_str(), t.artist.as_str(), t.rating),
             ("From file", "Artist", 4)
         );
-        assert_eq!(t.color, super::menu_color(2));
+        assert_eq!(t.color, Some(od_core::TRACK_COLORS[1].1));
     }
 }

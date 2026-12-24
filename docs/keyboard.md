@@ -73,8 +73,8 @@ Perform). Text fields keep the keys they type.
   10 ms, ⌘↑ ⌘↓ double / halve it, D sets the downbeat, L locks the grid,
   B taps the tempo (from the fourth tap the grid takes it).
 - **View and library** (also in the View and File menus): ⌥⌘4 / ⌥⌘5 switch
-  the Prepare layout (player and browser / full browser), ⌥⌘G
-  shows or hides Tags, ⌥⌘Y lists
+  the Prepare layout (player and browser / full browser), ⌥⌘I
+  shows or hides the info panel, ⌥⌘Y lists
   duplicate tracks, ⌥⌘X / ⇧⌥⌘X export / import a rekordbox-compatible
   library XML, ⌥⌘A / ⇧⌥⌘A export / restore a library archive, ⌥⌘C
   consolidates the library and ⇧⌥⌘I takes over rekordbox preferences and
@@ -115,7 +115,7 @@ Perform). Text fields keep the keys they type.
 | Prepare layout: 2 players | `view.layout.two` | both | `⌥⌘6` | `Alt+6` |
 | Prepare layout: dual player | `view.layout.dual` | both | `⌥⌘7` | `Alt+7` |
 | Prepare layout: simple player | `view.layout.simple` | both | `⌥⌘8` | `Alt+8` |
-| Show / hide Tags | `view.panel.user-tag` | both | `⌥⌘G` | `Alt+G` |
+| Show / hide the info panel | `view.panel.info` | both | `⌥⌘I` | `Alt+I` |
 | Show / hide the recording section | `view.panel.rec` | both | `⌥⇧⌘R` | `Alt+Shift+R` |
 | Show / hide the mixer | `perform.mixer.panel` | Perform | `⌥⌘M` | `Alt+M` |
 | Show / hide Mix Preview | `perform.mix-preview.panel` | Perform | `⌥⌘P` | `Alt+P` |
