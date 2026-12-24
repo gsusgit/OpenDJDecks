@@ -436,6 +436,24 @@ pub struct AnalysisSettings {
     /// Analysed tracks without cues get cues placed like the user's other
     /// tracks (learned pattern, `od_library::autocue`). Off by default.
     pub auto_cues: bool,
+    /// Stem separation engine: `"local"` (on-device CPU ONNX) or `"remote"`
+    /// (remote GPU endpoint such as Modal). Defaults to `"local"`.
+    pub stems_backend: String,
+    /// Optional remote GPU stem-separation endpoint URL (e.g. Modal).
+    /// Kept intact when switching back to `"local"`.
+    pub stems_remote_url: String,
+}
+
+impl AnalysisSettings {
+    /// True when the user chose the remote GPU stems backend.
+    pub fn remote_stems_selected(&self) -> bool {
+        self.stems_backend.eq_ignore_ascii_case("remote")
+    }
+
+    /// True when remote GPU stems are selected and a non-empty URL is set.
+    pub fn uses_remote_stems(&self) -> bool {
+        self.remote_stems_selected() && !self.stems_remote_url.trim().is_empty()
+    }
 }
 
 /// The player preferences sticks carry, as the JSON the Club player USB
@@ -737,6 +755,8 @@ impl Default for AnalysisSettings {
             detect_phrases: d.detect_phrases,
             auto_analyse: true,
             auto_cues: false,
+            stems_backend: "local".into(),
+            stems_remote_url: String::new(),
         }
     }
 }
