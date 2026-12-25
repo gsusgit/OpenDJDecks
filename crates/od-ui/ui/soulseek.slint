@@ -273,14 +273,14 @@ component TransferLine inherits Rectangle {
     }
     if root.item.state != "done" && root.item.state != "failed" && root.item.state != "cancelled": PlateButton {
         x: parent.width - 112px; y: (parent.height - self.height) / 2; width: 100px;
-        compact: true;
+        compact: true; center-label: true;
         label: @tr("CANCEL"); tone: Theme.fault;
         tooltip: @tr("Stop this download (its partial file is deleted)");
         clicked => { root.cancel(); }
     }
     if root.item.state == "done" || root.item.state == "failed": PlateButton {
         x: parent.width - 112px; y: (parent.height - self.height) / 2; width: 100px;
-        compact: true;
+        compact: true; center-label: true;
         label: @tr("CLEAR"); tone: Theme.live;
         tooltip: @tr("Remove this line (the file stays where it landed)");
         clicked => { root.clear(); }

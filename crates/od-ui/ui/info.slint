@@ -82,6 +82,24 @@ export component InfoPanel inherits Rectangle {
     callback close();
     background: Theme.ground-band; border-radius: Theme.r-panel;
     width: 260px;
+    // Nothing of the panel paints past its edges (over the status band).
+    clip: true;
+
+    // Legends of the buttons, measured (translated, at the text scale) so a
+    // row of keys that would not fit the panel stacks instead of running
+    // over its neighbour.
+    m-auto := Text { visible: false; text: @tr("AUTO (AI)"); font-family: Theme.family; font-size: Theme.control; font-weight: Theme.weight-medium; letter-spacing: 1.4px; }
+    m-remove := Text { visible: false; text: @tr("REMOVE"); font-family: Theme.family; font-size: Theme.control; font-weight: Theme.weight-medium; letter-spacing: 1.4px; }
+    m-close := Text { visible: false; text: @tr("CLOSE"); font-family: Theme.family; font-size: Theme.control; font-weight: Theme.weight-medium; letter-spacing: 1.4px; }
+    m-art := Text { visible: false; text: root.info.has-artwork ? @tr("CHANGE ARTWORK") : @tr("ADD ARTWORK"); font-family: Theme.family; font-size: Theme.control; font-weight: Theme.weight-medium; letter-spacing: 1.4px; }
+    // A compact PlateButton is its legend plus 28 px.
+    property <length> footer-needed: 2 * Theme.s2
+        + (root.info.read-only ? 0px : m-auto.preferred-width + 28px + Theme.s1 + m-remove.preferred-width + 28px + Theme.s1)
+        + m-close.preferred-width + 28px;
+    property <bool> footer-stacked: root.footer-needed > root.width;
+    property <length> art-needed: 2 * Theme.s3 + m-art.preferred-width + 28px
+        + (root.info.has-artwork ? Theme.s2 + m-remove.preferred-width + 28px : 0px);
+    property <bool> art-stacked: root.art-needed > root.width;
     VerticalLayout {
         x: 1px; width: parent.width - 1px;
         HorizontalLayout {
@@ -158,19 +176,28 @@ export component InfoPanel inherits Rectangle {
         }
         if root.info.has-track && root.tab == "artwork": VerticalLayout {
             vertical-stretch: 1;
-            padding: Theme.s4;
+            // A short browser (Perform, the splitter pulled down) leaves the
+            // pane less than the cover's 240 px: the cover gives way, the
+            // buttons under it stay above the footer.
+            min-height: 0px;
+            padding: Theme.s3;
             spacing: Theme.s3;
             alignment: start;
             if root.info.has-artwork: Image {
                 accessible-role: image; accessible-id: "info.artwork";
-                width: 240px; height: 240px;
-                source: root.info.artwork; image-fit: cover;
+                // As large as fits, never wider than the pane.
+                horizontal-stretch: 1;
+                vertical-stretch: 1;
+                min-width: 0px;
+                min-height: 0px;
+                source: root.info.artwork; image-fit: contain;
             }
             if !root.info.has-artwork: Text {
                 text: @tr("This track has no cover art.");
                 font-family: Theme.family; font-size: Theme.control; color: Theme.bone-3; wrap: word-wrap;
             }
-            if !root.info.read-only: HorizontalLayout {
+            if !root.info.read-only && !root.art-stacked: HorizontalLayout {
+                vertical-stretch: 0;
                 spacing: Theme.s2;
                 alignment: start;
                 PlateButton {
@@ -193,9 +220,39 @@ export component InfoPanel inherits Rectangle {
                     clicked => { root.remove-artwork(); }
                 }
             }
+            if !root.info.read-only && root.art-stacked: VerticalLayout {
+                vertical-stretch: 0;
+                spacing: Theme.s1;
+                alignment: start;
+                HorizontalLayout {
+                    alignment: start;
+                    PlateButton {
+                        accessible-id: "info.artwork.set";
+                        accessible-role: button;
+                        horizontal-stretch: 0;
+                        compact: true;
+                        label: root.info.has-artwork ? @tr("CHANGE ARTWORK") : @tr("ADD ARTWORK");
+                        tooltip: @tr("Choose an image and embed it into the audio file");
+                        clicked => { root.set-artwork(); }
+                    }
+                }
+                if root.info.has-artwork: HorizontalLayout {
+                    alignment: start;
+                    PlateButton {
+                        accessible-id: "info.artwork.remove";
+                        accessible-role: button;
+                        horizontal-stretch: 0;
+                        compact: true;
+                        label: @tr("REMOVE");
+                        tone: Theme.fault;
+                        tooltip: @tr("Remove cover art from the audio file");
+                        clicked => { root.remove-artwork(); }
+                    }
+                }
+            }
         }
         HLine { tone: Theme.rule; }
-        HorizontalLayout {
+        if !root.footer-stacked: HorizontalLayout {
             padding-left: Theme.s2;
             padding-right: Theme.s2;
             padding-top: Theme.s2;
@@ -232,6 +289,55 @@ export component InfoPanel inherits Rectangle {
                 label: @tr("CLOSE");
                 tooltip: @tr("Close the info panel");
                 clicked => { root.close(); }
+            }
+        }
+        // Too narrow for the three keys side by side (German legends, a
+        // larger text size): one key per line, still at the right.
+        if root.footer-stacked: VerticalLayout {
+            padding-left: Theme.s2;
+            padding-right: Theme.s2;
+            padding-top: Theme.s2;
+            padding-bottom: Theme.s2;
+            spacing: Theme.s1;
+            if !root.info.read-only: HorizontalLayout {
+                alignment: end;
+                PlateButton {
+                    accessible-id: "info.auto-clean";
+                    accessible-role: button;
+                    horizontal-stretch: 0;
+                    compact: true;
+                    label: @tr("AUTO (AI)");
+                    tone: Theme.live;
+                    enabled: root.info.has-track && !root.tag-clean-busy;
+                    tooltip: @tr("Automatically clean tags, look up Discogs/MusicBrainz/iTunes metadata and fetch artwork");
+                    clicked => { root.auto-clean(); }
+                }
+            }
+            if !root.info.read-only: HorizontalLayout {
+                alignment: end;
+                PlateButton {
+                    accessible-id: "info.remove";
+                    accessible-role: button;
+                    horizontal-stretch: 0;
+                    compact: true;
+                    label: @tr("REMOVE");
+                    tone: Theme.fault;
+                    enabled: root.info.has-track;
+                    tooltip: @tr("Remove track from the library and move the file to Trash");
+                    clicked => { root.remove-track(); }
+                }
+            }
+            HorizontalLayout {
+                alignment: end;
+                PlateButton {
+                    accessible-id: "info.close";
+                    accessible-role: button;
+                    horizontal-stretch: 0;
+                    compact: true;
+                    label: @tr("CLOSE");
+                    tooltip: @tr("Close the info panel");
+                    clicked => { root.close(); }
+                }
             }
         }
     }

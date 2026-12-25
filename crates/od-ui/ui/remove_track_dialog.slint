@@ -10,6 +10,9 @@ export global RemoveTrackConfirm {
     in property <string> title;
     in property <string> detail;
     in property <string> warning;
+    // Blocked: a track is loaded on a deck, so nothing can be removed.
+    // The dialog only explains why, with a single OK.
+    in property <bool> blocked;
     callback confirm();
     callback cancel();
 }
@@ -64,14 +67,14 @@ export component RemoveTrackDialog inherits Rectangle {
             HorizontalLayout {
                 spacing: Theme.s2;
                 alignment: end;
-                PlateButton {
+                if !RemoveTrackConfirm.blocked: PlateButton {
                     accessible-id: "remove-track.cancel";
                     accessible-role: button;
                     compact: true;
                     label: @tr("CANCEL");
                     clicked => { RemoveTrackConfirm.cancel(); }
                 }
-                PlateButton {
+                if !RemoveTrackConfirm.blocked: PlateButton {
                     accessible-id: "remove-track.confirm";
                     accessible-role: button;
                     compact: true;
@@ -79,6 +82,14 @@ export component RemoveTrackDialog inherits Rectangle {
                     tone: Theme.fault;
                     tooltip: @tr("Remove from library and move file to Trash");
                     clicked => { RemoveTrackConfirm.confirm(); }
+                }
+                if RemoveTrackConfirm.blocked: PlateButton {
+                    accessible-id: "remove-track.ok";
+                    accessible-role: button;
+                    compact: true;
+                    center-label: true;
+                    label: @tr("OK");
+                    clicked => { RemoveTrackConfirm.cancel(); }
                 }
             }
         }
