@@ -12,6 +12,8 @@ import { TagClean, TagCleanRow, TagCleanDialog } from "tag_clean_dialog.slint";
 export { TagClean, TagCleanRow }
 import { RemoveTrackConfirm, RemoveTrackDialog } from "remove_track_dialog.slint";
 export { RemoveTrackConfirm }
+import { ConfirmDialog, ConfirmDialogView } from "confirm_dialog.slint";
+export { ConfirmDialog }
 import { Caps, PlateButton, Field, LineToggle, Splitter, TooltipState, PopupPlace, FirstStart, GuideMark, ControllerSetup, KeyFocus, FocusRing, PageTitle } from "controls.slint";
 import { FirstStartBar } from "first_start.slint";
 import { ControllerSetupBar } from "controller_setup.slint";
@@ -628,6 +630,7 @@ export component AppWindow inherits Window {
     in property <bool> show-phrases: true;
     in property <bool> show-phrases-overview: true;
     callback nudge(float);
+    callback detail-scrub(float);
     callback jump-start();
     callback deck-master(int);
     callback deck-keylock(int);
@@ -859,6 +862,7 @@ export component AppWindow inherits Window {
                     previewing: root.previewing;
                     seek(p) => { root.seek(p); }
                     nudge(d) => { root.nudge(d); }
+                    detail-scrub(d) => { root.detail-scrub(d); }
                     hot-cue(s) => { root.hot-cue(s); }
                     remove-hot-cue(s) => { root.remove-hot-cue(s); }
                     add-memory-cue => { root.add-memory-cue(); }
@@ -1729,6 +1733,8 @@ export component AppWindow inherits Window {
     if ImportReview.stage != "": ImportReviewDialog { width: 100%; height: 100%; }
     if TagClean.open: TagCleanDialog { width: 100%; height: 100%; }
     if RemoveTrackConfirm.open: RemoveTrackDialog { width: 100%; height: 100%; }
+    // Borderless confirmations: quit while a deck plays, archive export.
+    if ConfirmDialog.open: ConfirmDialogView { width: 100%; height: 100%; }
     // Encrypted library import: the user picks the file and types the key.
     if root.encrypted-import-open: Rectangle {
         background: #00000099;

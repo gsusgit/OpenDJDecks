@@ -171,13 +171,22 @@ pub(crate) fn merge_proposal(
             "Album Artist",
             &mut plan.summary,
         );
-        fill_if_missing(
-            &mut plan.genre,
-            insp.genre.as_deref(),
-            &top.genre,
-            "Genre",
-            &mut plan.summary,
-        );
+        // Genre: the top match, else the best real genre from the other
+        // confident candidates (Discogs > iTunes > MusicBrainz). A junk
+        // genre already in the file (djpool.co, Other, ...) counts as missing.
+        let genre = if !engine::is_junk_genre(&top.genre) {
+            Some(top.genre.trim().to_string())
+        } else {
+            best_fallback_genre(candidates)
+        };
+        if let Some(g) = genre {
+            fill_genre_if_missing_or_junk(
+                &mut plan.genre,
+                insp.genre.as_deref(),
+                &g,
+                &mut plan.summary,
+            );
+        }
         fill_if_missing(
             &mut plan.label,
             insp.label.as_deref(),
@@ -236,13 +245,23 @@ pub(crate) fn merge_proposal(
             "Album",
             &mut plan.summary,
         );
-        apply_ai_str(
-            &mut plan.genre,
-            insp.genre.as_deref(),
-            s.genre.as_deref(),
-            "Genre",
-            &mut plan.summary,
-        );
+        // AI may fill a missing/junk genre but never replaces a real one.
+        if let Some(g) = s.genre.as_deref().map(str::trim).filter(|g| !engine::is_junk_genre(g)) {
+            let current_missing = insp
+                .genre
+                .as_deref()
+                .map(engine::is_junk_genre)
+                .unwrap_or(true);
+            let plan_missing = plan
+                .genre
+                .as_deref()
+                .map(engine::is_junk_genre)
+                .unwrap_or(true);
+            if current_missing && plan_missing && insp.genre.as_deref().map(str::trim) != Some(g) {
+                plan.summary.push(format!("Genre (AI): '{g}'"));
+                plan.genre = Some(g.to_string());
+            }
+        }
         apply_ai_str(
             &mut plan.label,
             insp.label.as_deref(),
@@ -855,6 +874,51 @@ fn build_source_note(candidates: &[CatalogCandidate], used_ai: bool) -> String {
         note.push_str(" + AI");
     }
     note
+}
+
+/// Best real genre among confident candidates after the top one, preferring
+/// Discogs (style/genre), then iTunes, then MusicBrainz tags; ties keep the
+/// higher score (candidates are sorted by score).
+fn best_fallback_genre(candidates: &[CatalogCandidate]) -> Option<String> {
+    fn rank(source: &str) -> u8 {
+        match source {
+            "Discogs" => 0,
+            "iTunes" => 1,
+            "MusicBrainz" => 2,
+            _ => 3,
+        }
+    }
+    candidates
+        .iter()
+        .filter(|c| c.score >= 0.35 && !engine::is_junk_genre(&c.genre))
+        .enumerate()
+        .min_by_key(|(i, c)| (rank(&c.source), *i))
+        .map(|(_, c)| c.genre.trim().to_string())
+}
+
+/// Like [`fill_if_missing`] for the genre, also replacing a junk genre.
+fn fill_genre_if_missing_or_junk(
+    slot: &mut Option<String>,
+    existing: Option<&str>,
+    candidate: &str,
+    summary: &mut Vec<String>,
+) {
+    let cand = candidate.trim();
+    if engine::is_junk_genre(cand) {
+        return;
+    }
+    if slot.as_deref().is_some_and(|s| !engine::is_junk_genre(s)) {
+        return;
+    }
+    let existing_junk = existing.map(engine::is_junk_genre).unwrap_or(true);
+    if !existing_junk {
+        return;
+    }
+    match existing.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(old) => summary.push(format!("Genre: '{old}' -> '{cand}'")),
+        None => summary.push(format!("Genre: '{cand}'")),
+    }
+    *slot = Some(cand.to_string());
 }
 
 fn fill_if_missing(

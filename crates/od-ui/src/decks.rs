@@ -4102,3 +4102,182 @@ mod tests {
         assert_eq!(tempo_range_label(TempoRange::Wide), "WIDE");
     }
 }
+
+
+/// Index of the phrase under `fraction` (0..=1 of the track), or -1.
+pub(crate) fn section_at(app: &App, deck: usize, fraction: f32) -> i32 {
+    let dk = app.decks.borrow();
+    let Some(m) = dk.loaded(deck) else {
+        return -1;
+    };
+    let f = fraction.clamp(0.0, 1.0);
+    m.phrase_marks
+        .iter()
+        .position(|p| f >= p.pos && f < p.end)
+        .or_else(|| {
+            // The last phrase includes the end of the track.
+            m.phrase_marks
+                .last()
+                .filter(|p| f >= p.pos && f <= p.end.max(1.0))
+                .map(|_| m.phrase_marks.len() - 1)
+        })
+        .map(|i| i as i32)
+        .unwrap_or(-1)
+}
+
+/// Tooltip for the phrase under `fraction`: name, start time, and distance
+/// in beats and bars from the playhead when the track has a beatgrid.
+pub(crate) fn section_tip(app: &App, deck: usize, fraction: f32) -> String {
+    let i = section_at(app, deck, fraction);
+    if i < 0 {
+        return String::new();
+    }
+    let i = i as usize;
+    let (label, start_beat, start) = {
+        let dk = app.decks.borrow();
+        let Some(m) = dk.loaded(deck) else {
+            return String::new();
+        };
+        let Some(mark) = m.phrase_marks.get(i) else {
+            return String::new();
+        };
+        let Some(phrase) = m.phrases.get(i) else {
+            return String::new();
+        };
+        let label = if mark.label.is_empty() {
+            mark.short.to_string()
+        } else {
+            mark.label.to_string()
+        };
+        let start = m
+            .grid
+            .beats
+            .get(phrase.start_beat as usize)
+            .map(|b| b.time)
+            .unwrap_or(0.0);
+        (label, phrase.start_beat, start)
+    };
+    let mut text = format!("{label}  {}", format::time(start));
+    if let Some(state) = deck_state(app, deck) {
+        let dk = app.decks.borrow();
+        if let Some(m) = dk.loaded(deck)
+            && !m.grid.beats.is_empty()
+            && let Some(now) = m.grid.beat_position(state.position)
+        {
+            let beats = start_beat as f64 - now;
+            let bars = beats / 4.0;
+            let sign = if beats >= 0.0 { "+" } else { "-" };
+            text.push_str(&format!(
+                "  ·  {sign}{} beats · {} bars",
+                beats.abs().round() as i64,
+                bars.abs().round() as i64
+            ));
+        }
+    }
+    text
+}
+
+/// Bar-rounded jump from the playhead to `fraction` (0..=1 of the track)
+/// on the overview: (bars, beats) with beats = bars * 4. `None` when the
+/// deck is empty, the track has no beatgrid, or the state is unknown.
+fn overview_bars(app: &App, deck: usize, fraction: f32) -> Option<(i64, i64)> {
+    let state = deck_state(app, deck)?;
+    let dk = app.decks.borrow();
+    let m = dk.loaded(deck)?;
+    if m.grid.beats.is_empty() || state.duration <= 0.0 {
+        return None;
+    }
+    let f = fraction.clamp(0.0, 1.0) as f64;
+    let clicked = m.grid.beat_position(f * state.duration)?;
+    let now = m.grid.beat_position(state.position)?;
+    let bars = ((clicked - now) / 4.0).round() as i64;
+    Some((bars, bars * 4))
+}
+
+/// Tooltip while hovering the overview: the bar-rounded jump from the
+/// playhead, e.g. `+16 beats · 4 bars`. Empty when it rounds to 0 bars or
+/// the track has no beatgrid.
+pub(crate) fn overview_tip(app: &App, deck: usize, fraction: f32) -> String {
+    match overview_bars(app, deck, fraction) {
+        Some((bars, _)) if bars != 0 => {
+            let sign = if bars > 0 { "+" } else { "-" };
+            let ab = bars.abs();
+            format!("{sign}{ab} {}", if ab == 1 { "bar" } else { "bars" })
+        }
+        _ => String::new(),
+    }
+}
+
+/// Plain click on the overview. While the deck plays with global quantize
+/// on and a beatgrid, jumps a whole number of bars (multiple of 4 beats)
+/// keeping the exact phase inside the beat, Traktor style; a click inside
+/// the current bar does nothing. Otherwise (paused, quantize off, no grid,
+/// or Shift) it is a normal needle search.
+pub(crate) fn overview_jump(app: &App, deck: usize, fraction: f32, shift: bool) {
+    let needle = || {
+        engine::deck_cmd(
+            app,
+            deck,
+            DeckCommand::NeedleSearch {
+                fraction: fraction.clamp(0.0, 1.0) as f64,
+            },
+        )
+    };
+    if shift {
+        needle();
+        return;
+    }
+    let Some(state) = deck_state(app, deck) else {
+        needle();
+        return;
+    };
+    let quantize = engine::snapshot(app).map(|s| s.quantize).unwrap_or(true);
+    if !state.playing || !quantize {
+        needle();
+        return;
+    }
+    match overview_bars(app, deck, fraction) {
+        Some((bars, beats)) => {
+            if bars != 0 {
+                engine::deck_cmd(
+                    app,
+                    deck,
+                    DeckCommand::BeatJumpSmooth {
+                        beats: beats.clamp(i32::MIN as i64, i32::MAX as i64) as i32,
+                    },
+                );
+            }
+        }
+        None => needle(),
+    }
+}
+
+/// Jumps deck `deck` to the start of phrase `index`.
+pub(crate) fn section_jump(app: &App, deck: usize, index: i32, shift: bool) {
+    if index < 0 {
+        return;
+    }
+    let seconds = {
+        let dk = app.decks.borrow();
+        let Some(m) = dk.loaded(deck) else {
+            return;
+        };
+        let Some(phrase) = m.phrases.get(index as usize) else {
+            return;
+        };
+        m.grid
+            .beats
+            .get(phrase.start_beat as usize)
+            .map(|b| b.time)
+            .unwrap_or(0.0)
+    };
+    let quantize = engine::snapshot(app).map(|s| s.quantize).unwrap_or(true) && !shift;
+    engine::deck_cmd(
+        app,
+        deck,
+        DeckCommand::JumpSmooth {
+            seconds,
+            quantize,
+        },
+    );
+}

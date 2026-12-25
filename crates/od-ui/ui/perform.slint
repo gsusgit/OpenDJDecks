@@ -60,23 +60,91 @@ export global DeckCraft {
     // Phrase jump (forward or back) and the drop mark, per deck.
     callback phrase-jump(int, bool);
     callback drop-mark(int);
+    // Click on a phrase-bar section: deck (1-based), section index, Shift held.
+    callback section-jump(int, int, bool);
+    pure callback section-at(int, float) -> int;
+    pure callback section-tip(int, float) -> string;
+    // Traktor-style overview: plain click jumps whole bars keeping the beat
+    // phase (deck 1-based, fraction, Shift held); hover tip "+16 beats · 4 bars".
+    callback overview-jump(int, float, bool);
+    pure callback overview-tip(int, float) -> string;
 }
 
-// Phrase bar: one labelled block per phrase.
+// Phrase bar: one labelled block per phrase. A single touch area hit-tests
+// by x, so narrow blocks (U, D, O) are easy to hover and click. Left-click
+// jumps to the section start; right-click stays the edit menu.
 export component PhraseBar inherits Rectangle {
     in property <[PhraseMark]> phrases;
+    in property <int> deck;
+    in property <float> progress;
+    in property <bool> loaded;
+    callback seek(float);
+    property <int> hover: -1;
+    property <int> tip-id: -1;
+    property <bool> shift-down: false;
+    property <float> hover-x: 0;
     height: 14px;
     background: Theme.ground;
-    for p in root.phrases: Rectangle {
+    function hit(f: float) -> int {
+        return DeckCraft.section-at(root.deck, f);
+    }
+    function refresh-hover() {
+        if (!bar-touch.has-hover || root.width <= 0) {
+            return;
+        }
+        root.hover-x = clamp(bar-touch.mouse-x / root.width, 0, 1);
+        root.hover = root.hit(root.hover-x);
+        if (root.tip-id >= 0) {
+            TooltipState.text = root.hover >= 0 ? DeckCraft.section-tip(root.deck, root.hover-x) : "";
+        }
+    }
+    for p[i] in root.phrases: Rectangle {
         x: parent.width * p.pos;
         width: max(1px, parent.width * (p.end - p.pos) - 1px);
-        background: p.tone.with-alpha(0.32);
+        background: p.tone.with-alpha(i == root.hover ? 0.62 : (root.progress >= p.pos && root.progress < p.end ? 0.48 : 0.32));
+        if root.progress >= p.pos && root.progress < p.end: Rectangle {
+            width: 100%; height: 100%;
+            border-width: 1px;
+            border-color: Theme.bone;
+        }
         Rectangle { y: 0; height: 2px; background: p.tone; }
         Text {
             x: 3px; width: parent.width - 4px;
             text: Theme.phrase-names && parent.width > 30px ? p.label : parent.width > 9px ? p.short : "";
             font-family: Theme.family; font-size: Theme.label; font-weight: Theme.weight-semi; letter-spacing: 0.8px;
             color: Theme.bone; vertical-alignment: center; overflow: clip;
+        }
+    }
+    bar-touch := TouchArea {
+        enabled: root.loaded;
+        mouse-cursor: root.loaded ? pointer : default;
+        changed has-hover => {
+            if (self.has-hover) {
+                root.refresh-hover();
+                root.tip-id = TooltipState.enter(root.hover >= 0 ? DeckCraft.section-tip(root.deck, root.hover-x) : "", "", self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            } else {
+                TooltipState.leave(root.tip-id);
+                root.tip-id = -1;
+                root.hover = -1;
+            }
+        }
+        moved => { root.refresh-hover(); }
+        pointer-event(ev) => {
+            if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down) {
+                root.shift-down = ev.modifiers.shift;
+                TooltipState.dismiss();
+            }
+            if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.up && root.loaded) {
+                if (root.phrases.length == 0) {
+                    root.seek(clamp(self.mouse-x / self.width, 0, 1));
+                } else {
+                    root.hover-x = clamp(self.mouse-x / self.width, 0, 1);
+                    root.hover = root.hit(root.hover-x);
+                    if (root.hover >= 0 && root.hover < root.phrases.length) {
+                        DeckCraft.section-jump(root.deck, root.hover, root.shift-down);
+                    }
+                }
+            }
         }
     }
 }
@@ -274,9 +342,21 @@ component Overview inherits VerticalLayout {
     // Accessible label of the overview strip (layout root: the label sits
     // on the strip that seeks).
     in property <string> a11y-label;
+    property <length> ov-press-x: 0;
+    property <bool> ov-dragged: false;
+    property <bool> ov-shift: false;
+    property <bool> ov-left-down: false;
+    property <int> ov-tip-id: -1;
     callback seek(float);
     callback load();
     spacing: 0;
+    // Hover tip of the overview (Traktor-style bar jump), same TooltipState as PhraseBar.
+    function overview-tip() -> string {
+        return root.deck.loaded && wave-touch.width > 0 ? DeckCraft.overview-tip(root.deck.deck, clamp(wave-touch.mouse-x / wave-touch.width, 0, 1)) : "";
+    }
+    property <string> ov-tip: wave-touch.has-hover && !root.ov-left-down && root.deck.loaded && wave-touch.width > 0
+        ? (root.deck-live.progress >= -1.0 ? DeckCraft.overview-tip(root.deck.deck, clamp(wave-touch.mouse-x / wave-touch.width, 0, 1)) : "")
+        : "";
     Rectangle {
         height: root.wave-height;
         accessible-role: slider;
@@ -305,10 +385,65 @@ component Overview inherits VerticalLayout {
             background: Theme.w546;
         }
         if root.deck.loaded: Rectangle { x: parent.width * root.deck-live.progress - 1px; width: 2px; height: parent.height; background: Theme.bone; }
-        TouchArea {
+        wave-touch := TouchArea {
             mouse-cursor: crosshair;
-            clicked => { root.seek(clamp(self.mouse-x / self.width, 0, 1)); }
-            moved => { if (self.pressed) { root.seek(clamp(self.mouse-x / self.width, 0, 1)); } }
+            
+            
+            
+            
+            
+            moved => {
+                if (root.ov-left-down && self.pressed) {
+                    if (!root.ov-dragged && abs(self.mouse-x - root.ov-press-x) >= 4px) {
+                        root.ov-dragged = true;
+                    }
+                    // Dragging scrubs live, exactly like the needle search before.
+                    if (root.ov-dragged) {
+                        root.seek(clamp(self.mouse-x / self.width, 0, 1));
+                    }
+                }
+            }
+            pointer-event(ev) => {
+                if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down) {
+                    root.ov-press-x = self.mouse-x;
+                    root.ov-dragged = false;
+                    root.ov-shift = ev.modifiers.shift;
+                    root.ov-left-down = true;
+                }
+                if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.up && root.ov-left-down) {
+                    root.ov-left-down = false;
+                    // A plain click asks Rust: bar jump while playing with
+                    // quantize and a grid, else needle search. Shift, drags
+                    // keep the plain needle search.
+                    if (!root.ov-dragged && root.deck.loaded) {
+                        if (root.ov-shift) {
+                            root.seek(clamp(self.mouse-x / self.width, 0, 1));
+                        } else {
+                            DeckCraft.overview-jump(root.deck.deck, clamp(self.mouse-x / self.width, 0, 1), root.ov-shift);
+                        }
+                    }
+                }
+            }
+        }
+        if wave-touch.has-hover && !root.ov-left-down && root.ov-tip != "": Rectangle {
+            x: clamp(wave-touch.mouse-x - self.width / 2, 4px, max(4px, parent.width - self.width - 4px));
+            y: 3px;
+            height: 16px;
+            width: ov-badge-txt.preferred-width + 10px;
+            border-radius: 3px;
+            background: Theme.ground.with-alpha(0.92);
+            border-width: 1px;
+            border-color: Theme.rule-strong;
+            ov-badge-txt := Text {
+                x: 5px;
+                height: parent.height;
+                text: root.ov-tip;
+                font-family: Theme.family;
+                font-size: Theme.label;
+                font-weight: Theme.weight-semi;
+                color: Theme.bone;
+                vertical-alignment: center;
+            }
         }
         if root.deck.loading: LoadingVeil { tone: Theme.deck-color(root.deck.deck); }
         if !root.deck.loaded && !root.deck.loading: Rectangle {
@@ -321,6 +456,10 @@ component Overview inherits VerticalLayout {
     }
     PhraseBar {
         phrases: root.deck.phrases; height: root.wave-height < 36px ? 10px : 14px;
+        deck: root.deck.deck;
+        progress: root.deck-live.progress;
+        loaded: root.deck.loaded;
+        seek(p) => { root.seek(p); }
         // Right-click: the deck's EDIT IN PREPARE menu.
         if root.deck.loaded: DeckEditMenu { width: parent.width; height: parent.height; deck: root.deck; }
     }

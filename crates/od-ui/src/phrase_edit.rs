@@ -114,6 +114,138 @@ pub(crate) fn cut(phrases: &[Phrase], beat: u32) -> Option<Vec<Phrase>> {
     Some(v)
 }
 
+/// Splits at 'beat', or, when 'beat' is in a gap (or there are no phrases),
+/// starts a new phrase there: up to the next phrase, or 8 bars (to the end
+/// of the track when that is shorter). 'None' when the split would leave a
+/// part under MIN_PART, or the gap after 'beat' is shorter than that
+/// (pure).
+pub(crate) fn split_at(phrases: &[Phrase], beat: u32, total: u32) -> Option<Vec<Phrase>> {
+    if let Some(v) = cut(phrases, beat) {
+        return Some(v);
+    }
+    let mut v = sorted(phrases);
+    if phrase_at(&v, beat).is_some() {
+        return None;
+    }
+    let next = v.iter().find(|p| p.start_beat > beat).map(|p| p.start_beat);
+    let end = match next {
+        Some(n) => n,
+        None if total > beat + MIN_PART => (beat + 32).min(total),
+        None => total,
+    };
+    if end <= beat || (end - beat < MIN_PART && !v.is_empty()) {
+        return None;
+    }
+    let prev = v.iter().rev().find(|p| p.end_beat <= beat).map(|p| p.kind);
+    let following = next.and_then(|n| v.iter().find(|p| p.start_beat == n).map(|p| p.kind));
+    let kind = KINDS
+        .iter()
+        .copied()
+        .find(|k| Some(*k) != prev && Some(*k) != following)
+        .unwrap_or(PhraseKind::Intro);
+    v.push(Phrase::new(beat, end, kind));
+    v.sort_by_key(|p| p.start_beat);
+    Some(v)
+}
+
+/// The shortest length an edge drag leaves a phrase (beats), unless it was
+/// already shorter.
+fn min_len(p: &Phrase) -> u32 {
+    MIN_PART.min(p.end_beat.saturating_sub(p.start_beat)).max(1)
+}
+
+/// Moves one edge of phrase 'index': its start when 'left', else its end,
+/// to 'to'. A boundary shared with the neighbour (the previous phrase ends
+/// where this one starts, or the next starts where this one ends) moves
+/// both phrases together, unless 'single'. Clamped so no phrase shrinks
+/// under MIN_PART and none overlaps or passes a neighbour. 'None' when
+/// nothing moves (pure).
+pub(crate) fn move_side(
+    phrases: &[Phrase],
+    index: usize,
+    left: bool,
+    to: u32,
+    single: bool,
+    total: u32,
+) -> Option<Vec<Phrase>> {
+    let mut v = sorted(phrases);
+    let p = *v.get(index)?;
+    if left {
+        let shared = !single && index > 0 && v[index - 1].end_beat == p.start_beat;
+        let lo = if shared {
+            v[index - 1].start_beat + min_len(&v[index - 1])
+        } else if index > 0 {
+            v[index - 1].end_beat
+        } else {
+            0
+        };
+        let hi = p.end_beat.saturating_sub(min_len(&p));
+        if hi < lo {
+            return None;
+        }
+        let to = to.clamp(lo, hi);
+        if to == p.start_beat {
+            return None;
+        }
+        v[index].start_beat = to;
+        v[index].confidence = None;
+        if shared {
+            v[index - 1].end_beat = to;
+            v[index - 1].confidence = None;
+        }
+    } else {
+        let shared = !single && index + 1 < v.len() && v[index + 1].start_beat == p.end_beat;
+        let hi = if shared {
+            v[index + 1].end_beat.saturating_sub(min_len(&v[index + 1]))
+        } else if index + 1 < v.len() {
+            v[index + 1].start_beat
+        } else {
+            total.max(p.end_beat)
+        };
+        let lo = p.start_beat + min_len(&p);
+        if hi < lo {
+            return None;
+        }
+        let to = to.clamp(lo, hi);
+        if to == p.end_beat {
+            return None;
+        }
+        v[index].end_beat = to;
+        v[index].confidence = None;
+        if shared {
+            v[index + 1].start_beat = to;
+            v[index + 1].confidence = None;
+        }
+    }
+    Some(v)
+}
+
+/// Moves phrase 'index' as a whole so it starts at 'to', keeping its
+/// length, clamped to the track and to the neighbouring phrases (no
+/// overlap). 'None' when nothing moves (pure).
+pub(crate) fn move_block(phrases: &[Phrase], index: usize, to: u32, total: u32) -> Option<Vec<Phrase>> {
+    let mut v = sorted(phrases);
+    let p = *v.get(index)?;
+    let len = p.end_beat.checked_sub(p.start_beat)?;
+    let lo = if index > 0 { v[index - 1].end_beat } else { 0 };
+    let hi = if index + 1 < v.len() {
+        v[index + 1].start_beat
+    } else {
+        total.max(p.end_beat)
+    };
+    if hi < lo + len {
+        return None;
+    }
+    let start = to.clamp(lo, hi - len);
+    if start == p.start_beat {
+        return None;
+    }
+    v[index].start_beat = start;
+    v[index].end_beat = start + len;
+    v[index].confidence = None;
+    Some(v)
+}
+
 /// Moves the boundary nearest to `beat` (a phrase start or end; a shared
 /// boundary moves for both phrases) to `beat`. `None` when there is no
 /// boundary or the move would pass the neighbouring boundary (pure).
@@ -202,6 +334,10 @@ pub(crate) enum Op {
     MergeAt(f64),
     /// The boundary at the first time moves to the second (bar-snapped).
     MoveEdge(f64, f64),
+    /// An edge of phrase i (start when left) moves to the time; single edge.
+    MoveSide(usize, bool, f64, bool),
+    /// Phrase i moves as a whole so it starts at the time.
+    MoveBlock(usize, f64),
 }
 
 /// Applies `op` to the current track's phrases at the cursor and stores the
@@ -226,7 +362,32 @@ pub(crate) fn edit(app: &App, op: Op) {
     // A time picked on the strip: the beat inside the phrase there (the
     // block's middle need not be on a bar).
     let inside = |t: f64| grid.beat_position(t).map(|b| b.floor().max(0.0) as u32);
+    let total = grid.beats.len() as u32;
+    let no_grid = "This track has no beatgrid yet — analyse it first";
     let (next, label) = match (op, beat) {
+        (Op::MoveSide(i, left, to, single), _) => match edit_beat(&grid, to) {
+            Some(b) => match move_side(&phrases, i, left, b, single, total) {
+                Some(v) => (v, "Phrase boundary moved"),
+                None => {
+                    app.status("The boundary cannot move further");
+                    return;
+                }
+            },
+            None => {
+                app.status(no_grid);
+                return;
+            }
+        },
+        (Op::MoveBlock(i, to), _) => match edit_beat(&grid, to) {
+            Some(b) => match move_block(&phrases, i, b, total) {
+                Some(v) => (v, "Phrase moved"),
+                None => return,
+            },
+            None => {
+                app.status(no_grid);
+                return;
+            }
+        },
         (Op::KindAt(t, k), _) => match inside(t) {
             Some(b) => (set_kind(&phrases, b, k, grid.beats.len() as u32), "Phrase changed"),
             None => {
@@ -269,13 +430,20 @@ pub(crate) fn edit(app: &App, op: Op) {
             set_kind(&phrases, b, k, grid.beats.len() as u32),
             "Phrase changed",
         ),
-        (Op::Cut, Some(b)) => match cut(&phrases, b) {
-            Some(v) => (v, "Phrase cut at the cursor"),
+        (Op::Cut, Some(b)) => match split_at(&phrases, b, total) {
+            Some(v) => (
+                v,
+                if phrase_at(&phrases, b).is_some() {
+                    "Phrase cut at the cursor"
+                } else {
+                    "Phrase started at the cursor"
+                },
+            ),
             None => {
                 app.status(if phrase_at(&phrases, b).is_some() {
                     "Cut at least 4 bars from the edges of the phrase"
                 } else {
-                    "No phrase to cut at the cursor"
+                    "Less than 4 bars here for a new phrase"
                 });
                 return;
             }
@@ -400,6 +568,14 @@ pub(crate) fn wire(app: &Rc<App>) {
             _ => f,
         }
     });
+    pe.on_move_side(handler!(app, |a, i: i32, left: bool, to: f32, single: bool| {
+        let t = secs(&a, to);
+        edit(&a, Op::MoveSide(i.max(0) as usize, left, t, single));
+    }));
+    pe.on_move_block(handler!(app, |a, i: i32, to: f32| {
+        let t = secs(&a, to);
+        edit(&a, Op::MoveBlock(i.max(0) as usize, t));
+    }));
     pe.on_boundary(handler!(app, |a| edit(&a, Op::Boundary)));
     pe.on_clear(handler!(app, |a| edit(&a, Op::Clear)));
 }

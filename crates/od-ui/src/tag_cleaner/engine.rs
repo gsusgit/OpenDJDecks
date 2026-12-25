@@ -212,8 +212,8 @@ pub(crate) fn inspect_file(path: &Path) -> Result<TrackInspection, String> {
     if is_blank(insp.album.as_deref()) {
         insp.issues.push("Missing album".to_string());
     }
-    if is_blank(insp.genre.as_deref()) {
-        insp.issues.push("Missing genre".to_string());
+    if insp.genre.as_deref().map(is_junk_genre).unwrap_or(true) {
+        insp.issues.push("Missing/junk genre".to_string());
     }
     if let Some(t) = insp.title.as_deref() {
         let cleaned = clean_title(t).0;
@@ -680,6 +680,33 @@ fn parse_year_prefix(s: &str) -> Option<u16> {
         }
     }
     None
+}
+
+/// A genre that says nothing useful: blank, a URL or pool domain (e.g.
+/// `djpool.co`), a generic placeholder (`Unknown`, `Other`, `N/A`...), or
+/// only digits (e.g. an ID3v1 genre number left as text).
+pub(crate) fn is_junk_genre(s: &str) -> bool {
+    let t = s.trim();
+    if t.is_empty() {
+        return true;
+    }
+    let lower = t.to_lowercase();
+    if lower.contains("http") || lower.contains("www.") {
+        return true;
+    }
+    if [".co", ".com", ".net", ".org"]
+        .iter()
+        .any(|d| lower.contains(d))
+    {
+        return true;
+    }
+    if matches!(
+        lower.as_str(),
+        "unknown" | "other" | "none" | "n/a" | "na" | "misc" | "genre" | "various" | "default"
+    ) {
+        return true;
+    }
+    t.chars().all(|c| c.is_ascii_digit())
 }
 
 fn is_blank(s: Option<&str>) -> bool {

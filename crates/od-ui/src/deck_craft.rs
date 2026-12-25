@@ -556,6 +556,36 @@ pub(crate) fn wire(app: &Rc<App>) {
         fwd
     )));
     g.on_drop_mark(handler!(app, |a, d: i32| toggle_drop(&a, (d as usize).saturating_sub(1))));
+    g.on_section_jump(handler!(app, |a, d: i32, i: i32, shift: bool| {
+        decks::section_jump(&a, (d as usize).saturating_sub(1), i, shift);
+    }));
+    {
+        let weak = std::rc::Rc::downgrade(app);
+        g.on_section_at(move |d: i32, f: f32| {
+            weak.upgrade()
+                .map(|a| decks::section_at(&a, (d as usize).saturating_sub(1), f))
+                .unwrap_or(-1)
+        });
+    }
+    {
+        let weak = std::rc::Rc::downgrade(app);
+        g.on_section_tip(move |d: i32, f: f32| {
+            weak.upgrade()
+                .map(|a| decks::section_tip(&a, (d as usize).saturating_sub(1), f).into())
+                .unwrap_or_default()
+        });
+    }
+    g.on_overview_jump(handler!(app, |a, d: i32, f: f32, shift: bool| {
+        decks::overview_jump(&a, (d as usize).saturating_sub(1), f, shift);
+    }));
+    {
+        let weak = std::rc::Rc::downgrade(app);
+        g.on_overview_tip(move |d: i32, f: f32| {
+            weak.upgrade()
+                .map(|a| decks::overview_tip(&a, (d as usize).saturating_sub(1), f).into())
+                .unwrap_or_default()
+        });
+    }
     wire_panel(app);
 }
 

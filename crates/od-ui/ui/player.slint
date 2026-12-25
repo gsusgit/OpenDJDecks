@@ -153,6 +153,12 @@ export global PhraseEdit {
     callback kind-at(float, int);
     callback merge-at(float);
     callback move-edge(float, float);
+    // An edge of phrase `i` dragged to `to`: `left` = its start (else its
+    // end). A shared boundary moves both phrases, unless `single` (Shift)
+    // moves only this edge.
+    callback move-side(int, bool, float, bool);
+    // Phrase `i` dragged by its body: its start moves to `to`, same length.
+    callback move-block(int, float);
     // The bar an edge dragged to `pos` lands on.
     pure callback snap(float) -> float;
 }
@@ -167,9 +173,14 @@ component PhraseStrip inherits Rectangle {
     // The phrase whose picker is open, and where.
     property <int> picked: -1;
     property <float> picked-pos;
-    // An edge being dragged: its index and where it would land.
     property <int> dragging: -1;
     property <float> guide;
+    // The dragged edge is a start (else an end); Shift held: single edge.
+    property <bool> drag-left;
+    property <bool> edge-single;
+    // A phrase dragged by its body: its index and where its start lands.
+    property <int> moving: -1;
+    property <float> move-to;
     // The key opens the picker of the phrase at the cursor.
     property <int> request: PhraseEdit.picker-request;
     changed request => { root.open(PhraseEdit.picker-index); }
@@ -193,7 +204,9 @@ component PhraseStrip inherits Rectangle {
         accessible-id: "player1.phrase.block\{i}";
         accessible-value: p.label;
         accessible-description: p.unsure ? "unsure" : "sure";
-        x: parent.width * p.pos;
+        // While dragged by its body, the block follows the pointer (snapped).
+        property <float> shift: root.moving == i ? root.move-to - p.pos : 0;
+        x: parent.width * (p.pos + self.shift);
         width: max(1px, parent.width * (p.end - p.pos) - 1px);
         background: p.tone.with-alpha(block.has-hover && root.can-edit ? 0.5 : 0.32);
         Rectangle { y: 0; height: 2px; background: p.tone; }
@@ -211,42 +224,105 @@ component PhraseStrip inherits Rectangle {
         }
         block := TipArea {
             enabled: root.can-edit;
-            mouse-cursor: pointer;
+            mouse-cursor: root.moving == i ? MouseCursor.grabbing : MouseCursor.grab;
             tooltip: p.unsure
-                ? @tr("The analysis is unsure of this phrase ({}): click to confirm its type or pick another · drag an edge to move it", p.sure)
-                : @tr("Click: phrase type · drag an edge to move it (snaps to bars) · Shift+X split at the cursor · Shift+J merge");
-            clicked => { root.open(i); }
+                ? @tr("The analysis is unsure of this phrase ({}): click to confirm its type or pick another · drag to move it · drag an edge to resize it", p.sure)
+                : @tr("Click: phrase type · drag to move the phrase · drag an edge to move the boundary (Shift: only this edge) · snaps to bars · Shift+X split at the cursor · Shift+J merge");
+            // Pointer x from the strip's left (the block itself moves while dragged).
+            property <length> at: self.absolute-position.x + self.mouse-x - root.absolute-position.x;
+            property <length> press-x;
+            property <bool> dragged;
+            pointer-event(ev) => {
+                if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down) {
+                    self.press-x = self.at;
+                    self.dragged = false;
+                }
+                if (ev.kind == PointerEventKind.up && root.moving == i) {
+                    if (abs(root.move-to - p.pos) > 0.00001) { PhraseEdit.move-block(i, root.move-to); }
+                    root.moving = -1;
+                }
+            }
+            moved => {
+                if (self.pressed) {
+                    if (abs(self.at - self.press-x) > 5px) { self.dragged = true; }
+                    if (self.dragged) {
+                        root.moving = i;
+                        root.move-to = PhraseEdit.snap(clamp(p.pos + (self.at - self.press-x) / root.width, 0, 1));
+                    }
+                }
+            }
+            clicked => { if (!self.dragged) { root.open(i); } }
         }
     }
-    // Edges: the end of every phrase but the last, wide enough to grab.
+    // Edges: the end of every phrase, and the start of a phrase whose start
+    // is not the end of the one before (the first, or after a gap).
     for p[i] in root.phrases: Rectangle {
-        visible: i + 1 < root.phrases.length && root.can-edit;
+        visible: root.can-edit;
         accessible-role: slider;
         accessible-id: "player1.phrase.edge\{i}";
         accessible-value: Math.round(p.end * 1000) / 10 + " %";
         x: parent.width * p.end - 5px; width: 10px;
         Rectangle {
             x: 4px; width: 2px;
-            background: edge.has-hover || root.dragging == i ? Theme.bone : transparent;
+            background: edge.has-hover || (root.dragging == i && !root.drag-left) ? Theme.bone : transparent;
         }
         edge := TipArea {
             mouse-cursor: ew-resize;
-            tooltip: @tr("Drag to move the boundary (snaps to bars)");
+            tooltip: @tr("Drag to move the boundary (snaps to bars) · Shift: only this phrase's edge");
+            pointer-event(ev) => {
+                if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down) {
+                    root.edge-single = ev.modifiers.shift;
+                }
+                if (ev.kind == PointerEventKind.up && root.dragging == i && !root.drag-left) {
+                    PhraseEdit.move-side(i, false, root.guide, root.edge-single || ev.modifiers.shift);
+                    root.dragging = -1;
+                }
+            }
             moved => {
                 if (self.pressed) {
                     root.dragging = i;
+                    root.drag-left = false;
                     root.guide = PhraseEdit.snap(clamp((self.absolute-position.x + self.mouse-x - root.absolute-position.x) / root.width, 0, 1));
                 }
             }
+        }
+    }
+    for p[i] in root.phrases: Rectangle {
+        visible: root.can-edit && (i == 0 || abs(root.phrases[max(i - 1, 0)].end - p.pos) > 0.0005);
+        accessible-role: slider;
+        accessible-id: "player1.phrase.start\{i}";
+        accessible-value: Math.round(p.pos * 1000) / 10 + " %";
+        x: parent.width * p.pos - 5px; width: 10px;
+        Rectangle {
+            x: 4px; width: 2px;
+            background: start-edge.has-hover || (root.dragging == i && root.drag-left) ? Theme.bone : transparent;
+        }
+        start-edge := TipArea {
+            mouse-cursor: ew-resize;
+            tooltip: @tr("Drag to move the start of the phrase (snaps to bars)");
             pointer-event(ev) => {
-                if (ev.kind == PointerEventKind.up && root.dragging == i) {
-                    PhraseEdit.move-edge(p.end, root.guide);
+                if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down) {
+                    root.edge-single = ev.modifiers.shift;
+                }
+                if (ev.kind == PointerEventKind.up && root.dragging == i && root.drag-left) {
+                    PhraseEdit.move-side(i, true, root.guide, root.edge-single || ev.modifiers.shift);
                     root.dragging = -1;
+                }
+            }
+            moved => {
+                if (self.pressed) {
+                    root.dragging = i;
+                    root.drag-left = true;
+                    root.guide = PhraseEdit.snap(clamp((self.absolute-position.x + self.mouse-x - root.absolute-position.x) / root.width, 0, 1));
                 }
             }
         }
     }
     // Where the dragged edge lands.
+    if root.moving >= 0: Rectangle {
+        x: parent.width * root.move-to - 1px; width: 2px;
+        background: Theme.attention;
+    }
     if root.dragging >= 0: Rectangle {
         accessible-role: text; accessible-id: "player1.phrase.guide"; accessible-value: Math.round(root.guide * 1000) / 10 + " %";
         x: parent.width * root.guide - 1px; width: 2px;
@@ -632,6 +708,9 @@ export component PreparePlayer inherits Rectangle {
     in property <length> info-width: 260px;
     callback seek(float);
     callback nudge(float);
+    // Drag on the enlarged waveform: move the cursor by this fraction of
+    // the visible span (positive = forward).
+    callback detail-scrub(float);
     callback hot-cue(int);
     callback remove-hot-cue(int);
     callback add-memory-cue();
@@ -882,6 +961,14 @@ export component PreparePlayer inherits Rectangle {
                     // EDIT GRID: the drift of the whole track beside the zoom.
                     if GridEdit.active && root.has-track: DriftStrip { horizontal-stretch: 1; cursor: root.cursor; }
                     if !(GridEdit.active && root.has-track): Rectangle { horizontal-stretch: 1; }
+                    // Split the phrase at the playhead (nearest bar), from any tool tab.
+                    if !(GridEdit.active && root.has-track): Toggle {
+                        accessible-role: button; accessible-id: "player1.split-here";
+                        size: 22px; label: @tr("SPLIT HERE"); command: "player.phrase.cut";
+                        tooltip: @tr("Split the phrase at the playhead (on the nearest bar) · in a gap: a new phrase starts there");
+                        enabled: root.has-track && !root.read-only;
+                        clicked => { PhraseEdit.cut(); }
+                    }
                 }
                 Rectangle {
                     accessible-role: image;
@@ -903,7 +990,7 @@ export component PreparePlayer inherits Rectangle {
                     }
                     if root.has-track: Rectangle { x: parent.width / 2 - 1px; width: 2px; height: parent.height; background: Theme.bone; }
                     wave-touch := TouchArea {
-                        mouse-cursor: GridEdit.active ? (self.pressed ? grabbing : grab) : ew-resize;
+                        mouse-cursor: self.pressed ? grabbing : grab;
                         // Drag the zoomed waveform to nudge the cursor (8 s across).
                         // EDIT GRID: a drag moves the grid (live, snapped to the
                         // kick on release, Alt: exactly), a click moves the
@@ -931,13 +1018,23 @@ export component PreparePlayer inherits Rectangle {
                             // cursor, the second moved it again by the same.
                             if (GridEdit.active) { GridEdit.set-one-at(0.5 - self.mouse-x / self.width); }
                         }
+                        clicked => {
+                            // A click without a drag brings the clicked spot
+                            // (relative to the centre playhead) to the cursor.
+                            if (!GridEdit.active && !self.dragged && root.has-track && root.detail-span > 0) {
+                                root.seek(clamp(root.cursor + (self.mouse-x / self.width - 0.5) * root.detail-span, 0, 1));
+                            }
+                        }
                         moved => {
                             if (self.pressed) {
                                 if (abs(self.mouse-x - self.from) > 3px) { self.dragged = true; }
                                 if (GridEdit.active) {
                                     if (self.dragged) { GridEdit.preview((self.mouse-x - self.from) / self.width); }
                                 } else {
-                                    root.nudge((self.last - self.mouse-x) / self.width * 8.0);
+                                    // Scaled to the visible span, so the waveform follows the pointer.
+                                    if (self.dragged) {
+                                        root.detail-scrub((self.last - self.mouse-x) / self.width);
+                                    }
                                     self.last = self.mouse-x;
                                 }
                             }
@@ -1139,7 +1236,7 @@ export component PreparePlayer inherits Rectangle {
                                 clicked => { PhraseEdit.kind(i); }
                             }
                             Rectangle { width: Theme.s2; }
-                            Toggle { size: 30px; accessible-role: button; accessible-id: "player1.phrase.cut"; label: @tr("CUT"); command: "player.phrase.cut"; tooltip: @tr("Split the phrase at the cursor (on the nearest bar)"); enabled: parent.can-edit; clicked => { PhraseEdit.cut(); } }
+                            Toggle { size: 30px; accessible-role: button; accessible-id: "player1.phrase.cut"; label: @tr("SPLIT HERE"); command: "player.phrase.cut"; tooltip: @tr("Split the phrase at the cursor (on the nearest bar) · in a gap: a new phrase starts there"); enabled: parent.can-edit; clicked => { PhraseEdit.cut(); } }
                             Toggle { size: 30px; accessible-role: button; accessible-id: "player1.phrase.merge"; label: @tr("MERGE"); command: "player.phrase.merge"; tooltip: @tr("Join the phrase at the cursor with the next one"); enabled: parent.can-edit; clicked => { PhraseEdit.merge(); } }
                             Toggle { size: 30px; accessible-role: button; accessible-id: "player1.phrase.boundary"; label: @tr("BOUNDARY TO CURSOR"); command: "player.phrase.boundary"; tooltip: @tr("Move the nearest phrase boundary to the cursor (on the nearest bar)"); enabled: parent.can-edit; clicked => { PhraseEdit.boundary(); } }
                             // [62] An unsure phrase at the cursor says so, in
