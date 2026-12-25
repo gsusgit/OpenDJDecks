@@ -328,6 +328,23 @@ fn key(app: &Rc<App>, text: &str, control: bool, meta: bool, alt: bool, shift: b
     if app.ui.global::<crate::Help>().get_on() {
         return crate::help::key(app, text, control, meta);
     }
+    // The remove-track dialog is modal: Esc closes it, Return confirms (or
+    // closes it when it only explains that a loaded track cannot be removed),
+    // and no other key reaches the app behind it.
+    if app.ui.global::<crate::RemoveTrackConfirm>().get_open() {
+        let plain = !control && !meta && !alt;
+        let g = app.ui.global::<crate::RemoveTrackConfirm>();
+        if plain && text == "\u{1b}" {
+            g.invoke_cancel();
+        } else if plain && (text == "\n" || text == "\r") {
+            if g.get_blocked() {
+                g.invoke_cancel();
+            } else {
+                g.invoke_confirm();
+            }
+        }
+        return true;
+    }
     let Some(chord) = Chord::from_event(text, control, meta, alt, shift, app.prefs.borrow().layout)
     else {
         return false;

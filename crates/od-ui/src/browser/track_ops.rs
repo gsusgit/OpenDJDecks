@@ -504,9 +504,10 @@ pub(crate) fn remove_tracks_with_trash(app: &App, ids: Vec<TrackId>) {
         return;
     }
 
-    // 1. Deck guard: never delete a track loaded on any deck.
-    if let Some(msg) = loaded_deck_guard_message(app, &ids) {
-        app.status(msg);
+    // 1. Deck guard: never delete a track loaded on any deck. Say so in the
+    // same dialog, in its blocked mode (a single OK).
+    if let Some((detail, warning)) = loaded_deck_guard_message(app, &ids) {
+        show_remove_blocked(app, detail, warning);
         return;
     }
 
@@ -577,15 +578,31 @@ pub(crate) fn remove_tracks_with_trash(app: &App, ids: Vec<TrackId>) {
 
     PENDING_REMOVE.with(|cell| *cell.borrow_mut() = targets);
     let g = app.ui.global::<crate::RemoveTrackConfirm>();
+    g.set_blocked(false);
     g.set_title(SharedString::from(dlg_title));
     g.set_detail(SharedString::from(dlg_detail));
     g.set_warning(SharedString::from(dlg_warning));
     g.set_open(true);
 }
 
-fn loaded_deck_guard_message(app: &App, ids: &[TrackId]) -> Option<String> {
+/// Opens the remove dialog in its blocked mode: nothing is removed, the
+/// dialog explains why.
+fn show_remove_blocked(app: &App, detail: String, warning: String) {
+    PENDING_REMOVE.with(|cell| cell.borrow_mut().clear());
+    let g = app.ui.global::<crate::RemoveTrackConfirm>();
+    g.set_blocked(true);
+    g.set_title("CANNOT REMOVE TRACK".into());
+    g.set_detail(detail.into());
+    g.set_warning(warning.into());
+    g.set_open(true);
+}
+
+/// Deck guard message for the blocked dialog: what is loaded where, and why
+/// it cannot be removed. `None` when no track of `ids` is on a deck.
+fn loaded_deck_guard_message(app: &App, ids: &[TrackId]) -> Option<(String, String)> {
     let dk = app.decks.borrow();
     let st = app.state.borrow();
+    let mut hits: Vec<(usize, String)> = Vec::new();
     for d in 0..decks::DECKS {
         if let Some(loaded) = dk.loaded_id(d)
             && ids.contains(&loaded)
@@ -593,18 +610,34 @@ fn loaded_deck_guard_message(app: &App, ids: &[TrackId]) -> Option<String> {
             let title = st
                 .lib
                 .track(loaded)
+                .ok()
                 .map(|t| t.tags.title)
-                .unwrap_or_else(|_| "Track".into());
-            return Some(format!(
-                "Unload \"{title}\" from Deck {} before removing it",
-                d + 1
-            ));
+                .filter(|t| !t.is_empty())
+                .unwrap_or_else(|| "Track".into());
+            hits.push((d, title));
         }
     }
-    None
+    if hits.is_empty() {
+        return None;
+    }
+    let detail = hits
+        .iter()
+        .map(|(d, title)| format!("\"{title}\" is loaded on Deck {}.", d + 1))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let warning = if ids.len() > 1 {
+        "A track cannot be removed while it is loaded on a deck, so none of the selected tracks were removed. Unload it from the deck first, then try again."
+    } else {
+        "A track cannot be removed while it is loaded on a deck. Unload it from the deck first, then try again."
+    };
+    Some((detail, warning.to_string()))
 }
 
 fn confirm_remove(app: &App) {
+    if app.ui.global::<crate::RemoveTrackConfirm>().get_blocked() {
+        cancel_remove(app);
+        return;
+    }
     app.ui.global::<crate::RemoveTrackConfirm>().set_open(false);
     let targets = PENDING_REMOVE.with(|cell| std::mem::take(&mut *cell.borrow_mut()));
     if targets.is_empty() {
@@ -614,8 +647,8 @@ fn confirm_remove(app: &App) {
         return;
     }
     let ids: Vec<TrackId> = targets.iter().map(|t| t.id).collect();
-    if let Some(msg) = loaded_deck_guard_message(app, &ids) {
-        app.status(msg);
+    if let Some((detail, warning)) = loaded_deck_guard_message(app, &ids) {
+        show_remove_blocked(app, detail, warning);
         return;
     }
 

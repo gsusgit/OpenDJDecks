@@ -256,6 +256,9 @@ export component PlateButton inherits Rectangle {
     in property <bool> armed: false;
     in property <bool> enabled: true;
     in property <bool> compact: false;
+    // Centre the legend in the key (a key wider than its legend, as the
+    // fixed-width CLEAR / CANCEL of the Soulseek downloads).
+    in property <bool> center-label: false;
     // First-start guide: the id it can be pointed at by.
     in property <string> guide;
     callback clicked();
@@ -276,7 +279,7 @@ export component PlateButton inherits Rectangle {
     animate background { duration: Theme.t-press; easing: Theme.ease; }
 
     lbl := Text {
-        x: 14px;
+        x: root.center-label && root.glyph == "" ? (parent.width - self.width) / 2 : 14px;
         y: touch.pressed && root.enabled ? 1px : 0;
         text: root.label;
         font-family: Theme.family;
