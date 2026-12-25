@@ -328,28 +328,109 @@ pub(crate) fn wire(app: &Rc<App>) {
     let weak = Rc::downgrade(app);
     app.ui.window().on_close_requested(move || {
         if let Some(a) = weak.upgrade() {
-            if !quit_while_playing_ok(&a) {
+            if needs_quit_confirm(&a) {
+                // Ask inside the app (borderless modal) instead of blocking
+                // in a native dialog; QUIT then finishes the close.
+                ask_quit(&a);
                 return slint::CloseRequestResponse::KeepWindowShown;
             }
             close(&a);
         }
         slint::CloseRequestResponse::HideWindow
     });
+    wire_confirm(app);
 }
 
 /// Closing the window while a deck plays asks first, so a set does not end
 /// by a stray click; the kiosk has no window to close.
-fn quit_while_playing_ok(app: &App) -> bool {
+fn needs_quit_confirm(app: &App) -> bool {
     let playing = crate::engine::snapshot(app).is_some_and(|s| s.decks.iter().any(|d| d.playing));
-    !playing
-        || app.state.borrow().config.kiosk
-        || rfd::MessageDialog::new()
-            .set_title(od_i18n::tr("Quit OpenDJDecks?"))
-            .set_description(od_i18n::tr("A deck is playing right now. Quit anyway?"))
-            .set_buttons(rfd::MessageButtons::YesNo)
-            .set_level(rfd::MessageLevel::Warning)
-            .show()
-            == rfd::MessageDialogResult::Yes
+    playing && !app.state.borrow().config.kiosk
+}
+
+/// What the shared in-app confirmation modal is asking right now.
+enum PendingConfirm {
+    Quit,
+    ExportArchive(PathBuf),
+}
+
+thread_local! {
+    static PENDING_CONFIRM: std::cell::RefCell<Option<PendingConfirm>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+fn wire_confirm(app: &Rc<App>) {
+    let g = app.ui.global::<crate::ConfirmDialog>();
+    g.on_cancel(handler!(app, |a| confirm_answer(&a, false)));
+    g.on_confirm(handler!(app, |a| confirm_answer(&a, true)));
+}
+
+fn show_confirm(
+    app: &App,
+    pending: PendingConfirm,
+    title: &str,
+    detail: &str,
+    cancel: &str,
+    confirm: &str,
+    danger: bool,
+) {
+    PENDING_CONFIRM.with(|c| *c.borrow_mut() = Some(pending));
+    let g = app.ui.global::<crate::ConfirmDialog>();
+    g.set_title(od_i18n::tr(title).into());
+    g.set_detail(od_i18n::tr(detail).into());
+    g.set_cancel_label(od_i18n::tr(cancel).into());
+    g.set_confirm_label(od_i18n::tr(confirm).into());
+    g.set_danger(danger);
+    g.set_open(true);
+}
+
+fn ask_quit(app: &App) {
+    show_confirm(
+        app,
+        PendingConfirm::Quit,
+        "Quit OpenDJDecks?",
+        "A deck is playing right now. Quit anyway?",
+        "CANCEL",
+        "QUIT",
+        true,
+    );
+}
+
+/// Asks whether the library archive export should include the audio files.
+/// The export starts once the modal is answered (YES: with audio, NO or
+/// Esc: without, as the old native Yes/No dialog did).
+pub(crate) fn ask_export_archive(app: &App, path: PathBuf) {
+    show_confirm(
+        app,
+        PendingConfirm::ExportArchive(path),
+        "Export library archive",
+        "Include the audio files? The archive then holds everything to move the library to another computer.",
+        "NO",
+        "YES",
+        false,
+    );
+}
+
+fn confirm_answer(app: &App, yes: bool) {
+    app.ui.global::<crate::ConfirmDialog>().set_open(false);
+    let Some(pending) = PENDING_CONFIRM.with(|c| c.borrow_mut().take()) else {
+        return;
+    };
+    match pending {
+        PendingConfirm::Quit => {
+            if yes {
+                // Same as a normal close: Preferences closes with the main
+                // window, which is hidden; the event loop then ends and
+                // App::run does its usual cleanup.
+                close(app);
+                let _ = app.ui.hide();
+                // Ends the loop even if the booth or LIGHTING window is
+                // still open; App::run then saves and cleans up as usual.
+                let _ = slint::quit_event_loop();
+            }
+        }
+        PendingConfirm::ExportArchive(path) => crate::import::export_archive(app, &path, yes),
+    }
 }
 
 /// Opens (or raises) the Preferences window.

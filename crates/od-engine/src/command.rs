@@ -338,6 +338,26 @@ pub enum DeckCommand {
     NeedleSearch {
         fraction: f64,
     },
+    /// Jumps to `seconds` with a short gain ramp (~15 ms out, ~15 ms in)
+    /// so the cut is not a click. While playing, `quantize` waits for the
+    /// next beat when the deck has a grid. Paused decks jump at once and
+    /// stay paused. An active loop whose range does not contain the target
+    /// is left (its points stay, for RELOOP).
+    JumpSmooth {
+        seconds: f64,
+        quantize: bool,
+    },
+    /// Traktor-style overview jump: moves by a whole number of beats
+    /// (`beats`, a multiple of 4 keeps the bar phase) from wherever the
+    /// playhead is, keeping the exact fractional position inside the beat.
+    /// The target is computed on the audio thread when the ~6 ms fade-out
+    /// ends, so there is no UI-to-audio latency drift. Paused decks jump at
+    /// once and stay paused. No grid or `beats == 0`: no-op. An active loop
+    /// whose range does not contain the target is left (its points stay,
+    /// for RELOOP).
+    BeatJumpSmooth {
+        beats: i32,
+    },
     /// Slicer pad mode, see [`SlicerCommand`].
     Slicer(SlicerCommand),
     /// Keyboard pad mode: plays hot cue `slot` (active bank) at `semitones`

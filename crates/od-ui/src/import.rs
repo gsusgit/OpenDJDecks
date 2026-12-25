@@ -47,13 +47,8 @@ pub(crate) fn library_action(app: &App, id: &str) {
             else {
                 return;
             };
-            let audio = rfd::MessageDialog::new()
-                .set_title(od_i18n::tr("Export library archive"))
-                .set_description(od_i18n::tr("Include the audio files? The archive then holds everything to move the library to another computer."))
-                .set_buttons(rfd::MessageButtons::YesNo)
-                .show()
-                == rfd::MessageDialogResult::Yes;
-            export_archive(app, &f, audio);
+            // Borderless in-app modal; the export continues when answered.
+            crate::preferences::ask_export_archive(app, f);
             return;
         }
         "library.restore.archive" => {

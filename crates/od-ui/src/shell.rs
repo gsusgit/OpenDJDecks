@@ -331,6 +331,18 @@ fn key(app: &Rc<App>, text: &str, control: bool, meta: bool, alt: bool, shift: b
     // The remove-track dialog is modal: Esc closes it, Return confirms (or
     // closes it when it only explains that a loaded track cannot be removed),
     // and no other key reaches the app behind it.
+    // The shared confirmation modal (quit while playing, archive export)
+    // is modal too: Esc cancels, Return confirms, nothing else gets through.
+    if app.ui.global::<crate::ConfirmDialog>().get_open() {
+        let plain = !control && !meta && !alt;
+        let g = app.ui.global::<crate::ConfirmDialog>();
+        if plain && text == "\u{1b}" {
+            g.invoke_cancel();
+        } else if plain && (text == "\n" || text == "\r") {
+            g.invoke_confirm();
+        }
+        return true;
+    }
     if app.ui.global::<crate::RemoveTrackConfirm>().get_open() {
         let plain = !control && !meta && !alt;
         let g = app.ui.global::<crate::RemoveTrackConfirm>();

@@ -86,6 +86,29 @@ struct PendingJump {
     loop_range: Option<(f64, f64)>,
 }
 
+/// Gain ramp of a smooth jump ([`DeckCommand::JumpSmooth`]): ~6 ms out, ~4 ms in.
+#[derive(Clone, Copy, Debug)]
+enum SmoothJump {
+    /// Waiting until the fade-out can finish on `downbeat` (a frame of the grid).
+    Wait { downbeat: f64, target: f64 },
+    /// Fading the current audio down to silence, then jumping.
+    Out {
+        left: usize,
+        total: usize,
+        target: f64,
+        from: f32,
+        /// Quantized jumps end this fade on this downbeat frame.
+        downbeat: Option<f64>,
+        /// Source-frame distance from the start of the fade to `downbeat`.
+        fade_span: f64,
+        /// Relative beat jump ([`DeckCommand::BeatJumpSmooth`]): the target
+        /// is resolved from the playhead when the fade-out ends.
+        beats: Option<i32>,
+    },
+    /// Fading the new audio back up to unity.
+    In { left: usize, total: usize },
+}
+
 /// What a quantized reverse / censor starts once the playhead reaches the
 /// nearest beat line ahead (`Deck::pending_reverse`).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -198,6 +221,12 @@ pub(crate) struct Deck {
     slip_diverged: bool,
 
     pending_jump: Option<PendingJump>,
+    /// Smooth jump in progress (wait, fade out, or fade in).
+    smooth_jump: Option<SmoothJump>,
+    /// Output gain of the smooth jump, 1 when idle.
+    smooth_gain: f32,
+    /// Set while the smooth jump itself calls [`Deck::jump_to`].
+    smooth_internal: bool,
     /// Quantized reverse / censor waiting for the beat line ahead (frames).
     pending_reverse: Option<(f64, PendingReverse)>,
     /// Reverse toggle started with quantize: keeps the hidden slip position
@@ -354,6 +383,9 @@ impl Deck {
             slip_pos: 0.0,
             slip_diverged: false,
             pending_jump: None,
+            smooth_jump: None,
+            smooth_gain: 1.0,
+            smooth_internal: false,
             pending_reverse: None,
             reverse_slip: false,
             stem_target: [1.0; 4],
@@ -529,8 +561,274 @@ impl Deck {
             .filter(|_| self.part_st.is_some() && track.stems.is_some())
     }
 
+
+    fn fade_out_frames(&self) -> usize {
+        ((self.sr * 0.006).round() as usize).max(1)
+    }
+
+    fn fade_in_frames(&self) -> usize {
+        ((self.sr * 0.004).round() as usize).max(1)
+    }
+
+    fn cancel_smooth(&mut self) {
+        self.smooth_jump = None;
+        self.smooth_gain = 1.0;
+        self.smooth_internal = false;
+    }
+
+    /// Leaves an active loop when `target` is outside it. Loop points stay
+    /// so RELOOP can bring the loop back.
+    fn exit_loop_if_outside(&mut self, target: f64) {
+        if !self.loop_active {
+            return;
+        }
+        if let (Some(i), Some(o)) = (self.loop_in, self.loop_out)
+            && (target < i || target >= o)
+        {
+            let was = self.slip_action_active();
+            self.loop_active = false;
+            self.update_slip(was);
+        }
+    }
+
+    fn begin_smooth_out(&mut self, target: f64) {
+        let total = self.fade_out_frames();
+        self.smooth_jump = Some(SmoothJump::Out {
+            left: total,
+            total,
+            target,
+            from: self.smooth_gain,
+            downbeat: None,
+            fade_span: 0.0,
+            beats: None,
+        });
+    }
+
+    /// Starts the immediate ~6 ms fade-out of a relative beat jump.
+    fn begin_smooth_out_beats(&mut self, beats: i32) {
+        let total = self.fade_out_frames();
+        self.smooth_jump = Some(SmoothJump::Out {
+            left: total,
+            total,
+            target: self.pos,
+            from: self.smooth_gain,
+            downbeat: None,
+            fade_span: 0.0,
+            beats: Some(beats),
+        });
+    }
+
+    /// Frame `beats` beats away from the playhead, keeping the fractional
+    /// position inside the beat. `None` without a grid.
+    fn beat_jump_target(&self, beats: i32) -> Option<f64> {
+        if !self.has_grid() {
+            return None;
+        }
+        let cur = self.beat_at(self.pos)?;
+        self.frames_of_beat(cur + beats as f64)
+    }
+
+    /// [`DeckCommand::BeatJumpSmooth`]: bar-quantized relative jump that
+    /// keeps the phase inside the beat.
+    fn beat_jump_smooth(&mut self, beats: i32) {
+        if beats == 0 || !self.has_grid() {
+            return;
+        }
+        self.pending_jump = None;
+        if !self.playing {
+            self.cancel_smooth();
+            if let Some(target) = self.beat_jump_target(beats) {
+                self.exit_loop_if_outside(target);
+                self.jump_to(target);
+            }
+            return;
+        }
+        // Keep the current gain so a jump that interrupts a fade does not click.
+        self.begin_smooth_out_beats(beats);
+    }
+
+    fn begin_smooth_out_at_downbeat(&mut self, target: f64, downbeat: f64) {
+        let span = self.frames_until(downbeat).unwrap_or(0.0).max(1.0);
+        let total = self.fade_out_frames();
+        self.smooth_jump = Some(SmoothJump::Out {
+            left: total,
+            total,
+            target,
+            from: self.smooth_gain,
+            downbeat: Some(downbeat),
+            fade_span: span,
+            beats: None,
+        });
+    }
+
+    /// Next grid downbeat strictly after `after` frames. Uses each beat's
+    /// `bar_position == 1`, so a downbeat that is not beat index % 4 == 0
+    /// still counts. Past the last beat, continues in 4-beat bars.
+    fn next_downbeat_after(&self, after: f64) -> Option<f64> {
+        let grid = &self.track.as_ref()?.beatgrid;
+        if grid.beats.is_empty() {
+            return None;
+        }
+        for b in &grid.beats {
+            let f = b.time * self.sr;
+            if b.bar_position == 1 && f > after + 0.5 {
+                return Some(f);
+            }
+        }
+        let last = grid.beats.iter().rposition(|b| b.bar_position == 1)?;
+        let mut beat = last as f64;
+        loop {
+            beat += 4.0;
+            let f = self.frames_of_beat(beat)?;
+            if f > after + 0.5 {
+                return Some(f);
+            }
+            if beat > last as f64 + 4.0 * 10_000.0 {
+                return None;
+            }
+        }
+    }
+
+    /// Output frames of playback until `frame`, following an active loop.
+    fn output_frames_until(&self, frame: f64) -> Option<f64> {
+        let dist = self.frames_until(frame)?;
+        let speed = self.speed.max(1e-3);
+        Some(dist / speed)
+    }
+
+    /// Downbeat whose fade-out can finish on it: the next one, or the one
+    /// after that when the playhead is closer than the fade-out.
+    fn downbeat_for_smooth_jump(&self) -> Option<f64> {
+        if !self.has_grid() || self.reverse || self.speed <= 0.0 {
+            return None;
+        }
+        let fade = self.fade_out_frames() as f64;
+        let first = self.next_downbeat_after(self.pos)?;
+        let wait = self.output_frames_until(first)?;
+        if wait + 1e-6 >= fade {
+            return Some(first);
+        }
+        self.next_downbeat_after(first)
+    }
+
+    fn jump_smooth(&mut self, seconds: f64, quantize: bool, ctx: &RtCtx) {
+        self.pending_jump = None;
+        let target = seconds * self.sr;
+        if !self.playing {
+            self.cancel_smooth();
+            self.exit_loop_if_outside(target);
+            self.jump_to(target);
+            return;
+        }
+        // Keep the current gain so a jump that interrupts a fade does not click.
+        self.smooth_jump = None;
+        if quantize
+            && ctx.quantize
+            && let Some(downbeat) = self.downbeat_for_smooth_jump()
+        {
+            if self.loop_active
+                && let (Some(i), Some(o)) = (self.loop_in, self.loop_out)
+                && (downbeat < i || downbeat >= o)
+            {
+                self.exit_loop_if_outside(downbeat);
+            }
+            let fade = self.fade_out_frames() as f64;
+            let wait = self.output_frames_until(downbeat).unwrap_or(0.0);
+            if wait > fade + 0.5 {
+                self.smooth_jump = Some(SmoothJump::Wait { downbeat, target });
+            } else {
+                self.begin_smooth_out_at_downbeat(target, downbeat);
+            }
+            return;
+        }
+        self.begin_smooth_out(target);
+    }
+
+    fn finish_smooth_out(&mut self, target: f64) {
+        self.exit_loop_if_outside(target);
+        self.smooth_internal = true;
+        self.jump_to(target);
+        self.smooth_internal = false;
+        self.smooth_gain = 0.0;
+        let total = self.fade_in_frames();
+        self.smooth_jump = Some(SmoothJump::In { left: total, total });
+    }
+
+    fn apply_smooth_gain(&mut self, out: &mut [f32], done: usize, seg: usize, before: f64) {
+        let split = self.split().is_some();
+        let speed = self.speed;
+        let loop_range = match (self.loop_active, self.loop_in, self.loop_out) {
+            (true, Some(i), Some(o)) if o > i => Some((i, o)),
+            _ => None,
+        };
+        let mut p = before;
+        for i in 0..seg {
+            match self.smooth_jump {
+                Some(SmoothJump::Out {
+                    from,
+                    downbeat: Some(downbeat),
+                    fade_span,
+                    ..
+                }) => {
+                    let mut dist = downbeat - p;
+                    if dist < 0.0
+                        && let Some((li, lo)) = loop_range
+                        && downbeat >= li
+                        && p <= lo
+                    {
+                        dist = (lo - p) + (downbeat - li);
+                    }
+                    let span = fade_span.max(1.0);
+                    self.smooth_gain = from * (dist / span).clamp(0.0, 1.0) as f32;
+                }
+                Some(SmoothJump::Out {
+                    left,
+                    total,
+                    from,
+                    ..
+                }) if left > 0 => {
+                    self.smooth_gain = from * (left as f32 / total as f32);
+                }
+                Some(SmoothJump::In { left, total }) if left > 0 => {
+                    self.smooth_gain = 1.0 - (left as f32 / total as f32);
+                }
+                _ => {}
+            }
+            let g = self.smooth_gain;
+            let at = (done + i) * 2;
+            out[at] *= g;
+            out[at + 1] *= g;
+            if split {
+                self.part_buf[at] *= g;
+                self.part_buf[at + 1] *= g;
+            }
+            p += speed;
+            if let Some((li, lo)) = loop_range {
+                if speed > 0.0 && p >= lo {
+                    p -= (lo - li) * ((p - lo) / (lo - li)).floor().max(0.0) + (lo - li);
+                }
+            }
+            match &mut self.smooth_jump {
+                Some(SmoothJump::Out { left, downbeat: None, .. }) => {
+                    *left = left.saturating_sub(1);
+                }
+                Some(SmoothJump::In { left, .. }) => {
+                    *left = left.saturating_sub(1);
+                }
+                _ => {}
+            }
+        }
+        if matches!(self.smooth_jump, Some(SmoothJump::In { left: 0, .. })) {
+            self.smooth_jump = None;
+            self.smooth_gain = 1.0;
+        }
+    }
+
     /// Any positional discontinuity: the keylock stretcher must re-prime.
     fn jump_to(&mut self, frames: f64) {
+        if !self.smooth_internal {
+            self.cancel_smooth();
+        }
         self.pending_reverse = None;
         self.pos = frames.clamp(-LEAD_IN_S * self.sr, self.frames().max(0.0));
         self.kl_active = false;
@@ -761,12 +1059,14 @@ impl Deck {
                 self.hot_preview = None;
                 self.pending_jump = None;
                 self.pending_reverse = None;
+                self.cancel_smooth();
             }
             DeckCommand::TogglePlay => {
                 if self.playing && !self.cue_preview && self.hot_preview.is_none() {
                     self.playing = false;
                     self.pending_jump = None;
                     self.pending_reverse = None;
+                    self.cancel_smooth();
                 } else {
                     self.apply(DeckCommand::Play, ctx);
                 }
@@ -1037,6 +1337,12 @@ impl Deck {
                 let f = fraction.clamp(0.0, 1.0) * self.frames();
                 self.jump_to(f);
             }
+            DeckCommand::JumpSmooth { seconds, quantize } => {
+                self.jump_smooth(seconds, quantize, ctx);
+            }
+            DeckCommand::BeatJumpSmooth { beats } => {
+                self.beat_jump_smooth(beats);
+            }
         }
     }
 
@@ -1139,6 +1445,7 @@ impl Deck {
         self.scratch_speed = 0.0;
         self.spin_out = None;
         self.pending_jump = None;
+        self.cancel_smooth();
         self.kl_active = false;
         self.sync_tempo = None;
         if self.track.is_none() {
@@ -1933,8 +2240,45 @@ impl Deck {
             out.fill(0.0);
             return;
         }
+        if !self.playing && self.smooth_jump.is_some() {
+            self.cancel_smooth();
+        }
         let mut done = 0;
         while done < frames {
+            if let Some(SmoothJump::Wait { downbeat, target }) = self.smooth_jump {
+                let fade = self.fade_out_frames() as f64;
+                match self.output_frames_until(downbeat) {
+                    Some(wait) if wait <= fade + 0.5 => {
+                        self.begin_smooth_out_at_downbeat(target, downbeat);
+                    }
+                    Some(_) => {}
+                    None => self.cancel_smooth(),
+                }
+            }
+            if let Some(SmoothJump::Out {
+                target,
+                downbeat: Some(downbeat),
+                ..
+            }) = self.smooth_jump
+            {
+                let reached = self.frames_until(downbeat).is_none_or(|d| d <= 0.5);
+                if reached {
+                    self.finish_smooth_out(target);
+                }
+            } else if let Some(SmoothJump::Out { left: 0, target, downbeat: None, beats, .. }) = self.smooth_jump {
+                match beats {
+                    // Relative jump: resolve it right at this sample.
+                    Some(b) => match self.beat_jump_target(b) {
+                        Some(t) => self.finish_smooth_out(t),
+                        None => {
+                            self.smooth_gain = 0.0;
+                            let total = self.fade_in_frames();
+                            self.smooth_jump = Some(SmoothJump::In { left: total, total });
+                        }
+                    },
+                    None => self.finish_smooth_out(target),
+                }
+            }
             // Quantized reverse / censor waiting for its beat line.
             if let Some((target, _)) = self.pending_reverse {
                 if !self.playing || self.speed <= 0.0 || self.loop_active {
@@ -1946,6 +2290,32 @@ impl Deck {
             let mut seg = frames - done;
             if let Some(pj) = &self.pending_jump {
                 seg = seg.min(pj.in_frames);
+            }
+            match self.smooth_jump {
+                Some(SmoothJump::Wait { downbeat, .. }) => {
+                    if let Some(wait) = self.output_frames_until(downbeat) {
+                        let fade = self.fade_out_frames() as f64;
+                        let until_fade = (wait - fade).ceil().max(1.0);
+                        if until_fade < seg as f64 {
+                            seg = until_fade as usize;
+                        }
+                    }
+                }
+                Some(SmoothJump::Out {
+                    downbeat: Some(downbeat),
+                    ..
+                }) => {
+                    if let Some(dist) = self.frames_until(downbeat) {
+                        let speed = self.speed.max(1e-3);
+                        let k = (dist / speed).ceil().max(1.0);
+                        if k < seg as f64 {
+                            seg = k as usize;
+                        }
+                    }
+                }
+                Some(SmoothJump::Out { left, downbeat: None, .. }) if left > 0 => seg = seg.min(left),
+                Some(SmoothJump::In { left, .. }) if left > 0 => seg = seg.min(left),
+                _ => {}
             }
             if let Some((target, _)) = self.pending_reverse {
                 let k = ((target - self.pos) / self.speed).ceil().max(1.0);
@@ -1968,6 +2338,9 @@ impl Deck {
                 let was_slip = self.slip_diverged;
                 self.part_off = done;
                 self.render_segment(&mut out[done * 2..(done + seg) * 2], seg, ctx);
+                if self.smooth_jump.is_some() || self.smooth_gain < 1.0 {
+                    self.apply_smooth_gain(out, done, seg, before);
+                }
                 done += seg;
                 // Slip shadow advances at the plain tempo for frames rendered
                 // while diverged (per-segment so mid-block reverse starts stay

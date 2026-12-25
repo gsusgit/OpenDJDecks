@@ -1408,6 +1408,19 @@ pub(crate) fn wire(app: &Rc<App>) {
         let grid = id.and_then(|id| st.src().beatgrid(id).ok().flatten());
         st.player.cursor = grid.map(|g| snap_to_beat(&g, t)).unwrap_or(t);
     })));
+    // Dragging the enlarged waveform: a fraction of its visible span.
+    ui.on_detail_scrub(handler!(app, |a, d: f32| {
+        let span = detail_span(&a);
+        move_cursor(&a, |st| {
+            let dur = st
+                .player
+                .current
+                .and_then(|id| st.src().track(id).ok())
+                .map(|t| t.duration)
+                .unwrap_or(0.0);
+            st.player.cursor = (st.player.cursor + d as f64 * span).clamp(0.0, dur);
+        })
+    }));
     ui.on_nudge(handler!(app, |a, d: f32| move_cursor(&a, |st| {
         let dur = st
             .player

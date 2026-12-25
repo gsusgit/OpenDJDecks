@@ -223,7 +223,7 @@ pub(crate) fn search_musicbrainz(query: &str) -> Result<Vec<CatalogCandidate>, S
             album_artist,
             label: String::new(),
             year,
-            genre: String::new(),
+            genre: mb_genre(rec, first_rel),
             track_number: None,
             compilation,
             artwork_url,
@@ -231,6 +231,57 @@ pub(crate) fn search_musicbrainz(query: &str) -> Result<Vec<CatalogCandidate>, S
         });
     }
     Ok(out)
+}
+
+/// Genre from MusicBrainz tags on the recording, else on its first
+/// release's release group: the highest-count tag that is not junk,
+/// title-cased. Empty when there are no usable tags.
+fn mb_genre(rec: &Value, first_rel: Option<&Value>) -> String {
+    let rg_tags = first_rel
+        .and_then(|r| r.get("release-group"))
+        .and_then(|rg| rg.get("tags"));
+    for tags in [rec.get("tags"), rg_tags].into_iter().flatten() {
+        let Some(arr) = tags.as_array() else {
+            continue;
+        };
+        let mut sorted: Vec<(i64, &str)> = arr
+            .iter()
+            .filter_map(|t| {
+                let name = t.get("name").and_then(Value::as_str)?.trim();
+                let count = t.get("count").and_then(Value::as_i64).unwrap_or(0);
+                Some((count, name))
+            })
+            .collect();
+        sorted.sort_by(|a, b| b.0.cmp(&a.0));
+        if let Some((_, name)) = sorted
+            .into_iter()
+            .find(|(_, n)| !crate::tag_cleaner::engine::is_junk_genre(n))
+        {
+            return title_case(name);
+        }
+    }
+    String::new()
+}
+
+fn title_case(s: &str) -> String {
+    s.split_whitespace()
+        .map(|w| {
+            let mut chars = w.chars();
+            match chars.next() {
+                Some(f) => {
+                    let rest = chars.as_str();
+                    let rest = if rest.chars().all(|c| !c.is_lowercase()) {
+                        rest.to_lowercase()
+                    } else {
+                        rest.to_string()
+                    };
+                    f.to_uppercase().collect::<String>() + &rest
+                }
+                None => String::new(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// Queries the public iTunes Search API (no API key required).
