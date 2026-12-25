@@ -259,6 +259,16 @@ pub(crate) fn default_deck_zoom(s: &Settings) -> f64 {
     s.view.zoom_span as f64 / 8.0
 }
 
+/// Deck waveform zoom to restore at start: the level last left on the
+/// waveforms, or the Preferences > View > Waveform zoom default.
+pub(crate) fn saved_deck_zoom(s: &Settings) -> f64 {
+    s.view
+        .deck_zoom
+        .filter(|z| z.is_finite())
+        .map(|z| z.clamp(0.125, 4.0))
+        .unwrap_or_else(|| default_deck_zoom(s))
+}
+
 /// Sends the deck defaults and mixer settings to the engine, if it runs.
 /// Call once right after the engine starts (`engine::ensure_engine`).
 pub(crate) fn apply_engine_settings(app: &App) {
@@ -1903,9 +1913,18 @@ fn choose(app: &App, key: &str, i: i32) {
         "rec.gain" => change(app, |s| {
             s.recording.gain_db = REC_GAINS.get(i).copied().unwrap_or(0.0)
         }),
-        "view.zoom" => change(app, |s| {
-            s.view.zoom_span = ZOOM_SPANS.get(i).copied().unwrap_or(8.0)
-        }),
+        "view.zoom" => {
+            change(app, |s| {
+                s.view.zoom_span = ZOOM_SPANS.get(i).copied().unwrap_or(8.0);
+                // Choosing a starting zoom replaces the level last left on
+                // the waveforms.
+                s.view.deck_zoom = None;
+                s.view.player_zoom = 0;
+            });
+            let zoom = default_deck_zoom(&app.state.borrow().settings);
+            app.decks.borrow_mut().zoom = [zoom; crate::decks::DECKS];
+            app.state.borrow_mut().player.zoom = 0;
+        }
         "view.font-size" => change(app, |s| {
             s.browser.font_size = FONT_SIZES.get(i).copied().unwrap_or(14)
         }),

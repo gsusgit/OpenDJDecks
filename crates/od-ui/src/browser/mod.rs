@@ -899,6 +899,9 @@ pub(crate) fn wire(app: &Rc<App>) {
                 return;
             }
             edit_tags(&a, |t| set_tag_field(t, &field, &value), "Tags saved");
+            if field == "title" {
+                rename_recordings_to_title(&a, &value);
+            }
         }
     ));
     ui.on_info_set_artwork(handler!(app, |a| track_ops::set_artwork_current(&a)));
@@ -1332,6 +1335,40 @@ pub(crate) fn refresh_filter(app: &App) {
     app.state.borrow_mut().browser.reference = reference;
     app.state.borrow_mut().load_rows();
     refresh_tracks(app);
+}
+
+/// After a title edit in INFO, rename each selected recording file (and its
+/// sidecars) to the new title. See `recorder::rename_recording_to_title`.
+fn rename_recordings_to_title(app: &App, title: &str) {
+    let mut ids = app.state.borrow().selected_ids();
+    if ids.is_empty()
+        && let Some(current) = app.state.borrow().player.current
+    {
+        ids.push(current);
+    }
+    let mut note = None;
+    for id in ids {
+        // Only follow a title that was actually saved.
+        let saved = app
+            .state
+            .borrow()
+            .lib
+            .track(id)
+            .map(|t| t.tags.title == title)
+            .unwrap_or(false);
+        if !saved {
+            continue;
+        }
+        if let Some(msg) = crate::recorder::rename_recording_to_title(app, id, title) {
+            note = Some(msg);
+        }
+    }
+    app.refresh_library();
+    refresh_info(app);
+    crate::recorder::refresh_list(app);
+    if let Some(msg) = note {
+        app.status(msg);
+    }
 }
 
 /// Applies `f` to the tags of the selected tracks (one undo step per track).
