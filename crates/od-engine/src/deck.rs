@@ -634,6 +634,7 @@ impl Deck {
         if beats == 0 || !self.has_grid() {
             return;
         }
+        self.stop_spin_out();
         self.pending_jump = None;
         if !self.playing {
             self.cancel_smooth();
@@ -712,6 +713,7 @@ impl Deck {
     }
 
     fn jump_smooth(&mut self, seconds: f64, quantize: bool, ctx: &RtCtx) {
+        self.stop_spin_out();
         self.pending_jump = None;
         let target = seconds * self.sr;
         if !self.playing {
@@ -1046,6 +1048,7 @@ impl Deck {
                 ctx.event(Event::TrackUnloaded { deck: self.index });
             }
             DeckCommand::Play => {
+                self.stop_spin_out();
                 if self.cue_preview || self.hot_preview.is_some() {
                     self.play_latched = true;
                 }
@@ -1054,6 +1057,7 @@ impl Deck {
                 }
             }
             DeckCommand::Pause => {
+                self.stop_spin_out();
                 self.playing = false;
                 self.cue_preview = false;
                 self.hot_preview = None;
@@ -1062,6 +1066,7 @@ impl Deck {
                 self.cancel_smooth();
             }
             DeckCommand::TogglePlay => {
+                self.stop_spin_out();
                 if self.playing && !self.cue_preview && self.hot_preview.is_none() {
                     self.playing = false;
                     self.pending_jump = None;
@@ -1176,13 +1181,23 @@ impl Deck {
             DeckCommand::JogTouch(t) => {
                 let was = self.slip_action_active();
                 let vinyl = self.jog_mode == JogMode::Vinyl;
-                if !t && self.jog_touched && vinyl && self.playing {
+                if !t && self.jog_touched && vinyl {
                     // Let go: still spinning away from the play speed (a
                     // spinback), the platter keeps the track until it settles.
+                    // Paused, any platter still moving keeps the track, so a
+                    // backspin is heard while the platter coasts; turns of a
+                    // platter let go while still stay silent searches.
                     let play = self.tempo().max(0.01);
-                    let moving = self.scratch_speed.abs() > 0.2 * play;
-                    let off = (self.scratch_speed - play).abs() > SPIN_OUT_MARGIN * play;
-                    self.spin_out = (moving && off).then_some(0.0);
+                    // Movement received but not yet played counts too.
+                    let pending = self.jog_pending / (SCRATCH_SMOOTHING_S * self.sr);
+                    let moving = self.scratch_speed.abs().max(pending.abs()) > 0.2 * play;
+                    let spin = if self.playing {
+                        let off = (self.scratch_speed - play).abs() > SPIN_OUT_MARGIN * play;
+                        moving && off
+                    } else {
+                        moving
+                    };
+                    self.spin_out = spin.then_some(0.0);
                 }
                 self.jog_touched = t;
                 if t && vinyl {
@@ -1329,10 +1344,12 @@ impl Deck {
                 }
             }
             DeckCommand::Seek { seconds } => {
+                self.stop_spin_out();
                 self.pending_jump = None;
                 self.jump_to(seconds * self.sr);
             }
             DeckCommand::NeedleSearch { fraction } => {
+                self.stop_spin_out();
                 self.pending_jump = None;
                 let f = fraction.clamp(0.0, 1.0) * self.frames();
                 self.jump_to(f);
@@ -1418,6 +1435,14 @@ impl Deck {
         !(ramp.settled(target) && *target == [1.0; 4])
     }
 
+    /// Ends a platter coast (spinback / backspin) at once.
+    fn stop_spin_out(&mut self) {
+        if self.spin_out.take().is_some() {
+            self.jog_pending = 0.0;
+            self.scratch_speed = 0.0;
+        }
+    }
+
     fn reset_transport(&mut self) {
         self.pos = 0.0;
         self.playing = false;
@@ -1469,6 +1494,9 @@ impl Deck {
     }
 
     fn cue_button(&mut self, pressed: bool, ctx: &mut RtCtx) {
+        if pressed {
+            self.stop_spin_out();
+        }
         if pressed {
             if self.playing && !self.cue_preview {
                 // Back cue.
@@ -2095,9 +2123,12 @@ impl Deck {
             let idle = idle + block_s;
             self.spin_out = Some(idle);
             let play = self.tempo().max(0.01);
-            let settled = self.scratch_speed > 0.0
+            // Paused, the platter coming back to the play speed means
+            // nothing: the coast ends when the platter stops sending.
+            let settled = self.playing
+                && self.scratch_speed > 0.0
                 && (self.scratch_speed - play).abs() <= SPIN_OUT_MARGIN * play;
-            if settled || idle > SPIN_OUT_IDLE_S || !self.playing {
+            if settled || idle > SPIN_OUT_IDLE_S {
                 let was = self.slip_action_active();
                 self.spin_out = None;
                 self.jog_pending = 0.0;

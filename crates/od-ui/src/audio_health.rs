@@ -123,6 +123,9 @@ fn lose(app: &App) {
             // The backend kept it: the engine cannot go on. The next load
             // starts a new one (and the session restore has the decks).
             h.engine = None;
+            drop(h);
+            crate::controller::sync_jog_fast_path(app);
+            h = app.engine.borrow_mut();
         }
         h.parked = processor;
         h.message = od_i18n::trf("Audio output lost: {}", &[&device]);
@@ -202,6 +205,7 @@ pub(crate) fn reopen(app: &App, target: Target) -> bool {
     let Some(processor) = app.engine.borrow_mut().parked.take() else {
         // No engine to move: start a fresh one on the next load.
         app.engine.borrow_mut().engine = None;
+        crate::controller::sync_jog_fast_path(app);
         refresh(app);
         return false;
     };

@@ -17,9 +17,62 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
+/// Jog fast path: the controller thread sends platter touch and turns
+/// straight to the engine's own command queue as each input is decoded,
+/// instead of waiting for the UI frame that drains controller events
+/// (16 ms, 33 ms in low-CPU mode). The sender lives behind a mutex that
+/// only the controller thread and the UI thread lock, never the audio
+/// thread; the queue itself is lock-free.
+#[derive(Default)]
+pub(crate) struct JogFastPath {
+    sender: std::sync::Mutex<Option<od_engine::CommandSender>>,
+}
+
+impl JogFastPath {
+    fn send(&self, deck: u8, cmd: DeckCommand) -> bool {
+        let d = (deck as usize).saturating_sub(1).min(decks::DECKS - 1);
+        let mut slot = self.sender.lock().unwrap_or_else(|e| e.into_inner());
+        match slot.as_mut() {
+            Some(sender) => {
+                if let Err(e) = sender.send(Command::Deck(d, cmd)) {
+                    tracing::warn!(error = ?e, "jog fast path");
+                }
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Points the fast path at `engine` (a new command queue of it), or
+    /// turns it off with `None` so the UI sends jog actions again.
+    fn attach(&self, engine: Option<&mut od_engine::Engine>) {
+        let sender = engine.and_then(|e| match e.new_sender() {
+            Ok(s) => Some(s),
+            Err(e) => {
+                tracing::warn!(error = ?e, "jog fast path: no command queue");
+                None
+            }
+        });
+        *self.sender.lock().unwrap_or_else(|e| e.into_inner()) = sender;
+    }
+}
+
+impl od_controller::io::JogSink for JogFastPath {
+    fn jog_touch(&self, deck: u8, touched: bool) -> bool {
+        self.send(deck, DeckCommand::JogTouch(touched))
+    }
+
+    fn jog_turn(&self, deck: u8, ticks: i32) -> bool {
+        let per_rev = od_controller::device_module::JOG_TICKS_PER_REVOLUTION as f32;
+        self.send(deck, DeckCommand::JogTurn(ticks as f32 / per_rev))
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Controllers {
     manager: Option<ControllerManager>,
+    /// Shared with the controller thread once the manager runs.
+    jog_fast: Arc<JogFastPath>,
     /// Name of the connected controller.
     pub name: Option<String>,
     /// [34] The MIDI input given to the lights, and its port while it is
@@ -227,7 +280,10 @@ pub(crate) fn start(app: &Rc<App>) {
     if !c.lighting_port.is_empty() {
         manager.assign(&c.lighting_port, Some(LIGHTING_LAYOUT));
     }
+    manager.set_jog_sink(Some(c.jog_fast.clone()));
     c.manager = Some(manager);
+    drop(c);
+    sync_jog_fast_path(app);
 }
 
 /// The controller layer's MIDI monitor (Preferences ▸ Controller: monitor
@@ -259,8 +315,24 @@ pub(crate) fn poll(app: &App) {
 /// One event of the controller layer.
 pub(crate) fn handle_event(app: &App, e: ControllerEvent) {
     match e {
-        ControllerEvent::Action { action, .. } => {
+        ControllerEvent::Action { action, delivered, .. } => {
             engine::ensure_engine(app);
+            // Already sent to the engine by the jog fast path.
+            if delivered
+                && matches!(
+                    action,
+                    ControlAction::Deck {
+                        action: DeckAction::JogTouch(_)
+                            | DeckAction::JogTurn {
+                                mode: od_controller::JogMode::Scratch | od_controller::JogMode::Bend,
+                                ..
+                            },
+                        ..
+                    }
+                )
+            {
+                return;
+            }
             handle_action(app, action);
         }
         // [82] A note from a MIDI input without a mapping: CREATE's.
@@ -829,6 +901,15 @@ fn deck_action(app: &App, d: usize, action: DeckAction) {
     if let Some(c) = cmd {
         engine::deck_cmd(app, d, c);
     }
+}
+
+/// Points the jog fast path at the current engine, or turns it off while
+/// there is none (audio not started, or lost for good). Called whenever
+/// the engine is created or dropped.
+pub(crate) fn sync_jog_fast_path(app: &App) {
+    let fast = app.controller.borrow().jog_fast.clone();
+    let mut host = app.engine.borrow_mut();
+    fast.attach(host.engine.as_mut());
 }
 
 /// Stops the controller thread (the app quits): the controllers are let go
