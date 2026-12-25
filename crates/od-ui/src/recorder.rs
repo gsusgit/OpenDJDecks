@@ -17,7 +17,7 @@ use od_recorder::{AutoAction, Recorder, SilenceDetector};
 use slint::{ComponentHandle, Model, SharedString};
 use od_core::TrackId;
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Instant;
 
@@ -1041,43 +1041,118 @@ fn edit_export(app: &App, what: &str) {
     });
 }
 
+/// The audio file of a stored recording, if it is still on disk.
+///
+/// The stored path is tried first. When the recordings folder was moved,
+/// the same file name (or the same stem as WAV, FLAC or MP3) is looked up
+/// in the current recordings folder.
+fn existing_recording_path(stored: &str, dir: &std::path::Path) -> Option<PathBuf> {
+    let stored_path = PathBuf::from(stored);
+    if stored_path.is_file() {
+        return Some(stored_path);
+    }
+    if let Some(name) = stored_path.file_name() {
+        let moved = dir.join(name);
+        if moved.is_file() {
+            return Some(moved);
+        }
+    }
+    let stem = stored_path.file_stem()?;
+    for ext in ["wav", "flac", "mp3"] {
+        let beside = stored_path.with_extension(ext);
+        if beside.is_file() {
+            return Some(beside);
+        }
+        let moved = dir.join(stem).with_extension(ext);
+        if moved.is_file() {
+            return Some(moved);
+        }
+    }
+    None
+}
+
 pub(crate) fn refresh_list(app: &App) {
-    let st = app.state.borrow();
-    let mut rows = Vec::new();
-    if let Ok(mut stmt) = st
-        .lib
-        .conn()
-        .prepare("SELECT id, path, started, duration FROM recording ORDER BY started DESC")
+    let dir = app.state.borrow().settings.recordings_dir();
+    let mut stored_rows = Vec::new();
     {
-        if let Ok(iter) = stmt.query_map([], |r| {
-            Ok((
-                r.get::<_, i64>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, String>(2)?,
-                r.get::<_, f64>(3)?,
-            ))
-        }) {
-            for (id, path, started, duration) in iter.flatten() {
-                let name = PathBuf::from(&path)
-                    .file_stem()
-                    .map(|s| s.to_string_lossy().into_owned())
-                    .unwrap_or(path.clone());
-                let info = od_recorder::load_info(std::path::Path::new(&path));
-                let (loudness, over) = info
-                    .as_ref()
-                    .map(|i| loudness_line(&i.loudness))
-                    .unwrap_or_default();
-                rows.push(RecordingRow {
-                    id: id as i32,
-                    name: name.into(),
-                    detail: recording_detail(&started, duration).into(),
-                    path: path.into(),
-                    loudness: loudness.into(),
-                    over,
-                    voice: info.is_some_and(|i| i.voice.is_some_and(|v| v.exists())),
-                });
+        let st = app.state.borrow();
+        if let Ok(mut stmt) = st
+            .lib
+            .conn()
+            .prepare("SELECT id, path, started, duration FROM recording ORDER BY started DESC")
+        {
+            if let Ok(iter) = stmt.query_map([], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, f64>(3)?,
+                ))
+            }) {
+                stored_rows.extend(iter.flatten());
             }
         }
+    }
+
+    let mut relocated = Vec::new();
+    let mut missing = Vec::new();
+    let mut kept = Vec::new();
+    for (id, path, started, duration) in stored_rows {
+        match existing_recording_path(&path, &dir) {
+            Some(found) => {
+                let found = found.display().to_string();
+                if found != path {
+                    relocated.push((id, found.clone()));
+                }
+                kept.push((id, found, started, duration));
+            }
+            None => missing.push(id),
+        }
+    }
+    if !relocated.is_empty() || (!missing.is_empty() && dir.is_dir()) {
+        let st = app.state.borrow();
+        for (id, path) in &relocated {
+            let _ = st.lib.conn().execute(
+                "UPDATE recording SET path = ?1 WHERE id = ?2",
+                (path, id),
+            );
+        }
+        // Only drop index rows when the recordings folder itself is
+        // available, so an unplugged drive does not erase the list.
+        if dir.is_dir() {
+            for id in &missing {
+                let _ = st
+                    .lib
+                    .conn()
+                    .execute("DELETE FROM recording WHERE id = ?1", [id]);
+            }
+        }
+    }
+
+    let mut rows = Vec::new();
+    for (id, path, started, duration) in kept {
+        let stem = PathBuf::from(&path)
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or(path.clone());
+        // Prefer the library title (for example one edited in INFO) so the
+        // list matches what the browser shows; fall back to the file stem.
+        let name = library_title_for_path(&app.state.borrow().lib, &path)
+            .unwrap_or(stem);
+        let info = od_recorder::load_info(std::path::Path::new(&path));
+        let (loudness, over) = info
+            .as_ref()
+            .map(|i| loudness_line(&i.loudness))
+            .unwrap_or_default();
+        rows.push(RecordingRow {
+            id: id as i32,
+            name: name.into(),
+            detail: recording_detail(&started, duration).into(),
+            path: path.into(),
+            loudness: loudness.into(),
+            over,
+            voice: info.is_some_and(|i| i.voice.is_some_and(|v| v.exists())),
+        });
     }
     app.ui.set_recordings(model(rows));
 }
@@ -1354,4 +1429,252 @@ mod tests {
             "2026-11-06 18:30:00  ·  1:02:03"
         );
     }
+}
+
+const RECORDING_SIDECARS: [&str; 3] = ["cue", "txt", "json"];
+
+fn library_title_for_path(lib: &od_library::Library, path: &str) -> Option<String> {
+    lib.conn()
+        .query_row(
+            "SELECT title FROM track WHERE path = ?1",
+            [path],
+            |r| r.get::<_, String>(0),
+        )
+        .ok()
+        .map(|t| t.trim().to_string())
+        .filter(|t| !t.is_empty())
+}
+
+fn same_file(a: &Path, b: &Path) -> bool {
+    if a == b {
+        return true;
+    }
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(x), Ok(y)) => x == y,
+        _ => false,
+    }
+}
+
+/// Recording rows that belong to `path`: the stored path matches, the
+/// stored path resolves to the same file in the recordings folder, or the
+/// file lives inside the configured recordings folder (then rows with the
+/// same file stem count).
+pub(crate) fn recording_rows_for(app: &App, path: &Path) -> Vec<(i64, String)> {
+    let dir = app.state.borrow().settings.recordings_dir();
+    let mut rows = Vec::new();
+    {
+        let st = app.state.borrow();
+        if let Ok(mut stmt) = st.lib.conn().prepare("SELECT id, path FROM recording") {
+            if let Ok(iter) = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))) {
+                rows.extend(iter.flatten());
+            }
+        }
+    }
+    let in_folder = path.starts_with(&dir)
+        || std::fs::canonicalize(path)
+            .ok()
+            .zip(std::fs::canonicalize(&dir).ok())
+            .is_some_and(|(p, d)| p.starts_with(&d));
+    let stem = path.file_stem().map(|s| s.to_os_string());
+    rows.into_iter()
+        .filter(|(_, stored)| {
+            let stored_path = PathBuf::from(stored);
+            if same_file(&stored_path, path) {
+                return true;
+            }
+            if existing_recording_path(stored, &dir).is_some_and(|found| same_file(&found, path)) {
+                return true;
+            }
+            in_folder && stem.is_some() && stored_path.file_stem().map(|s| s.to_os_string()) == stem
+        })
+        .map(|(id, stored)| (id, stored))
+        .collect()
+}
+
+/// True when `path` is a recording: it has a recording row or sits in the
+/// recordings folder.
+pub(crate) fn is_recording(app: &App, path: &Path) -> bool {
+    if !recording_rows_for(app, path).is_empty() {
+        return true;
+    }
+    let dir = app.state.borrow().settings.recordings_dir();
+    path.parent().is_some_and(|p| same_file(p, &dir))
+}
+
+/// Existing sidecar files (`stem.cue`, `stem.txt`, `stem.json`) beside `audio`.
+pub(crate) fn recording_sidecars(audio: &Path) -> Vec<PathBuf> {
+    let Some(stem) = audio.file_stem() else {
+        return Vec::new();
+    };
+    let dir = audio.parent().map(Path::to_path_buf).unwrap_or_default();
+    RECORDING_SIDECARS
+        .iter()
+        .map(|ext| dir.join(stem).with_extension(ext))
+        .filter(|p| p.is_file())
+        .collect()
+}
+
+/// Deletes the recording rows for `path` from the recording table.
+pub(crate) fn forget_recording(app: &App, path: &Path) {
+    let ids: Vec<i64> = recording_rows_for(app, path).into_iter().map(|(id, _)| id).collect();
+    if ids.is_empty() {
+        return;
+    }
+    let st = app.state.borrow();
+    for id in ids {
+        let _ = st
+            .lib
+            .conn()
+            .execute("DELETE FROM recording WHERE id = ?1", [id]);
+    }
+}
+
+/// Makes a file-name stem from a title: reserved characters and control
+/// characters become spaces, whitespace is collapsed, and leading/trailing
+/// dots and spaces are trimmed.
+pub(crate) fn safe_stem(title: &str) -> String {
+    let replaced: String = title
+        .chars()
+        .map(|c| {
+            if c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect();
+    replaced
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .trim_matches(|c: char| c == '.' || c.is_whitespace())
+        .to_string()
+}
+
+/// Rewrites the `FILE "..."` line of a cue sheet so it names `new_name`,
+/// keeping the trailing format keyword and the line endings.
+fn retarget_cue(cue: &Path, new_name: &str) -> std::io::Result<()> {
+    let text = std::fs::read_to_string(cue)?;
+    let mut out = String::with_capacity(text.len());
+    for line in text.split_inclusive('\n') {
+        let body = line.trim_end_matches(['\r', '\n']);
+        let ending = &line[body.len()..];
+        let trimmed = body.trim_start();
+        if trimmed.len() >= 5 && trimmed[..5].eq_ignore_ascii_case("FILE ") {
+            let indent = &body[..body.len() - trimmed.len()];
+            let rest = &trimmed[5..];
+            if let Some(open) = rest.find('"') {
+                if let Some(close_rel) = rest[open + 1..].find('"') {
+                    let close = open + 1 + close_rel;
+                    let tail = &rest[close + 1..];
+                    out.push_str(indent);
+                    out.push_str(&trimmed[..5]);
+                    out.push('"');
+                    out.push_str(new_name);
+                    out.push('"');
+                    out.push_str(tail);
+                    out.push_str(ending);
+                    continue;
+                }
+            }
+        }
+        out.push_str(line);
+    }
+    std::fs::write(cue, out)
+}
+
+/// After the title of `id` was edited in INFO: if it is a recording and not
+/// loaded on a deck, rename the audio file and its sidecars to the title.
+/// Returns a short status note when the rename was skipped for a reason
+/// worth telling, or `None`.
+pub(crate) fn rename_recording_to_title(app: &App, id: od_core::TrackId, title: &str) -> Option<String> {
+    let path = {
+        let st = app.state.borrow();
+        let rec = st.lib.track(id).ok()?;
+        st.resolve(&rec.path)
+    };
+    if !is_recording(app, &path) {
+        return None;
+    }
+    let new_stem = safe_stem(title);
+    let current_stem = path.file_stem()?.to_string_lossy().into_owned();
+    if new_stem.is_empty() || new_stem == current_stem {
+        return None;
+    }
+    let loaded = {
+        let dk = app.decks.borrow();
+        (0..crate::decks::DECKS).any(|d| dk.loaded_id(d) == Some(id))
+    };
+    if loaded {
+        return Some("Title saved; the recording file was not renamed because it is loaded on a deck".into());
+    }
+    if !path.is_file() {
+        return None;
+    }
+    let ext = path.extension().map(|e| e.to_os_string());
+    let dir = path.parent()?.to_path_buf();
+    let mut dest = dir.join(&new_stem);
+    if let Some(ext) = &ext {
+        dest.set_extension(ext);
+    }
+    if dest.exists() && !same_file(&dest, &path) {
+        return Some(format!(
+            "Title saved; the recording file was not renamed because {} already exists",
+            dest.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+        ));
+    }
+    let sidecars = recording_sidecars(&path);
+    if let Err(e) = std::fs::rename(&path, &dest) {
+        tracing::warn!(error = %e, "recording rename failed");
+        return Some(format!("Title saved; the recording file could not be renamed: {e}"));
+    }
+    let mut cue_renamed = None;
+    for side in sidecars {
+        let Some(sext) = side.extension() else { continue };
+        let target = dir.join(&new_stem).with_extension(sext);
+        if target.exists() && !same_file(&target, &side) {
+            tracing::warn!(path = %target.display(), "sidecar rename skipped: destination exists");
+            continue;
+        }
+        match std::fs::rename(&side, &target) {
+            Ok(()) => {
+                if sext.to_string_lossy().eq_ignore_ascii_case("cue") {
+                    cue_renamed = Some(target);
+                }
+            }
+            Err(e) => tracing::warn!(error = %e, path = %side.display(), "sidecar rename failed"),
+        }
+    }
+    if let (Some(cue), Some(name)) = (cue_renamed, dest.file_name()) {
+        if let Err(e) = retarget_cue(&cue, &name.to_string_lossy()) {
+            tracing::warn!(error = %e, "cue FILE line not updated");
+        }
+    }
+
+    let old_text = path.display().to_string();
+    let new_text = dest.display().to_string();
+    {
+        let mut st = app.state.borrow_mut();
+        if let Err(e) = st.lib.set_track_path(id, &dest) {
+            tracing::warn!(error = %e, "library path not updated after recording rename");
+        }
+    }
+    let rows = recording_rows_for(app, &dest);
+    {
+        let st = app.state.borrow();
+        for (rid, _) in &rows {
+            let _ = st.lib.conn().execute(
+                "UPDATE recording SET path = ?1 WHERE id = ?2",
+                (&new_text, rid),
+            );
+        }
+        // Rows still pointing at the old path (file was missing from the
+        // lookup above only if it moved): keep them in step too.
+        let _ = st.lib.conn().execute(
+            "UPDATE recording SET path = ?1 WHERE path = ?2",
+            (&new_text, &old_text),
+        );
+    }
+    refresh_list(app);
+    None
 }

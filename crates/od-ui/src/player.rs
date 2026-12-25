@@ -1145,13 +1145,19 @@ pub(crate) fn act(app: &App, what: &str) {
         "memory-prev" | "memory-next" => step_cue(app, what == "memory-next"),
         "memory-delete" => delete_memory_cue(app),
         "zoom-in" | "zoom-out" | "zoom-reset" => {
-            {
+            let zoom = {
                 let mut st = app.state.borrow_mut();
                 st.player.zoom = match what {
                     "zoom-in" => (st.player.zoom + 1).min(3),
                     "zoom-out" => (st.player.zoom - 1).max(-2),
                     _ => 0,
                 };
+                st.player.zoom
+            };
+            if app.state.borrow().settings.view.player_zoom != zoom {
+                app.state
+                    .borrow_mut()
+                    .change_settings(|s| s.view.player_zoom = zoom);
             }
             DETAIL_SRC.with(|d| {
                 if let Some(d) = d.borrow_mut().as_mut() {
@@ -1333,6 +1339,8 @@ fn edit_cues(app: &App, label: &str, f: impl FnOnce(&mut Vec<Cue>, f64)) {
 }
 
 pub(crate) fn wire(app: &Rc<App>) {
+    let saved = app.state.borrow().settings.view.player_zoom.clamp(-2, 3);
+    app.state.borrow_mut().player.zoom = saved;
     crate::stem_mix::wire_player(app);
     crate::phrase_edit::wire(app);
     crate::grid_edit::wire(app);

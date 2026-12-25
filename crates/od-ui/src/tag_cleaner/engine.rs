@@ -559,6 +559,13 @@ pub(crate) fn apply_plan(
         changes += 1;
     }
 
+    // Some files store an ID3v2 comment (or lyrics) language of NUL bytes
+    // instead of an ISO-639-2 code. Lofty reads that, but refuses to write it
+    // back ("invalid frame language"), so the whole tag write fails and the
+    // file stays unchanged after the backup. Replace such a language with
+    // "XXX" (unknown) so the tags can be saved.
+    sanitize_id3_languages(tag);
+
     let write_opts = WriteOptions::default();
     tag.save_to_path(path, write_opts)
         .map_err(|e| format!("write tags {}: {e}", path.display()))?;
@@ -597,6 +604,27 @@ pub(crate) fn apply_plan(
         renamed,
         changes_applied: changes,
     })
+}
+
+/// ID3v2 comment and lyrics frames carry a 3-letter language. Replace a
+/// language that is not three ASCII letters (for example NUL bytes) with
+/// "XXX", which lofty accepts when writing.
+fn sanitize_id3_languages(tag: &mut Tag) {
+    let mut bad_keys: Vec<ItemKey> = Vec::new();
+    for item in tag.items() {
+        if item.lang().iter().any(|c| !c.is_ascii_alphabetic()) && !bad_keys.contains(&item.key()) {
+            bad_keys.push(item.key());
+        }
+    }
+    for key in bad_keys {
+        let items: Vec<TagItem> = tag.take(key).collect();
+        for mut item in items {
+            if item.lang().iter().any(|c| !c.is_ascii_alphabetic()) {
+                item.set_lang(*b"XXX");
+            }
+            tag.push_unchecked(item);
+        }
+    }
 }
 
 fn backup_original_file(path: &Path) -> Result<PathBuf, String> {

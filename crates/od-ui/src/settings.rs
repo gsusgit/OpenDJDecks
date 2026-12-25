@@ -403,6 +403,15 @@ pub struct ViewSettings {
     /// Seconds across the zoomed waveform at start (Prepare player; the
     /// decks start at the matching zoom).
     pub zoom_span: f32,
+    /// Last zoom of the deck waveforms (`decks.zoom`, 1 = 8 s across),
+    /// saved when the zoom is changed on the waveforms. `None` until the
+    /// user changes it: the decks then start at `zoom_span`.
+    #[serde(default)]
+    pub deck_zoom: Option<f64>,
+    /// Last zoom step of the Prepare player's enlarged waveform
+    /// (0 = `zoom_span`, +1 = twice the detail).
+    #[serde(default)]
+    pub player_zoom: i32,
     /// Hover help on controls (what it does and its shortcut).
     pub tooltips: bool,
     /// Club mode: the other deck's beat of the bar, greyed, under each
@@ -734,6 +743,8 @@ impl Default for ViewSettings {
             deck_time: "tempo".into(),
             first_start: String::new(),
             zoom_span: 8.0,
+            deck_zoom: None,
+            player_zoom: 0,
             tooltips: true,
             club_other_beat: true,
             incoming_overlay: true,
@@ -920,6 +931,14 @@ impl Settings {
         if !ZOOM_SPANS.contains(&self.view.zoom_span) {
             self.view.zoom_span = 8.0;
         }
+        if let Some(z) = self.view.deck_zoom {
+            if !z.is_finite() {
+                self.view.deck_zoom = None;
+            } else {
+                self.view.deck_zoom = Some(z.clamp(0.125, 4.0));
+            }
+        }
+        self.view.player_zoom = self.view.player_zoom.clamp(-2, 3);
         let d = &mut self.deck;
         if !TEMPO_RANGES.contains(&d.tempo_range.as_str()) {
             d.tempo_range = "ten".into();

@@ -89,27 +89,30 @@ export component TagCleanDialog inherits Rectangle {
                     color: Theme.bone;
                     wrap: word-wrap;
                 }
+                // Indeterminate loading bar: the whole bar breathes while the
+                // analysis runs. A Timer drives it, so it keeps pulsing even
+                // when reduced motion or low-CPU mode turns Theme.motion off
+                // (animation-tick() then left the old sweep frozen in place).
                 Rectangle {
-                    property <float> sweep: Theme.motion ? Math.mod(animation-tick() / 1400ms, 1.0) : 0.35;
+                    property <bool> lit: true;
                     height: 4px;
                     background: Theme.ground-band;
                     border-radius: 2px;
                     clip: true;
-                    if TagClean.progress-ratio > 0.0: Rectangle {
-                        x: 0px;
-                        y: 0px;
-                        height: parent.height;
-                        width: parent.width * max(0.0, min(1.0, TagClean.progress-ratio));
-                        background: Theme.live.with-alpha(0.45);
-                        border-radius: 2px;
+                    Timer {
+                        interval: 550ms;
+                        running: TagClean.busy;
+                        triggered => { parent.lit = !parent.lit; }
                     }
                     Rectangle {
-                        width: parent.width * 0.28;
-                        x: (parent.width + self.width) * parent.sweep - self.width;
+                        x: 0px;
                         y: 0px;
+                        width: parent.width;
                         height: parent.height;
                         background: Theme.live;
                         border-radius: 2px;
+                        opacity: parent.lit ? 1.0 : 0.25;
+                        animate opacity { duration: 500ms; easing: ease-in-out; }
                     }
                 }
                 Text {

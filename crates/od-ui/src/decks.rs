@@ -3440,8 +3440,26 @@ pub(crate) fn stem_of_ui(name: &str) -> Option<od_engine::Stem> {
     }
 }
 
+/// Remembers the waveform zoom so the next start opens at the same level.
+fn remember_deck_zoom(app: &App, zoom: f64) {
+    let zoom = zoom.clamp(0.125, 4.0);
+    let same = app
+        .state
+        .borrow()
+        .settings
+        .view
+        .deck_zoom
+        .is_some_and(|z| (z - zoom).abs() < 1e-6);
+    if same {
+        return;
+    }
+    app.state
+        .borrow_mut()
+        .change_settings(|s| s.view.deck_zoom = Some(zoom));
+}
+
 pub(crate) fn wire(app: &Rc<App>) {
-    let zoom = crate::preferences::default_deck_zoom(&app.state.borrow().settings);
+    let zoom = crate::preferences::saved_deck_zoom(&app.state.borrow().settings);
     app.decks.borrow_mut().zoom = [zoom; DECKS];
     let layout = app
         .state
@@ -3476,6 +3494,8 @@ pub(crate) fn wire(app: &Rc<App>) {
         let mut decks = a.decks.borrow_mut();
         let zoom = zoom_by(decks.zoom[i], delta as f64);
         decks.zoom[i] = zoom;
+        drop(decks);
+        remember_deck_zoom(&a, zoom);
     }));
     // The lanes' bar counter: to the phrase end → to the next memory cue →
     // bars counted up (also in Preferences › View).
@@ -3490,6 +3510,7 @@ pub(crate) fn wire(app: &Rc<App>) {
         let i = (d as usize).saturating_sub(1).min(DECKS - 1);
         let zoom = crate::preferences::default_deck_zoom(&a.state.borrow().settings);
         a.decks.borrow_mut().zoom[i] = zoom;
+        remember_deck_zoom(&a, zoom);
     }));
     // Deck callbacks carry 1-based deck numbers.
     let idx = |d: i32| (d as usize).saturating_sub(1).min(DECKS - 1);

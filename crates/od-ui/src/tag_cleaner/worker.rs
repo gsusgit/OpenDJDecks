@@ -788,14 +788,17 @@ fn analyze_one(
     ));
     let candidates = catalog::search_candidates(&before, creds);
 
-    let mut ai_warning: Option<String> = None;
+    let ai_warning: Option<String> = None;
     let ai_suggestion = if cfg.ai_provider != "off" && !cfg.ai_provider.is_empty() {
         let _ = tx.send(WorkerMsg::Stage("Disambiguating with AI…".to_string()));
         match provider::disambiguate_with_ai(&before, &candidates, cfg, creds) {
             Ok(s) => Some(s),
             Err(e) => {
+                // AI is optional: the proposal is still built from the file tags
+                // and the catalogue candidates, so a failed AI step is not an
+                // error of the auto-tag result. Keep it in the log only and do
+                // not show it as a warning on the row (#46).
                 tracing::debug!(error = %e, "AI disambiguation fell back to deterministic+catalog");
-                ai_warning = Some(e);
                 None
             }
         }

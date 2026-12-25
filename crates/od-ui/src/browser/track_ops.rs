@@ -675,6 +675,7 @@ fn confirm_remove(app: &App) {
     let stem_cache = app.decks.borrow().stem_cache();
     let mut removed = Vec::new();
     let mut first_err: Option<String> = None;
+    let mut removed_recording = false;
 
     for t in &targets {
         if t.exists
@@ -684,6 +685,16 @@ fn confirm_remove(app: &App) {
                 first_err = Some(e);
             }
             continue;
+        }
+        // A recording also takes its sidecars (.cue, .txt, .json) to the
+        // Trash and leaves the RECORDINGS list.
+        let recording = crate::recorder::is_recording(app, &t.path);
+        if recording {
+            for side in crate::recorder::recording_sidecars(&t.path) {
+                if let Err(e) = move_to_trash(&side) {
+                    tracing::warn!(error = %e, path = %side.display(), "recording sidecar not moved to Trash");
+                }
+            }
         }
         let _ = stem_cache.remove(&t.hash);
         let remove_res = {
@@ -696,7 +707,13 @@ fn confirm_remove(app: &App) {
             res
         };
         match remove_res {
-            Ok(()) => removed.push(t.id),
+            Ok(()) => {
+                if recording {
+                    crate::recorder::forget_recording(app, &t.path);
+                    removed_recording = true;
+                }
+                removed.push(t.id)
+            }
             Err(e) => {
                 if first_err.is_none() {
                     first_err = Some(e.to_string());
@@ -746,6 +763,9 @@ fn confirm_remove(app: &App) {
         }
         super::refresh_info(app);
         player::refresh_minis(app);
+        if removed_recording {
+            crate::recorder::refresh_list(app);
+        }
     }
 
     if let Some(err) = first_err {
