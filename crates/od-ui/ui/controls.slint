@@ -388,51 +388,81 @@ export component Field inherits Rectangle {
     border-color: Theme.rule;
 
     border-radius: Theme.r-control;
-    if input.text == "": Text {
-        x: 10px; width: max(0px, parent.width - 20px); height: parent.height;
-        text: root.placeholder; overflow: elide;
-        font-family: Theme.family; font-size: Theme.control; letter-spacing: 1.4px;
-        color: Theme.bone-3;
-        vertical-alignment: center;
-    }
-    // TextInput does not scroll by itself: a long line is clipped unless the
-    // field moves the text with the cursor. The string itself has no length cap.
-    view := Rectangle {
-        x: 10px; width: max(0px, parent.width - 20px); height: parent.height;
-        clip: true;
-        input := TextInput {
-            property <length> computed-x;
-            accessible-label: TooltipState.name-for(root.accessible-id, "", root.placeholder);
-            x: min(0px, max(parent.width - self.width - self.text-cursor-width, self.computed-x));
-            width: max(parent.width - self.text-cursor-width, self.preferred-width);
-            height: parent.height;
-            font-family: Theme.family; font-size: Theme.body;
-            color: Theme.bone;
-            selection-background-color: Theme.w486.with-alpha(0.35);
-            selection-foreground-color: Theme.bone;
-            vertical-alignment: center;
-            single-line: true;
-            enabled: root.enabled;
-            input-type: root.input-type;
-            cursor-position-changed(cursor-position) => {
-                if cursor-position.x + self.computed-x < 0px {
-                    self.computed-x = -cursor-position.x;
-                } else if cursor-position.x + self.computed-x > parent.width - self.text-cursor-width {
-                    self.computed-x = parent.width - cursor-position.x - self.text-cursor-width;
-                }
+    // Right-click: Cut / Copy / Paste / Select all, as in Slint's own
+    // LineEdit. TextInput ignores the right button, so the selection made
+    // with the left button stays while the menu is open.
+    edit-menu := ContextMenuArea {
+        width: 100%;
+        height: 100%;
+        enabled: root.enabled;
+        Menu {
+            MenuItem {
+                title: @tr("Cut");
+                enabled: root.input-type != InputType.password && input.text != "";
+                activated => { input.cut(); }
             }
-            edited => { root.edited(self.text); }
-            accepted => { root.accepted(self.text); }
-            key-pressed(e) => {
-                if e.text == Key.Escape { root.cancelled(); return accept; }
-                if root.nav-keys && e.text == Key.UpArrow { root.nav("up"); return accept; }
-                if root.nav-keys && e.text == Key.DownArrow { root.nav("down"); return accept; }
-                reject
+            MenuItem {
+                title: @tr("Copy");
+                enabled: root.input-type != InputType.password && input.text != "";
+                activated => { input.copy(); }
+            }
+            MenuItem {
+                title: @tr("Paste");
+                activated => { input.paste(); }
+            }
+            MenuSeparator { }
+            MenuItem {
+                title: @tr("Select all");
+                enabled: input.text != "";
+                activated => { input.focus(); input.select-all(); }
             }
         }
-    }
+        if input.text == "": Text {
+            x: 10px; width: max(0px, parent.width - 20px); height: parent.height;
+            text: root.placeholder; overflow: elide;
+            font-family: Theme.family; font-size: Theme.control; letter-spacing: 1.4px;
+            color: Theme.bone-3;
+            vertical-alignment: center;
+        }
+        // TextInput does not scroll by itself: a long line is clipped unless the
+        // field moves the text with the cursor. The string itself has no length cap.
+        view := Rectangle {
+            x: 10px; width: max(0px, parent.width - 20px); height: parent.height;
+            clip: true;
+            input := TextInput {
+                property <length> computed-x;
+                accessible-label: TooltipState.name-for(root.accessible-id, "", root.placeholder);
+                x: min(0px, max(parent.width - self.width - self.text-cursor-width, self.computed-x));
+                width: max(parent.width - self.text-cursor-width, self.preferred-width);
+                height: parent.height;
+                font-family: Theme.family; font-size: Theme.body;
+                color: Theme.bone;
+                selection-background-color: Theme.w486.with-alpha(0.35);
+                selection-foreground-color: Theme.bone;
+                vertical-alignment: center;
+                single-line: true;
+                enabled: root.enabled;
+                input-type: root.input-type;
+                cursor-position-changed(cursor-position) => {
+                    if cursor-position.x + self.computed-x < 0px {
+                        self.computed-x = -cursor-position.x;
+                    } else if cursor-position.x + self.computed-x > parent.width - self.text-cursor-width {
+                        self.computed-x = parent.width - cursor-position.x - self.text-cursor-width;
+                    }
+                }
+                edited => { root.edited(self.text); }
+                accepted => { root.accepted(self.text); }
+                key-pressed(e) => {
+                    if e.text == Key.Escape { root.cancelled(); return accept; }
+                    if root.nav-keys && e.text == Key.UpArrow { root.nav("up"); return accept; }
+                    if root.nav-keys && e.text == Key.DownArrow { root.nav("down"); return accept; }
+                    reject
+                }
+            }
+        }
 
-    FocusRing { show: input.has-focus; }
+        FocusRing { show: input.has-focus; }
+    }
 
     public function focus-field() { input.focus(); }
     // Focus with the cursor after the text (typing goes on where it ends).

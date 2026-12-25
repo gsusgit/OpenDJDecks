@@ -156,7 +156,18 @@ report = 0x01
 byte = 0x04
 mask = 0x10
 deck = 1
+shift = false
 action = "deck.cue"
+
+# SHIFT + CUE: jump to the very start of the track (keeps playing or stopped).
+[[hid_input]]
+name = "Cue (shift)"
+report = 0x01
+byte = 0x04
+mask = 0x10
+deck = 1
+shift = true
+action = "deck.jump_to_start"
 
 [[hid_input]]
 name = "Play/Pause"
@@ -598,7 +609,18 @@ report = 0x01
 byte = 0x08
 mask = 0x04
 deck = 2
+shift = false
 action = "deck.cue"
+
+# SHIFT + CUE: jump to the very start of the track (keeps playing or stopped).
+[[hid_input]]
+name = "Cue (shift)"
+report = 0x01
+byte = 0x08
+mask = 0x04
+deck = 2
+shift = true
+action = "deck.jump_to_start"
 
 [[hid_input]]
 name = "Play/Pause"

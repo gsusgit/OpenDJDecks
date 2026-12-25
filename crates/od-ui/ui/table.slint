@@ -254,16 +254,16 @@ component TrackLine inherits Rectangle {
                 title: @tr("Add to playlist");
                 for p in root.playlists: MenuItem { title: p.name; activated => { root.menu("playlist:" + p.id); } }
             }
-            MenuItem { title: @tr("Add to the queue"); enabled: !root.explorer; activated => { root.menu("queue"); } }
-            MenuItem { title: @tr("Do not play (on / off)"); enabled: !root.explorer; activated => { root.menu("dnp"); } }
+            MenuItem { title: @tr("Add to the queue"); activated => { root.menu("queue"); } }
+            MenuItem { title: @tr("Do not play (on / off)"); activated => { root.menu("dnp"); } }
             MenuSeparator { }
-            MenuItem { title: @tr("Reload tags from file"); enabled: !root.explorer; activated => { root.menu("reload-tags"); } }
-            MenuItem { title: @tr("Auto-clean tags…"); enabled: !root.explorer && !root.read-only; activated => { root.menu("auto-clean"); } }
+            MenuItem { title: @tr("Reload tags from file"); activated => { root.menu("reload-tags"); } }
+            MenuItem { title: @tr("Auto-clean tags…"); enabled: !root.read-only; activated => { root.menu("auto-clean"); } }
             MenuItem { title: @tr("Export file…"); activated => { root.menu("export"); } }
-            MenuItem { title: @tr("Reset play count"); enabled: !root.explorer; activated => { root.menu("reset-plays"); } }
-            MenuItem { title: @tr("Memory cues to hot cues"); enabled: !root.explorer; activated => { root.menu("memory-to-hot"); } }
-            MenuItem { title: @tr("Sort hot cues by time"); enabled: !root.explorer; activated => { root.menu("sort-hot"); } }
-            MenuItem { title: @tr("Set cues like my others"); enabled: !root.explorer; activated => { root.menu("cues-like"); } }
+            MenuItem { title: @tr("Reset play count"); activated => { root.menu("reset-plays"); } }
+            MenuItem { title: @tr("Memory cues to hot cues"); activated => { root.menu("memory-to-hot"); } }
+            MenuItem { title: @tr("Sort hot cues by time"); activated => { root.menu("sort-hot"); } }
+            MenuItem { title: @tr("Set cues like my others"); activated => { root.menu("cues-like"); } }
             MenuSeparator { }
             Menu {
                 title: @tr("Rating");
@@ -276,7 +276,7 @@ component TrackLine inherits Rectangle {
             }
             MenuSeparator { }
             MenuItem { title: @tr("Remove from this list"); enabled: root.removable-list; activated => { root.menu("remove"); } }
-            MenuItem { title: @tr("Remove track"); enabled: !root.explorer && !root.read-only; activated => { root.menu("delete-track"); } }
+            MenuItem { title: @tr("Remove track"); enabled: !root.read-only; activated => { root.menu("delete-track"); } }
             MenuSeparator { }
             MenuItem { title: @tr("Show info"); activated => { root.menu("info"); } }
             MenuItem { title: @tr("Show in file manager"); activated => { root.menu("reveal"); } }
