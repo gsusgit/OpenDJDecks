@@ -151,6 +151,8 @@ pub struct FxUnit {
     delay_len: f32,
     short: DelayLine,
     reverb: Reverb,
+    /// Tempo reverb send high-pass state (low-pass memory), per channel.
+    reverb_send_lp: [f32; 2],
     svf: Svf,
     fb_filter: [f32; 2],
     /// Low cut echo: one-pole high-pass in the feedback (last in, last out).
@@ -252,6 +254,7 @@ impl FxUnit {
             delay_len: 0.0,
             short: DelayLine::new((sr * FLANGER_MAX_S) as usize + 8),
             reverb: Reverb::new(sample_rate),
+            reverb_send_lp: [0.0; 2],
             svf: Svf::new(1000.0, 0.7, sr),
             fb_filter: [0.0; 2],
             hp: [[0.0; 2]; 2],
@@ -802,20 +805,45 @@ impl FxUnit {
                 ([x[0] + wet[0], x[1] + wet[1]], wet)
             }
             TempoFxKind::Reverb => {
-                // Size opens faster toward the top of the beat range.
-                let size = (self.beats / 4.0).clamp(0.0, 1.0) as f32;
-                // PARAM is the depth: centre stays playable, turning up
-                // builds a long, loud wash, like a short build.
+                // PARAM is the depth / build-up intensity: turning it up
+                // lengthens the tail from a compact room (~1.2 s) through a
+                // rich hall (~3 s at the centre) to a huge wash (~11 s),
+                // opens the brightness and lifts the send high-pass so the
+                // kick never muddies the build-up. The level stays even.
                 let depth = ((self.param_s + 1.0) * 0.5).clamp(0.0, 1.0);
-                let build = depth * depth;
-                self.reverb.room = (0.62 + 0.16 * size * size + 0.20 * build).clamp(0.55, 0.98);
-                self.reverb.damp = (0.58 - 0.42 * depth).clamp(0.08, 0.88);
+                let mut t60 = if depth <= 0.5 {
+                    1.2 * (3.1f32 / 1.2).powf(depth * 2.0)
+                } else {
+                    3.1 * (11.0f32 / 3.1).powf((depth - 0.5) * 2.0)
+                };
+                // The beat length sets the size, gently around the default.
+                let size = (self.beats / 4.0).clamp(0.0, 1.0);
+                t60 *= 0.88 + 0.28 * size;
+                // `room` is the former comb feedback for this decay time.
+                const REF_DELAY_S: f32 = 1409.75 / 44_100.0;
+                self.reverb.room = 0.001f32.powf(REF_DELAY_S / t60).clamp(0.5, 0.9935);
+                self.reverb.damp = (0.52 - 0.40 * depth).clamp(0.08, 0.9);
+                // Send high-pass, ~120 Hz .. ~320 Hz as PARAM rises.
+                let fc = 120.0 * (320.0f32 / 120.0).powf(depth);
+                let hp = (1.0 - (-TAU * fc / self.sr).exp()).clamp(0.0, 1.0);
                 // Level stays subtle through the lower quarter, then opens.
                 let shaped = m.powf(1.7);
-                let send = shaped * (0.55 + 1.8 * depth);
-                let wet = self.reverb.process([x[0] * send, x[1] * send]);
-                let gain = 1.5 + 3.6 * build;
-                let w = [wet[0] * gain, wet[1] * gain];
+                let mut send = [0.0f32; 2];
+                for ch in 0..2 {
+                    let v = x[ch] * shaped;
+                    let lp = self.reverb_send_lp[ch] + hp * (v - self.reverb_send_lp[ch]);
+                    let lp = if lp.abs() < 1.0e-18 { 0.0 } else { lp };
+                    self.reverb_send_lp[ch] = lp;
+                    send[ch] = v - lp;
+                }
+                let wet = self.reverb.process(send);
+                // Longer decays store more energy: normalise to the centre
+                // depth so PARAM builds density, not loudness.
+                let norm = (3.1 / t60).sqrt().clamp(0.45, 1.7);
+                let gain = 2.0 * norm;
+                // Gentle soft limiter on the wet output.
+                let soft = |v: f32| 1.15 * (v / 1.15).tanh();
+                let w = [soft(wet[0] * gain), soft(wet[1] * gain)];
                 ([x[0] + w[0], x[1] + w[1]], w)
             }
             TempoFxKind::Spiral => {

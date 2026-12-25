@@ -427,7 +427,7 @@ component FxUnit inherits Rectangle {
                     Knob {
                         label: @tr("PARAM"); size: 22px; minimum: -1; maximum: 1; default-value: 0;
                         value: root.u.param; tone: Theme.w436;
-                        tooltip: @tr("Effect parameter (filter direction, pitch, reverb colour)");
+                        tooltip: @tr("Effect parameter (filter direction, pitch, reverb depth)");
                         changed(v) => { root.param(v); }
                     }
                 }
