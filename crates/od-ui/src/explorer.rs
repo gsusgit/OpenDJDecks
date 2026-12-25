@@ -1032,6 +1032,90 @@ fn load(app: &App, id: TrackId, target: LoadTarget) {
     }
 }
 
+/// Row menu actions that work on library tracks (queue, playlists, info,
+/// tags, stems, remove…): a selected file of the open folder that is not
+/// in the collection yet is added now, so the action reaches it like any
+/// library track. Files already there are matched by their stored id or,
+/// failing that, by path. Does nothing outside the Explorer.
+pub(crate) fn ensure_selection_in_library(app: &App) {
+    let files: Vec<(usize, ExplorerFile)> = {
+        let st = app.state.borrow();
+        if st.explorer.open.is_none() {
+            return;
+        }
+        st.browser
+            .selection
+            .iter()
+            .filter_map(|&i| st.explorer.files.get(i).cloned().map(|f| (i, f)))
+            .collect()
+    };
+    if files.is_empty() {
+        return;
+    }
+    let mut added = 0;
+    let mut changed = false;
+    for (i, f) in files {
+        let known = {
+            let st = app.state.borrow();
+            f.track
+                .filter(|t| st.lib.track(*t).is_ok())
+                .or_else(|| st.lib.track_by_path(&f.path).ok().flatten().map(|t| t.id))
+        };
+        let id = match known {
+            Some(id) => id,
+            None => {
+                if app.state.borrow().read_only() {
+                    continue;
+                }
+                let r = import_file(&mut app.state.borrow_mut().lib, &f.path);
+                match r {
+                    Ok(id) => {
+                        added += 1;
+                        crate::browser::request_analysis(app, id);
+                        id
+                    }
+                    Err(e) => {
+                        app.status(format!("Could not add {}: {e}", f.path.display()));
+                        continue;
+                    }
+                }
+            }
+        };
+        let mut st = app.state.borrow_mut();
+        if let Some(record) = st.lib.track(id).ok()
+            && let Some(slot) = st.explorer.files.get_mut(i)
+            && slot.track != Some(id)
+        {
+            *slot = ExplorerFile::from_record(f.path.clone(), &record);
+            changed = true;
+        }
+    }
+    if added > 0 {
+        let _ = app.analysis.wake.send(());
+    }
+    // The current track follows the selection (Show info, Show in file
+    // manager read it); a file that was not in the collection had none.
+    {
+        let mut st = app.state.borrow_mut();
+        if st.player.current.is_none() {
+            let cur = st
+                .browser
+                .selection
+                .iter()
+                .find_map(|&i| st.explorer.track_at(i));
+            if cur.is_some() {
+                st.player.current = cur;
+                st.player.cursor = 0.0;
+                changed = true;
+            }
+        }
+    }
+    if changed {
+        browser::refresh_tracks(app);
+        browser::refresh_tree(app);
+    }
+}
+
 /// Row menu Import: adds the selected files of the open folder to the
 /// collection (in the background) without loading them.
 pub(crate) fn import_selection(app: &App) {

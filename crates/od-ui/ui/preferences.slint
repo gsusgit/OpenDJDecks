@@ -1820,15 +1820,23 @@ export component PreferencesWindow inherits Window {
                                 horizontal-stretch: 1; min-width: 160px; height: 28px;
                                 background: Theme.plate;
                                 border-radius: Theme.r-control;
-                                sp-uri := TextInput {
-                                    accessible-id: "prefs.spotify.redirect";
-                                    x: 8px; width: parent.width - 16px; height: parent.height;
-                                    vertical-alignment: center;
-                                    read-only: true;
-                                    single-line: true;
-                                    text: root.spotify-redirect;
-                                    font-family: Theme.family; font-size: Theme.control;
-                                    color: Theme.bone;
+                                ContextMenuArea {
+                                    width: parent.width; height: parent.height;
+                                    Menu {
+                                        MenuItem { title: @tr("Copy"); enabled: sp-uri.text != ""; activated => { sp-uri.copy(); } }
+                                        MenuSeparator { }
+                                        MenuItem { title: @tr("Select all"); enabled: sp-uri.text != ""; activated => { sp-uri.focus(); sp-uri.select-all(); } }
+                                    }
+                                    sp-uri := TextInput {
+                                        accessible-id: "prefs.spotify.redirect";
+                                        x: 8px; width: parent.width - 16px; height: parent.height;
+                                        vertical-alignment: center;
+                                        read-only: true;
+                                        single-line: true;
+                                        text: root.spotify-redirect;
+                                        font-family: Theme.family; font-size: Theme.control;
+                                        color: Theme.bone;
+                                    }
                                 }
                             }
                             Button {

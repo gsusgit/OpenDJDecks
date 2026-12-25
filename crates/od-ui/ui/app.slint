@@ -1117,18 +1117,28 @@ export component AppWindow inherits Window {
                             min-width: root.kiosk ? 60px : 120px;
                             max-width: min(title.preferred-width + 8px, root.kiosk ? 120px : 360px);
                             horizontal-stretch: 0;
-                            title := TextInput {
-                                accessible-id: "browser.list-title"; accessible-role: text-input;
-                                accessible-label: @tr("List name");
-                                accessible-value: self.text; accessible-read-only: self.read-only;
+                            ContextMenuArea {
                                 width: parent.width; height: parent.height;
-                                text: root.node-title;
-                                read-only: root.node-kind == "all" || root.node-kind == "explorer" || root.node-kind == "similar" || root.node-kind == "history" || root.node-kind == "taglist" || root.node-kind == "auto" || root.read-only;
-                                font-family: Theme.family; font-size: Theme.heading; font-weight: Theme.weight-semi;
-                                color: Theme.bone;
-                                vertical-alignment: center;
-                                single-line: true;
-                                accepted => { root.rename-node(self.text); keys.focus(); }
+                                Menu {
+                                    MenuItem { title: @tr("Cut"); enabled: !title.read-only && title.text != ""; activated => { title.cut(); } }
+                                    MenuItem { title: @tr("Copy"); enabled: title.text != ""; activated => { title.copy(); } }
+                                    MenuItem { title: @tr("Paste"); enabled: !title.read-only; activated => { title.paste(); } }
+                                    MenuSeparator { }
+                                    MenuItem { title: @tr("Select all"); enabled: title.text != ""; activated => { title.focus(); title.select-all(); } }
+                                }
+                                title := TextInput {
+                                    accessible-id: "browser.list-title"; accessible-role: text-input;
+                                    accessible-label: @tr("List name");
+                                    accessible-value: self.text; accessible-read-only: self.read-only;
+                                    width: parent.width; height: parent.height;
+                                    text: root.node-title;
+                                    read-only: root.node-kind == "all" || root.node-kind == "explorer" || root.node-kind == "similar" || root.node-kind == "history" || root.node-kind == "taglist" || root.node-kind == "auto" || root.read-only;
+                                    font-family: Theme.family; font-size: Theme.heading; font-weight: Theme.weight-semi;
+                                    color: Theme.bone;
+                                    vertical-alignment: center;
+                                    single-line: true;
+                                    accepted => { root.rename-node(self.text); keys.focus(); }
+                                }
                             }
                             FocusRing { show: title.has-focus; }
                             }

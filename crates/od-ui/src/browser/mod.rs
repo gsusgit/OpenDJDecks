@@ -1424,6 +1424,12 @@ fn row_menu(app: &App, i: usize, action: &str) {
     }
     let (what, arg) = action.split_once(':').unwrap_or((action, ""));
     let n: i64 = arg.parse().unwrap_or(0);
+    // FILES: library actions need a library track, so a file that is not in
+    // the collection yet is added first (loading a deck and Analyse already
+    // add it themselves).
+    if !matches!(what, "deck" | "analyse" | "import") {
+        crate::explorer::ensure_selection_in_library(app);
+    }
     match what {
         "deck" => {
             let deck = (n.clamp(1, decks::DECKS as i64) - 1) as usize;
@@ -1477,10 +1483,19 @@ fn row_menu(app: &App, i: usize, action: &str) {
         "reveal" => {
             let path = {
                 let st = app.state.borrow();
-                st.player
+                let from_library = st
+                    .player
                     .current
                     .and_then(|id| st.src().track(id).ok())
-                    .map(|t| st.resolve(&t.path))
+                    .map(|t| st.resolve(&t.path));
+                // FILES: a file that could not be added still has its path.
+                from_library.or_else(|| {
+                    st.explorer.open.as_ref()?;
+                    st.browser
+                        .selection
+                        .iter()
+                        .find_map(|&i| st.explorer.files.get(i).map(|f| f.path.clone()))
+                })
             };
             if let Some(p) = path {
                 crate::preferences::reveal(&p);

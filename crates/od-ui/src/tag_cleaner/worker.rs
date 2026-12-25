@@ -117,9 +117,6 @@ pub(crate) fn start_for_selection(app: &App) {
     }
     let pairs: Vec<(TrackId, PathBuf)> = {
         let st = app.state.borrow();
-        if st.explorer.open.is_some() {
-            return;
-        }
         st.selected_ids()
             .into_iter()
             .filter_map(|id| st.lib.track(id).ok().map(|t| (id, st.resolve(&t.path))))
