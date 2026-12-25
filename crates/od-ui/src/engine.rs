@@ -83,6 +83,10 @@ pub(crate) fn ensure_engine(app: &App) -> bool {
         return false;
     }
     let started = start_engine(app);
+    if started {
+        // A new engine has new command queues: the jog fast path follows it.
+        crate::controller::sync_jog_fast_path(app);
+    }
     app.engine.borrow_mut().start_failed = (!started).then(Instant::now);
     if started {
         crate::preferences::apply_engine_settings(app);

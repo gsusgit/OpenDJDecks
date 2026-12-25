@@ -104,6 +104,10 @@ pub enum ControllerEvent {
         device: String,
         action: ControlAction,
         timestamp_us: u64,
+        /// The jog fast path already sent this action (`JogTouch`, or
+        /// `JogTurn` other than shift search) to the audio engine, so the
+        /// UI must not send it again.
+        delivered: bool,
     },
     /// A note played on a MIDI input that no mapping knows (roadmap [82]:
     /// a keyboard for CREATE). Such ports are open only while
@@ -195,6 +199,39 @@ struct Connected {
     device: String,
 }
 
+/// Low-latency destination for jog actions, called on the controller thread
+/// as soon as an input is decoded, without waiting for the UI frame that
+/// drains [`ControllerManager::events`].
+///
+/// `deck` is 1-based, as in [`ControlAction::Deck`]. Returns `true` when the
+/// action was handed to the engine; `false` leaves it to the UI (for
+/// example while audio has not started yet).
+pub trait JogSink: Send + Sync {
+    fn jog_touch(&self, deck: u8, touched: bool) -> bool;
+    /// `ticks` are in the common unit of the controller layer
+    /// ([`crate::device_module::JOG_TICKS_PER_REVOLUTION`] per revolution).
+    fn jog_turn(&self, deck: u8, ticks: i32) -> bool;
+}
+
+/// The jog actions the fast path takes: platter touch, and platter turns
+/// other than shift search (which seeks relative to the UI's position).
+fn jog_fast_path(sink: Option<&Arc<dyn JogSink>>, action: &ControlAction) -> bool {
+    let Some(sink) = sink else {
+        return false;
+    };
+    match action {
+        ControlAction::Deck {
+            deck,
+            action: crate::action::DeckAction::JogTouch(t),
+        } => sink.jog_touch(*deck, *t),
+        ControlAction::Deck {
+            deck,
+            action: crate::action::DeckAction::JogTurn { ticks, mode },
+        } if *mode != crate::action::JogMode::Search => sink.jog_turn(*deck, *ticks),
+        _ => false,
+    }
+}
+
 pub struct ControllerManager {
     events: Receiver<ControllerEvent>,
     feedback: Sender<(Option<String>, ControlFeedback)>,
@@ -208,6 +245,8 @@ pub struct ControllerManager {
     rescan_now: Arc<AtomicBool>,
     /// Ports given a mapping by hand: (port name, mapping id).
     assigned: Arc<Mutex<Vec<(String, String)>>>,
+    /// Jog fast path (see [`JogSink`]); `None` while none is installed.
+    jog_sink: Arc<Mutex<Option<Arc<dyn JogSink>>>>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -222,12 +261,14 @@ impl ControllerManager {
         let unmapped = Arc::new(AtomicBool::new(config.monitor_unmapped_ports));
         let rescan_now = Arc::new(AtomicBool::new(false));
         let assigned = Arc::new(Mutex::new(Vec::new()));
+        let jog_sink: Arc<Mutex<Option<Arc<dyn JogSink>>>> = Arc::new(Mutex::new(None));
         let (ready_tx, ready_rx) = crossbeam_channel::bounded::<()>(1);
         let thread = {
             let monitor = monitor.clone();
             let learn = learn.clone();
             let stop = stop.clone();
             let flags = (unmapped.clone(), rescan_now.clone(), assigned.clone());
+            let jog_sink = jog_sink.clone();
             std::thread::Builder::new()
                 .name("od-controller".into())
                 .spawn(move || {
@@ -235,7 +276,10 @@ impl ControllerManager {
                     // runs: plug events then reach this thread (`run_loop`).
                     let _first = MidiInput::new(CLIENT).ok();
                     let _ = ready_tx.send(());
-                    run(mappings, config, ev_tx, fb_rx, lights_rx, monitor, learn, stop, flags)
+                    run(
+                        mappings, config, ev_tx, fb_rx, lights_rx, monitor, learn, stop, flags,
+                        jog_sink,
+                    )
                 })
                 .expect("spawn controller thread")
         };
@@ -251,8 +295,15 @@ impl ControllerManager {
             unmapped,
             rescan_now,
             assigned,
+            jog_sink,
             thread: Some(thread),
         }
+    }
+
+    /// Installs (or removes, with `None`) the jog fast path. Jog touch and
+    /// turn actions it accepts are marked `delivered` in their events.
+    pub fn set_jog_sink(&self, sink: Option<Arc<dyn JogSink>>) {
+        *self.jog_sink.lock().unwrap_or_else(|e| e.into_inner()) = sink;
     }
 
     /// Gives the MIDI input `port` the mapping `mapping` (by id), or back
@@ -341,6 +392,7 @@ fn run(
         Arc<AtomicBool>,
         Arc<Mutex<Vec<(String, String)>>>,
     ),
+    jog_sink: Arc<Mutex<Option<Arc<dyn JogSink>>>>,
 ) {
     let (raw_tx, raw_rx) = crossbeam_channel::unbounded::<RawIn>();
     let mut conns: HashMap<String, Connected> = HashMap::new();
@@ -392,10 +444,13 @@ fn run(
                         continue;
                     };
                     for action in c.session.handle_hid_report(&bytes).actions {
+                        let sink = jog_sink.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                        let delivered = jog_fast_path(sink.as_ref(), &action);
                         let _ = events.send(ControllerEvent::Action {
                             device: c.device.clone(),
                             action,
                             timestamp_us: stamp_us,
+                            delivered,
                         });
                     }
                 }
@@ -424,10 +479,13 @@ fn run(
                     let p = s.handle_midi(&raw.bytes);
                     monitor.record(&raw.port, Direction::In, &raw.bytes, p.hits);
                     for action in p.actions {
+                        let sink = jog_sink.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                        let delivered = jog_fast_path(sink.as_ref(), &action);
                         let _ = events.send(ControllerEvent::Action {
                             device: c.device.clone(),
                             action,
                             timestamp_us: raw.stamp,
+                            delivered,
                         });
                     }
                 }
@@ -499,7 +557,15 @@ fn run(
             }
         }
 
-        std::thread::sleep(config.tick);
+        // Wait for the next input rather than always sleeping the tick, so
+        // platter reports (every 2 ms on the MX2) are handled as they
+        // arrive. Selecting does not take the message: the loops above
+        // read it on the next pass.
+        let mut sel = crossbeam_channel::Select::new();
+        sel.recv(&raw_rx);
+        #[cfg(target_os = "linux")]
+        sel.recv(&hid_rx);
+        let _ = sel.ready_timeout(config.tick);
     }
 }
 
