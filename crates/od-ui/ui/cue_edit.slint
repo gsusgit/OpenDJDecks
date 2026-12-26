@@ -4,7 +4,7 @@
 // it there), deletes it and sets how its pad plays it. The drop of the
 // track is marked here too.
 
-import { Theme } from "tokens.slint";
+import { Theme, Motion } from "tokens.slint";
 import { Caps, PlateButton, Field, TooltipState, KeyFocus, TipArea } from "controls.slint";
 import { PadView } from "structs.slint";
 
@@ -53,7 +53,7 @@ component TriggerChoice inherits Rectangle {
     min-width: 0px; horizontal-stretch: 1;
     border-radius: Theme.r-control;
     background: Theme.face(CueEditPerform.set, ta.pressed, ta.has-hover, root.chosen, false, Theme.attention);
-    animate background { duration: Theme.t-press; easing: Theme.ease; }
+    animate background { duration: Theme.t-press; easing: Motion.ease; }
     border-width: CueEditPerform.set || root.chosen ? 0px : Theme.hair;
     border-color: Theme.rule;
     Text {
@@ -123,7 +123,7 @@ export component CueEditPanel inherits Rectangle {
                     min-width: 0px; horizontal-stretch: 1;
                     border-radius: Theme.r-control;
                     background: p.lit ? Theme.bone : sa.has-hover ? Theme.plate-raised : p.set ? Theme.plate : transparent;
-                    animate background { duration: Theme.t-press; easing: Theme.ease; }
+                    animate background { duration: Theme.t-press; easing: Motion.ease; }
                     border-width: p.set || p.lit ? 0px : 1px;
                     border-color: Theme.bone-3;
                     Text {
@@ -180,7 +180,7 @@ export component CueEditPanel inherits Rectangle {
                     border-radius: Theme.r-control;
                     // Selected: the bone fill, the colour stays as a bar.
                     background: self.chosen ? Theme.bone : ca.has-hover && CueEditPerform.set ? Theme.plate-raised : Theme.plate;
-                    animate background { duration: Theme.t-press; easing: Theme.ease; }
+                    animate background { duration: Theme.t-press; easing: Motion.ease; }
                     Rectangle { x: 5px; y: 5px; width: parent.width - 10px; height: parent.height - 10px; border-radius: 2px; background: CueEditPerform.set ? c : c.with-alpha(0.35); }
                     KeyFocus { enabled: CueEditPerform.set; activate => { CueEditPerform.recolor(i); } }
                     ca := TipArea { tooltip: @tr("Give the hot cue this colour"); enabled: CueEditPerform.set; mouse-cursor: CueEditPerform.set ? pointer : default; clicked => { CueEditPerform.recolor(i); } }

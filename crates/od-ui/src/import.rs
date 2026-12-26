@@ -296,7 +296,6 @@ const LEFT_OUT_SHOWN: usize = 200;
 #[derive(Default)]
 pub(crate) struct Review {
     file: Option<(std::path::PathBuf, ExportFormat)>,
-    plan: Option<ImportPlan>,
     before: LibraryCounts,
     snapshot: Option<std::path::PathBuf>,
 }
@@ -432,7 +431,6 @@ pub(crate) fn open_review(app: &App, path: &Path, format: ExportFormat) {
     g.set_stage("preview".into());
     *app.import_review.borrow_mut() = Review {
         file: Some((path.to_path_buf(), format)),
-        plan: Some(plan),
         before,
         snapshot: None,
     };

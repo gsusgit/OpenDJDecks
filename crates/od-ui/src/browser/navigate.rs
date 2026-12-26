@@ -40,15 +40,12 @@ pub(crate) enum Entry {
         has_children: bool,
         expanded: bool,
     },
-    /// Soulseek: search and download through the local soulseek-rs daemon.
-    Soulseek,
 }
 
 impl Entry {
     fn depth(&self) -> i32 {
         match self {
             Entry::Node { depth, .. } | Entry::Folder { depth, .. } => *depth,
-            _ => 0,
         }
     }
 
@@ -72,7 +69,6 @@ impl Entry {
     fn name(&self) -> String {
         match self {
             Entry::Node { name, .. } | Entry::Folder { name, .. } => name.clone(),
-            Entry::Soulseek => od_i18n::tr("Soulseek").to_string(),
         }
     }
 
@@ -188,7 +184,6 @@ fn sizes(app: &App) -> Vec<(usize, usize)> {
 fn current(app: &App, entries: &[Entry]) -> Option<usize> {
     let section = app.ui.get_section();
     let wanted = |e: &Entry| match e {
-        Entry::Soulseek => section == "soulseek",
         Entry::Folder { id, .. } => {
             section == "library"
                 && app.ui.get_node_kind() == "explorer"
@@ -265,7 +260,6 @@ fn open(app: &App, e: &Entry) {
                 crate::explorer::open_folder_with(app, p, false);
             }
         }
-        Entry::Soulseek => app.ui.invoke_select_section("soulseek".into()),
     }
 }
 
@@ -274,7 +268,6 @@ fn toggle(app: &App, e: &Entry) {
     match e {
         Entry::Node { id, .. } => app.ui.invoke_toggle_node(*id),
         Entry::Folder { id, .. } => app.ui.invoke_explorer_toggle(*id),
-        _ => {}
     }
 }
 

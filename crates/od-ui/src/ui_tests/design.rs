@@ -288,7 +288,7 @@ fn motion_uses_the_named_timings_and_one_curve() {
             if !duration.is_some_and(|d| ["Theme.t-press", "Theme.t-toggle", "Theme.t-panel", "Theme.t-mode"].contains(&d)) {
                 problems.push(format!("{name}: animation without a named timing: {block}"));
             }
-            if !block.contains("easing: Theme.ease;") {
+            if !block.contains("easing: Motion.ease;") {
                 problems.push(format!("{name}: animation without the one curve: {block}"));
             }
         }

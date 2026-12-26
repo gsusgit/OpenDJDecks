@@ -5,7 +5,7 @@
 // with phrase bar, jog display beside its state controls and tempo fader, and
 // CUE / PLAY beside the hot cue pads, where DJs expect them.
 
-import { Theme } from "tokens.slint";
+import { Theme, Motion } from "tokens.slint";
 import { VLine, HLine } from "lines.slint";
 import { Caps, PlateButton, Glyph, Knob, Fader, Toggle, Transport, Jog, Stepper, TipArea, TooltipState, PopupPlace, Field, GuideMark, ConcaveKey, KeyFocus } from "controls.slint";
 import { DropZone } from "drag.slint";
@@ -669,7 +669,7 @@ component GridMeter inherits Rectangle {
         x: root.mid + root.span * root.v.err / 20 - 1.5px; y: root.height / 2 - 8px;
         width: 3px; height: 17px;
         background: root.v.err-tone == 0 ? Theme.bone : root.v.err-tone == 1 ? Theme.attention : Theme.fault;
-        animate x { duration: Theme.t-panel; easing: Theme.ease; }
+        animate x { duration: Theme.t-panel; easing: Motion.ease; }
     }
 }
 
@@ -861,46 +861,6 @@ component PadModeBar inherits Rectangle {
     }
 }
 
-// Pad grid in two columns (A–D | E–H), the pad mode underneath.
-component PadColumns inherits VerticalLayout {
-    in property <DeckView> deck;
-    in property <length> pad-h: 30px;
-    callback pad(int, bool);
-    callback pad-alt(int);
-    callback mode-step(int);
-    callback mode-set(int);
-    callback param(int);
-    horizontal-stretch: 3;
-    spacing: Theme.s1;
-    // Open GRID panels live in DeckGrid, so they stay open across a trip
-    // to Prepare (EDIT IN PREPARE).
-    property <bool> grid-open: DeckGrid.is-open(root.deck.deck);
-    // Pads take the height the deck row has (the mixer beside it sets it).
-    // The panel takes the pads' width: the deck (and the mixer between the
-    // decks) stays where it is when it opens.
-    if root.grid-open: GridPanel { deck: root.deck; row-h: root.pad-h; vertical-stretch: 1; min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; }
-    if !root.grid-open: HorizontalLayout {
-        spacing: Theme.s1;
-        vertical-stretch: 1;
-        VerticalLayout {
-            spacing: Theme.s1;
-            for c in root.deck.pads-left: DeckPad { accessible-role: button; accessible-id: "deck\{root.deck.deck}.pad." + PadLetters.of[c.index]; min-height: root.pad-h; max-height: root.pad-h * 2.2; vertical-stretch: 1; p: c; mode: root.deck.pad-mode; press(d) => { root.pad(c.index, d); } alt => { root.pad-alt(c.index); } }
-        }
-        VerticalLayout {
-            spacing: Theme.s1;
-            for c in root.deck.pads-right: DeckPad { accessible-role: button; accessible-id: "deck\{root.deck.deck}.pad." + PadLetters.of[c.index]; min-height: root.pad-h; max-height: root.pad-h * 2.2; vertical-stretch: 1; p: c; mode: root.deck.pad-mode; press(d) => { root.pad(c.index, d); } alt => { root.pad-alt(c.index); } }
-        }
-    }
-    PadModeBar {
-        deck: root.deck;
-        grid-open: root.grid-open;
-        grid-toggle => { DeckGrid.toggle(root.deck.deck); }
-        mode-step(d) => { root.mode-step(d); }
-        mode-set(i) => { root.mode-set(i); }
-        param(d) => { root.param(d); }
-    }
-}
-
 // Manual loop: IN sets the loop in point, OUT the out point (the loop
 // starts); while a loop runs it leaves the loop.
 component ManualLoop inherits Toggle {
@@ -923,80 +883,6 @@ component TempoRange inherits Toggle {
     accessible-value: root.deck.tempo-range;
     label: root.deck.tempo-range == "" ? "±10%" : root.deck.tempo-range;
     tooltip: @tr("Tempo range of the fader — click for the next");
-}
-
-// Loop size and beat jump, as on the deck: size readout, ‹ ›, LOOP.
-component LoopColumn inherits VerticalLayout {
-    in property <DeckView> deck;
-    in property <length> ctl-h: 26px;
-    callback loop(float);
-    callback loop-exit();
-    callback loop-scale(float);
-    callback beat-jump-step(bool);
-    callback loop-manual();
-    width: 104px;
-    spacing: Theme.s1;
-    alignment: center;
-    Rectangle {
-        height: root.ctl-h + 6px;
-        background: Theme.plate; border-radius: Theme.r-control;
-        accessible-role: text;
-        accessible-id: "deck\{root.deck.deck}.loop.size";
-        accessible-value: root.deck.loop-size;
-        Text { text: root.deck.loop-size; font-family: Theme.family; font-size: Theme.heading; font-weight: Theme.weight-semi; color: Theme.bone; }
-    }
-    HorizontalLayout {
-        spacing: Theme.s1;
-        Toggle { accessible-role: button; accessible-id: "deck\{root.deck.deck}.loop.halve"; size: root.ctl-h; horizontal-stretch: 1; label: "½"; clicked => { root.loop-scale(0.5); } }
-        Toggle { accessible-role: button; accessible-id: "deck\{root.deck.deck}.loop.double"; size: root.ctl-h; horizontal-stretch: 1; label: "2×"; clicked => { root.loop-scale(2); } }
-    }
-    HorizontalLayout {
-        spacing: Theme.s1;
-        Toggle {
-            accessible-role: checkbox; accessible-checkable: true; accessible-checked: root.deck.looping;
-            accessible-id: "deck\{root.deck.deck}.loop.auto";
-            horizontal-stretch: 1;
-            size: root.ctl-h; label: "LOOP"; on: root.deck.looping; tone: Theme.attention;
-            tooltip: @tr("Auto loop of the shown length; press again to leave it");
-            clicked => { if (root.deck.looping) { root.loop-exit(); } else { root.loop(0); } }
-        }
-        ManualLoop { deck: root.deck; size: root.ctl-h; horizontal-stretch: 1; clicked => { root.loop-manual(); } }
-    }
-    HorizontalLayout {
-        spacing: Theme.s1;
-        Toggle { size: root.ctl-h; horizontal-stretch: 1; label: "−" + root.deck.jump-size; tooltip: @tr("Beat jump back (size: ‹ › in Beat Jump pad mode)"); command: "deck" + root.deck.deck + ".jump.back"; clicked => { root.beat-jump-step(false); } }
-        Toggle { size: root.ctl-h; horizontal-stretch: 1; label: "+" + root.deck.jump-size; tooltip: @tr("Beat jump forward"); command: "deck" + root.deck.deck + ".jump.fwd"; clicked => { root.beat-jump-step(true); } }
-    }
-}
-
-component TransportColumn inherits VerticalLayout {
-    in property <DeckView> deck;
-    in property <length> size: 52px;
-    in property <length> ctl-h: 26px;
-    callback cue();
-    callback toggle-play();
-    callback tempo-range();
-    spacing: Theme.s3;
-    alignment: center;
-    TempoRange { deck: root.deck; size: root.ctl-h; clicked => { root.tempo-range(); } }
-    Transport { accessible-role: button; accessible-id: "deck\{root.deck.deck}.cue"; kind: "cue"; tone: Theme.attention; size: root.size; clicked => { root.cue(); } }
-    Transport { accessible-role: checkbox; accessible-checkable: true; accessible-checked: root.deck.playing; accessible-id: "deck\{root.deck.deck}.play"; kind: "play"; on: root.deck.playing; tone: Theme.live; size: root.size; clicked => { root.toggle-play(); } }
-}
-
-// SLIP / Q / KEY LOCK beside the platter, nearest the mixer.
-component StateColumn inherits VerticalLayout {
-    in property <DeckView> deck;
-    in property <length> ctl-h: 26px;
-    callback slip();
-    callback quantize();
-    callback keylock();
-    width: 58px;
-    spacing: Theme.s2;
-    alignment: space-between;
-    Toggle { accessible-role: checkbox; accessible-checkable: true; accessible-checked: root.deck.slip; accessible-id: "deck\{root.deck.deck}.slip"; size: root.ctl-h; label: "SLIP"; on: root.deck.slip; tone: Theme.attention; clicked => { root.slip(); } }
-    Toggle { accessible-role: checkbox; accessible-checkable: true; accessible-checked: root.deck.quantize; accessible-id: "deck\{root.deck.deck}.quantize"; size: root.ctl-h; label: "Q"; on: root.deck.quantize; tone: Theme.setup-on; clicked => { root.quantize(); } }
-    Rectangle { vertical-stretch: 1; }
-    Toggle { accessible-role: checkbox; accessible-checkable: true; accessible-checked: root.deck.keylock; accessible-id: "deck\{root.deck.deck}.keylock"; size: root.ctl-h; label: "LOCK"; on: root.deck.keylock; tone: Theme.w436; clicked => { root.keylock(); } }
 }
 
 // Slim tempo fader (for mouse use without a controller).
@@ -2465,7 +2351,7 @@ component XfCurveKey inherits Rectangle {
     width: 40px; height: 24px;
     border-radius: Theme.r-control;
     background: Theme.face(true, ta.pressed, ta.has-hover, false, false, Theme.setup-on);
-    animate background { duration: Theme.t-press; easing: Theme.ease; }
+    animate background { duration: Theme.t-press; easing: Motion.ease; }
     KeyFocus { activate => { MixerParts.cycle-xf-curve(); } }
     property <color> ink: ta.has-hover ? Theme.bone : Theme.bone-2;
     // A side's gain from full (left) to closed (right), and the other side
@@ -2557,7 +2443,7 @@ component BandRow inherits Rectangle {
         width: root.t ? parent.width - 52px : max(root.knob + 6px, kl.preferred-width + 8px); height: root.t ? 44px : root.legend-h;
         border-radius: 2px;
         background: Theme.face(true, kt.pressed, kt.has-hover, false, root.kill, Theme.attention);
-        animate background { duration: Theme.t-press; easing: Theme.ease; }
+        animate background { duration: Theme.t-press; easing: Motion.ease; }
         kl := Text {
             accessible-role: text; accessible-id: root.id + ".value"; accessible-value: self.text;
             text: root.shown;

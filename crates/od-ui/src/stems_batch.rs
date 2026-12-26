@@ -268,6 +268,7 @@ pub(crate) fn mark_cached(hash: &od_core::ContentHash) {
 }
 
 /// Forgets what is known about the cache (parts removed in Preferences).
+#[cfg(test)]
 pub(crate) fn forget_cached() {
     CACHED.with(|c| c.borrow_mut().clear());
 }

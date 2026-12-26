@@ -1,6 +1,6 @@
 // The device board: every stick is one line whose form says its state.
 
-import { Theme } from "tokens.slint";
+import { Theme, Motion } from "tokens.slint";
 import { VLine, HLine, ProgressLine } from "lines.slint";
 import { Caps, PlateButton, KeyFocus, TooltipState } from "controls.slint";
 import { DeviceRow, VolumeRow } from "structs.slint";
@@ -97,7 +97,7 @@ export component EmergencyBand inherits Rectangle {
             y: parent.height * (1 - clamp(Emergency.progress, 0, 1));
             height: parent.height * clamp(Emergency.progress, 0, 1);
             background: Theme.live;
-            animate y, height { duration: Theme.t-panel; easing: Theme.ease; }
+            animate y, height { duration: Theme.t-panel; easing: Motion.ease; }
         }
     }
     property <length> keys-w: keys.preferred-width + Theme.s2;
@@ -188,7 +188,7 @@ export component DeviceLine inherits Rectangle {
             y: parent.height * (1 - clamp(root.device.progress, 0, 1));
             height: parent.height * clamp(root.device.progress, 0, 1);
             background: Theme.live;
-            animate y, height { duration: Theme.t-mode; easing: Theme.ease; }
+            animate y, height { duration: Theme.t-mode; easing: Motion.ease; }
         }
     }
     property <length> text-x: 26px;

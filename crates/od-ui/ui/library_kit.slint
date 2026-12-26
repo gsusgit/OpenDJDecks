@@ -3,7 +3,7 @@
 // SOULSEEK handoff key. One look for the three, so moving between them reads
 // as one library.
 
-import { Theme } from "tokens.slint";
+import { Theme, Motion } from "tokens.slint";
 import { Caps } from "controls.slint";
 import { TipArea } from "tooltip.slint";
 
@@ -105,7 +105,7 @@ export component HandoffKey inherits Rectangle {
         : touch.has-hover ? Theme.plate-raised : Theme.plate;
     border-width: root.sent ? 0px : Theme.hair;
     border-color: touch.has-hover ? Theme.live : Theme.rule;
-    animate background { duration: Theme.t-press; easing: Theme.ease; }
+    animate background { duration: Theme.t-press; easing: Motion.ease; }
     Caps {
         y: touch.pressed ? 1px : 0px;
         width: parent.width; height: parent.height;

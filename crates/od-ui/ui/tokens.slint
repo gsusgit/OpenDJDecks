@@ -94,8 +94,6 @@ export global Theme {
     out property <duration> t-panel: root.motion ? 180ms : 0ms;
     // Mode change: the current work mode moves, a stick finishes syncing.
     out property <duration> t-mode: root.motion ? 240ms : 0ms;
-    // The one curve: a quick start that settles without overshoot.
-    out property <easing> ease: cubic-bezier(0.2, 0, 0, 1);
     // Periods of things that repeat while they wait (not transitions): the
     // armed pulse and the loading sweep; still when motion is off.
     out property <duration> t-pulse: 900ms;
@@ -217,4 +215,12 @@ export global Theme {
         if (pressed || hover) { return bone; }
         return bone-2;
     }
+}
+
+// The one curve: a quick start that settles without overshoot. Its own
+// global, not re-exported to Rust: Slint does not expose easing properties
+// in the public API, and a private property of Theme could not be read
+// from the other .slint files.
+export global Motion {
+    out property <easing> ease: cubic-bezier(0.2, 0, 0, 1);
 }

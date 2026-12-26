@@ -801,6 +801,7 @@ impl LightingRuntime {
     }
 
     /// Routes every output through `opener` (tests) and reopens them.
+    #[cfg(test)]
     pub fn use_opener(&self, opener: od_lighting::Opener) {
         self.runner.set_opener(opener);
         self.apply_outputs();

@@ -37,6 +37,7 @@ pub(crate) fn operable(r: AccessibleRole) -> bool {
 
 /// A control found in the element tree.
 pub(crate) struct Found {
+    #[cfg(test)]
     pub rc: ItemRc,
     pub id: String,
     pub name: String,
@@ -94,6 +95,7 @@ fn walk(rc: &ItemRc, clip: (f32, f32, f32, f32), part: bool, out: &mut Vec<Found
         && prop(rc, A::Enabled) != "false"
     {
         out.push(Found {
+            #[cfg(test)]
             rc: rc.clone(),
             name: prop(rc, A::Label),
             description: prop(rc, A::Description),
@@ -184,6 +186,7 @@ fn overlaps(a: (f32, f32, f32, f32), b: (f32, f32, f32, f32), gap: f32) -> bool 
 /// callout and not the list: straddling the control's top-left corner,
 /// else another corner, inside a corner, its centre, beside it, or the
 /// nearest free spot.
+#[cfg(test)]
 pub(crate) fn lay_out(entries: &mut Vec<Entry>, win: (f32, f32), panel: (f32, f32, f32, f32)) {
     lay_out_in(entries, (0.0, 0.0, win.0, win.1), panel)
 }

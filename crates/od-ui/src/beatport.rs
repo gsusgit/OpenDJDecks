@@ -101,16 +101,6 @@ pub(crate) struct GenreView {
     pub sub: Option<i64>,
 }
 
-impl GenreView {
-    fn key(&self) -> &'static str {
-        match self.order {
-            Order::Top => "top",
-            Order::Newest => "new",
-            Order::Hype => "hype",
-        }
-    }
-}
-
 pub(crate) struct Runtime {
     pub(crate) phase: Phase,
     /// The access token and when it stops being good. Memory only.

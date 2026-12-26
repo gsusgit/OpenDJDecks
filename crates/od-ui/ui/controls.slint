@@ -1,7 +1,7 @@
 // Controls: surfaces, not outlines (DESIGN.md, Components). A control is an
 // ash plate; a border appears only for hollow slots and the focus ring.
 
-import { Theme } from "tokens.slint";
+import { Theme, Motion } from "tokens.slint";
 import { VLine, HLine } from "lines.slint";
 import { TipArea, TooltipState } from "tooltip.slint";
 
@@ -276,7 +276,7 @@ export component PlateButton inherits Rectangle {
     border-radius: Theme.r-control;
     border-width: root.enabled || root.selected || root.filled ? 0px : Theme.hair;
     border-color: Theme.rule;
-    animate background { duration: Theme.t-press; easing: Theme.ease; }
+    animate background { duration: Theme.t-press; easing: Motion.ease; }
 
     lbl := Text {
         x: root.center-label && root.glyph == "" ? (parent.width - self.width) / 2 : 14px;
@@ -321,7 +321,7 @@ export component Disclosure inherits Rectangle {
     in property <color> tone: Theme.bone-3;
     width: 12px; height: 12px;
     property <float> turn: root.open ? 1 : 0;
-    animate turn { duration: Theme.t-toggle; easing: Theme.ease; }
+    animate turn { duration: Theme.t-toggle; easing: Motion.ease; }
     // The chevron's points around the centre (5, 5), turned by 0–90°.
     property <angle> a: root.turn * 90deg;
     Path {
@@ -880,7 +880,7 @@ export component Toggle inherits Rectangle {
     // shape on a band-charcoal panel.
     border-width: root.enabled || root.selected || root.filled ? 0px : Theme.hair;
     border-color: Theme.rule;
-    animate background { duration: Theme.t-press; easing: Theme.ease; }
+    animate background { duration: Theme.t-press; easing: Motion.ease; }
     t := Text {
         y: (parent.height - self.height) / 2 + (touch.pressed && root.enabled ? 1px : 0);
         text: root.label;
@@ -930,7 +930,7 @@ export component Splitter inherits Rectangle {
     horizontal-stretch: root.horizontal ? 1 : 0;
     vertical-stretch: root.horizontal ? 0 : 1;
     background: touch.pressed || touch.has-hover ? Theme.plate : transparent;
-    animate background { duration: Theme.t-press; easing: Theme.ease; }
+    animate background { duration: Theme.t-press; easing: Motion.ease; }
     Rectangle {
         x: root.horizontal ? 0 : (root.thickness - 1px) / 2; y: root.horizontal ? (root.thickness - 1px) / 2 : 0;
         width: root.horizontal ? parent.width : 1px;
