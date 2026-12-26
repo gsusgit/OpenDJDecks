@@ -2,7 +2,7 @@
 // and panel switches), then live status (master tempo, recording, controller,
 // master out, clock), with app tools beside it. Live values keep a fixed width.
 
-import { Theme } from "tokens.slint";
+import { Theme, Motion } from "tokens.slint";
 import { VLine, HLine } from "lines.slint";
 import { Help } from "help.slint";
 import { Caps, PlateButton, Glyph, TipArea, TooltipState, Knob, PopupPlace, GuideMark, Field, KeyFocus } from "controls.slint";
@@ -33,7 +33,7 @@ component ModeTab inherits Rectangle {
         border-radius: Theme.r-control;
         background: root.current ? Theme.bone : touch.pressed || touch.has-hover ? Theme.plate-raised : Theme.plate;
         // Mode change: the filled segment moves to the new mode.
-        animate background { duration: Theme.t-mode; easing: Theme.ease; }
+        animate background { duration: Theme.t-mode; easing: Motion.ease; }
     }
     t := Text {
         text: root.label;
@@ -72,7 +72,7 @@ component PanelToggle inherits Rectangle {
         y: 9px; height: parent.height - 18px;
         border-radius: Theme.r-control;
         background: Theme.face(root.enabled, touch.pressed, touch.has-hover, false, root.on || root.running, root.running ? Theme.fault : root.tone);
-        animate background { duration: Theme.t-press; easing: Theme.ease; }
+        animate background { duration: Theme.t-press; easing: Motion.ease; }
     }
     t := Text {
         text: root.label;
@@ -107,7 +107,7 @@ component RecordKey inherits HorizontalLayout {
             y: Theme.s2; height: parent.height - 2 * Theme.s2;
             border-radius: Theme.r-control;
             background: Theme.face(true, rk.pressed, rk.has-hover, false, root.recording, Theme.fault);
-            animate background { duration: Theme.t-press; easing: Theme.ease; }
+            animate background { duration: Theme.t-press; easing: Motion.ease; }
         }
         Rectangle {
             x: 12px; y: (parent.height - 8px) / 2; width: 8px; height: 8px; border-radius: 4px;

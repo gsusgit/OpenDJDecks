@@ -109,11 +109,8 @@ fn tracklist(app: &Rc<App>) {
 fn emergency(app: &Rc<App>) {
     use crate::emergency::{Emergency, Stage};
     app.state.borrow_mut().devices.emergency = Some(Emergency {
-        mount: std::path::PathBuf::from("/Volumes/SPARE"),
         stick: "SPARE".into(),
         device: None,
-        node: od_library::NodeId(0),
-        tracks: 12,
         stage: Stage::Done,
         progress: 1.0,
         detail: od_i18n::trf("{} tracks, ready to play", &[&12]),

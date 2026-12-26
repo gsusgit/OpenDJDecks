@@ -12,9 +12,8 @@
 use crate::app::{App, handler};
 use od_core::{DeviceId, TrackId};
 use od_devices::{Command, DeviceState, Event};
-use od_library::{DeviceFormats, NodeId, NodeKind};
+use od_library::{DeviceFormats, NodeKind};
 use slint::ComponentHandle;
-use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -32,11 +31,8 @@ pub(crate) enum Stage {
 
 #[derive(Clone, Debug)]
 pub(crate) struct Emergency {
-    pub mount: PathBuf,
     pub stick: String,
     pub device: Option<DeviceId>,
-    pub node: NodeId,
-    pub tracks: usize,
     pub stage: Stage,
     pub progress: f32,
     pub detail: String,
@@ -180,11 +176,8 @@ pub(crate) fn start(app: &App) {
         }
     };
     app.state.borrow_mut().devices.emergency = Some(Emergency {
-        mount,
         stick: stick.clone(),
         device: registered.map(|r| r.0),
-        node,
-        tracks: tracks.len(),
         stage,
         progress: 0.0,
         detail: od_i18n::trf("{} tracks into {}", &[&tracks.len(), &name]),

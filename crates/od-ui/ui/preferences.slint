@@ -4,7 +4,7 @@
 // tracks, sections start on a band of the panel surface, and the View page
 // previews what its settings change.
 
-import { Theme } from "tokens.slint";
+import { Theme, Motion } from "tokens.slint";
 import { VLine, HLine } from "lines.slint";
 import { Caps, PlateButton, Field, Glyph, TipArea, TooltipState, KeyFocus } from "controls.slint";
 import { TooltipLayer } from "tooltip.slint";
@@ -256,7 +256,7 @@ component Switch inherits Rectangle {
         Rectangle {
             y: (parent.height - 10px) / 2; x: root.on ? parent.width - self.width - 2px : 2px;
             width: 10px; height: 10px; border-radius: 5px; background: root.on ? Theme.ink-on : Theme.bone-3;
-            animate x { duration: Theme.t-toggle; easing: Theme.ease; }
+            animate x { duration: Theme.t-toggle; easing: Motion.ease; }
         }
     }
     t := Text {
@@ -480,6 +480,12 @@ export component PreferencesWindow inherits Window {
     default-font-family: Theme.family;
     default-font-weight: Theme.weight-medium;
     default-font-size: Theme.body;
+    // A wide window shows the View preview beside the settings, a narrow
+    // one above them. Follows the width through a plain property, so it
+    // does not feed back into the layout (binding loop).
+    property <bool> view-wide;
+    init => { self.view-wide = self.width >= 1100px; }
+    changed width => { self.view-wide = self.width >= 1100px; }
 
     in-out property <string> page: "audio";
     in property <string> platform-note;
@@ -863,7 +869,7 @@ export component PreferencesWindow inherits Window {
                         width: parent.width;
                         alignment: start;
                         spacing: Theme.s1;
-                        if root.width < 1100px: LivePreview { wave: root.preview-wave; calm: root.calm-waveform; scale: root.preview-scale; layout: root.deck-layout; }
+                        if !root.view-wide: LivePreview { wave: root.preview-wave; calm: root.calm-waveform; scale: root.preview-scale; layout: root.deck-layout; }
                         Heading { text: @tr("Display"); }
                         Row { label: @tr("Language"); Choice { name: @tr("Language"); accessible-id: "prefs.view.language"; options: [@tr("SYSTEM"), "ENGLISH", "DEUTSCH", "ESPAÑOL"]; selected: root.language; picked(i) => { root.choose("view.language", i); } } }
                         Row { label: @tr("Tooltips"); Switch { accessible-id: "prefs.view.tooltips"; label: @tr("Show what a control does and its shortcut on hover"); on: root.tooltips; toggled(v) => { root.flag("view.tooltips", v); } } }
@@ -925,7 +931,7 @@ export component PreferencesWindow inherits Window {
                         Note { text: @tr("Draws the decks 30 times a second instead of 60, moves the waveforms in steps instead of gliding, turns off decorative motion and leaves half the cores free while stems are separated. With the buffer size on AUTO, audio uses 256 instead of 128 frames from its next start (under 3 ms more latency). Playback timing, controller response and the light show are not changed. Always on in the Lite profile (Raspberry Pi)."); }
                     }
                 }
-                if root.width >= 1100px: VerticalLayout {
+                if root.view-wide: VerticalLayout {
                     width: 300px;
                     alignment: start;
                     LivePreview { stacked: true; wave: root.preview-wave; calm: root.calm-waveform; scale: root.preview-scale; layout: root.deck-layout; }
@@ -1251,7 +1257,7 @@ export component PreferencesWindow inherits Window {
                 // ── Controller ──
                 if root.page == "controller": Flickable {
                     vertical-stretch: 1;
-                    viewport-y <=> root.controller-scroll;
+                    content-y <=> root.controller-scroll;
                     content-width: self.width;
                     VerticalLayout {
                         width: parent.width;

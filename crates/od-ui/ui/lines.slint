@@ -5,7 +5,7 @@
 //   "struck" crossed, error / disabled
 //   "double" doubled, outranks neighbours (master, now playing, attention)
 
-import { Theme } from "tokens.slint";
+import { Theme, Motion } from "tokens.slint";
 
 export component VLine inherits Rectangle {
     in property <color> tone: Theme.bone-3;
@@ -73,6 +73,6 @@ export component ProgressLine inherits Rectangle {
         x: 0; y: 0; height: parent.height;
         width: parent.width * clamp(root.progress, 0, 1);
         background: root.tone;
-        animate width { duration: Theme.t-panel; easing: Theme.ease; }
+        animate width { duration: Theme.t-panel; easing: Motion.ease; }
     }
 }

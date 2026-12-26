@@ -15,7 +15,6 @@ use crate::app::App;
 use od_controller::PadMode;
 use od_core::{Cue, CueTrigger};
 use od_engine::DeckCommand;
-use slint::ComponentHandle;
 use std::rc::Rc;
 use std::time::Duration;
 

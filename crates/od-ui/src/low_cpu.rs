@@ -16,8 +16,6 @@
 //! - **The Prepare player's enlarged waveform** is drawn in software on
 //!   every pixel step while a preview plays; the mode draws it at most
 //!   [`DETAIL_EVERY`] apart.
-//! - **Stem separation of a loaded track** keeps half the cores free
-//!   ([`separation_threads`]); the parts still arrive, only later.
 //! - **The automatic audio buffer** is 256 frames instead of 128 (from the
 //!   next audio start, never mid-set): fewer wake-ups of the audio thread.
 //!
@@ -66,11 +64,6 @@ pub(crate) fn stepped(on: bool) -> bool {
 /// Automatic audio buffer size in frames.
 pub(crate) fn auto_buffer(on: bool) -> u32 {
     if on { AUTO_BUFFER_LOW } else { AUTO_BUFFER }
-}
-
-/// Threads of the loaded track's stem separation (0 = all cores).
-pub(crate) fn separation_threads(on: bool, cores: usize) -> usize {
-    if on { (cores / 2).max(1) } else { 0 }
 }
 
 /// The Prepare player's enlarged waveform may be drawn again now.
@@ -124,13 +117,6 @@ mod tests {
         assert_eq!(auto_buffer(false), 128);
         assert_eq!(auto_buffer(true), 256);
         assert!(stepped(true) && !stepped(false));
-    }
-
-    #[test]
-    fn separation_keeps_half_the_cores_free() {
-        assert_eq!(separation_threads(false, 10), 0, "all cores when off");
-        assert_eq!(separation_threads(true, 10), 5);
-        assert_eq!(separation_threads(true, 1), 1, "never none");
     }
 
     #[test]
