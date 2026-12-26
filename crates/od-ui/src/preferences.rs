@@ -1809,7 +1809,7 @@ fn change_engine(app: &App, key: &str, f: impl Fn(&mut Settings)) {
 }
 
 /// Shows a new waveform style or new band colours at once.
-fn redraw_waveforms(app: &App) {
+pub(crate) fn redraw_waveforms(app: &App) {
     crate::decks::redraw_overviews(app);
     crate::player::refresh_detail(app);
     crate::player::invalidate_detail(app);

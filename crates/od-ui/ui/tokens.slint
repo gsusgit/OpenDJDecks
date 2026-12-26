@@ -28,9 +28,14 @@ export global Theme {
     in-out property <string> appearance: "dark";
     in-out property <bool> os-light: false;
     out property <bool> system-known: Palette.color-scheme != ColorScheme.unknown;
+    // System theme (Preferences > View > Theme): when the chosen theme is
+    // "system" and the desktop (Omarchy) provides a palette, that palette's
+    // own mode decides light or dark instead of Appearance. Set from Rust.
+    in-out property <bool> system-theme: false;
+    in-out property <bool> system-light: false;
     // Light mode: paper ground, ink legends, the same wavelengths darkened.
-    out property <bool> light: appearance == "light"
-        || (appearance == "system" && (Palette.color-scheme == ColorScheme.light || (Palette.color-scheme == ColorScheme.unknown && os-light)));
+    out property <bool> light: system-theme ? system-light : (appearance == "light"
+        || (appearance == "system" && (Palette.color-scheme == ColorScheme.light || (Palette.color-scheme == ColorScheme.unknown && os-light))));
 
     // Colour tokens. Defaults are Default, dark, so the first frame
     // matches the stored default. Rust writes the resolved palette

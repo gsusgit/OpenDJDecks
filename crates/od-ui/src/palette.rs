@@ -47,9 +47,11 @@ pub struct Palette {
     pub wave_high: Rgb,
 }
 
-/// Theme ids, in the order Preferences lists them.
-pub const IDS: [&str; 12] = [
+/// Theme ids, in the order Preferences lists them. "system" follows the
+/// desktop's own theme (Omarchy's active palette) and repaints when it changes.
+pub const IDS: [&str; 13] = [
     "default",
+    "system",
     "tokyo-night",
     "nord",
     "gruvbox",
@@ -64,8 +66,9 @@ pub const IDS: [&str; 12] = [
 ];
 
 /// Display names. Proper names stay untranslated.
-pub const NAMES: [&str; 12] = [
+pub const NAMES: [&str; 13] = [
     "Default",
+    "System",
     "Tokyo Night",
     "Nord",
     "Gruvbox",
@@ -111,10 +114,36 @@ pub fn index_of(id: &str) -> usize {
     IDS.iter().position(|known| *known == canonical(id)).unwrap_or(0)
 }
 
+/// The Default palette of one appearance, before contrast adjustments.
+pub(crate) fn default_palette(light: bool) -> Palette {
+    if light { DEFAULT_LIGHT } else { DEFAULT_DARK }
+}
+
 /// Resolves a stored theme id for the current appearance switches.
+/// "system" is the active Omarchy palette, whose own mode decides whether
+/// the result is light; without an Omarchy palette it is Default in the
+/// appearance's variant.
 pub fn resolve(id: &str, light: bool, high_contrast: bool, colorblind: bool) -> Palette {
     let id = canonical(id);
-    let mut palette = base(id, light);
+    if id == "system"
+        && let Some(system) = crate::system_theme::current()
+    {
+        return resolve_system(system, high_contrast, colorblind);
+    }
+    // No Omarchy palette: System is exactly Default.
+    let id = if id == "system" { DEFAULT } else { id };
+    let palette = base(id, light);
+    finish(id, palette, light, high_contrast, colorblind)
+}
+
+/// An Omarchy palette through the same contrast and colour-blind pipeline
+/// as the built-in palettes, in the mode Omarchy gives it.
+pub(crate) fn resolve_system(palette: Palette, high_contrast: bool, colorblind: bool) -> Palette {
+    let light = palette.light;
+    finish("system", palette, light, high_contrast, colorblind)
+}
+
+fn finish(id: &str, mut palette: Palette, light: bool, high_contrast: bool, colorblind: bool) -> Palette {
     if high_contrast {
         palette = if id == "default" {
             default_contrast(light)
@@ -160,6 +189,15 @@ pub fn resolve(id: &str, light: bool, high_contrast: bool, colorblind: bool) -> 
 
 /// Paints one window's theme tokens.
 pub fn paint(theme: &crate::Theme<'_>, settings: &crate::settings::ViewSettings) {
+    // System theme: Omarchy's mode decides light or dark instead of
+    // Appearance. Set before reading the light flag, which depends on it.
+    let system = if canonical(&settings.theme) == "system" {
+        crate::system_theme::current()
+    } else {
+        None
+    };
+    theme.set_system_theme(system.is_some());
+    theme.set_system_light(system.is_some_and(|p| p.light));
     let palette = resolve(
         &settings.theme,
         theme.get_light(),
@@ -977,6 +1015,7 @@ mod tests {
         assert_eq!(canonical("sepia"), "default");
         assert_eq!(canonical("instrument"), "default");
         assert_eq!(canonical("nord"), "nord");
+        assert_eq!(canonical("system"), "system");
         assert_eq!(canonical("kanagawa"), "kanagawa");
         assert_eq!(resolve("nope", false, false, false), resolve("default", false, false, false));
         assert_eq!(resolve("instrument", false, false, false), resolve("default", false, false, false));
