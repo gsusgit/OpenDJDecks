@@ -182,7 +182,7 @@ The world refuses grey dashboards, neon glow and boxed widgets on boxed widgets.
 
 ## Colors
 
-A charcoal continuum with bone ink and seven narrow spectral lines; each wavelength is a fixed role, not a decoration. Default is the default palette. Preferences › View › Theme also offers Tokyo Night, Nord, Gruvbox, Catppuccin, Solarized, Darcula, Monokai, One Dark, Kanagawa, Everforest and Ristretto, each with a dark and a light variant. Appearance chooses the variant. The role of each line stays the same; the theme sets the hue.
+A charcoal continuum with bone ink and seven narrow spectral lines; each wavelength is a fixed role, not a decoration. Default is the default palette. Preferences › View › Theme also offers Tokyo Night, Nord, Gruvbox, Catppuccin, Solarized, Darcula, Monokai, One Dark, Kanagawa, Everforest and Ristretto, each with a dark and a light variant, and System, which follows the desktop's own theme (on Omarchy, the active theme's palette and mode, repainted when it changes). Appearance chooses the variant. The role of each line stays the same; the theme sets the hue.
 
 ### Primary
 - **Sodium 589** (w589-sodium): the attention line. Playheads and preview cursors (doubled), selection ticks, pending sync (dashed), loaded-on-deck marker (doubled), set kind marker, LOCKED legend, armed keys, muted stems and loops that are running, analysis progress.

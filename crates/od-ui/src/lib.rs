@@ -83,6 +83,7 @@ mod samples;
 mod set_plan;
 mod settings;
 mod shell;
+mod system_theme;
 mod smart_text;
 mod soulseek;
 mod state;

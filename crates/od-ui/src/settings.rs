@@ -375,7 +375,8 @@ pub struct ViewSettings {
     /// Built-in palette: "default", "tokyo-night", "nord", "gruvbox",
     /// "catppuccin", "solarized", "darcula", "monokai", "one-dark",
     /// "kanagawa", "everforest" or "ristretto". Appearance picks the dark
-    /// or light variant.
+    /// or light variant. "system" follows the desktop's own theme (Omarchy's
+    /// active palette, including its light or dark mode).
     pub theme: String,
     /// "3band", "mono" or "rgb".
     pub waveform: String,
@@ -1380,6 +1381,12 @@ mod tests {
                 .view
                 .theme,
             "ristretto"
+        );
+        assert_eq!(
+            Settings::from_json(r#"{"view": {"theme": "system"}}"#)
+                .view
+                .theme,
+            "system"
         );
         assert_eq!(s.audio.buffer, 512);
         assert_eq!(s.audio.headphones, "auto");

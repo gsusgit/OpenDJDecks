@@ -203,6 +203,7 @@ impl App {
         preferences::wire(&app);
         crate::low_cpu::demo(&app);
         crate::appearance::wire(&app);
+        crate::system_theme::wire();
         crate::gig::wire(&app);
         update::wire(&app);
         stems_model::wire(&app);
@@ -363,6 +364,7 @@ impl App {
             }
         }
         crate::appearance::tick(self);
+        crate::system_theme::tick(self);
         crate::gig::tick(self);
         crate::first_start::tick(self);
         shell::tick_chrome(self);

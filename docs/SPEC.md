@@ -577,6 +577,9 @@ window (detachable, second screen).
   (Default, plus Tokyo Night, Nord, Gruvbox, Catppuccin, Solarized,
   Darcula, Monokai, One Dark, Kanagawa, Everforest and Ristretto). Each
   has a dark and a light variant; Appearance chooses which one is shown.
+  **System** follows the desktop's own theme: on Omarchy it uses the active
+  theme's palette and its light or dark mode, and repaints when that theme
+  changes; without an Omarchy palette it is Default.
   The choice applies at once to the main window, Preferences and the
   booth, and is stored in `view.theme`. An unknown id falls back to
   Default. The role of each emission line stays fixed; the theme sets
