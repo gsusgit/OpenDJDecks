@@ -304,6 +304,36 @@ pub(crate) fn build_deterministic_plan(
         }
     }
 
+    // YouTube/uploader pre-clean: split "Artist - Title" titles, drop channel
+    // artist names (Vevo, " - Topic", ...), and strip rip suffixes. This runs
+    // before catalogue lookup and is written into the proposed plan, so a
+    // non-empty but dirty artist/title is still replaced.
+    let identity = preclean_parts(
+        eff_artist.as_deref().unwrap_or(""),
+        eff_title.as_deref().unwrap_or(""),
+        &insp.path,
+    );
+    let raw_title = insp.title.as_deref().unwrap_or("");
+    let raw_artist = insp.artist.as_deref().unwrap_or("");
+    if !identity.title.is_empty() && identity.title != raw_title {
+        if plan.title.as_deref() != Some(identity.title.as_str()) {
+            plan.summary.retain(|line| !line.starts_with("Title: "));
+            plan.summary
+                .push(format!("Title: '{raw_title}' -> '{}'", identity.title));
+        }
+        eff_title = Some(identity.title.clone());
+        plan.title = Some(identity.title.clone());
+    }
+    if !identity.artist.is_empty() && identity.artist != raw_artist {
+        if plan.artist.as_deref() != Some(identity.artist.as_str()) {
+            plan.summary.retain(|line| !line.starts_with("Artist: "));
+            plan.summary
+                .push(format!("Artist: '{raw_artist}' -> '{}'", identity.artist));
+        }
+        eff_artist = Some(identity.artist.clone());
+        plan.artist = Some(identity.artist.clone());
+    }
+
     if let Some(raw_aa) = insp.album_artist.as_deref() {
         let cleaned = collapse_ws(raw_aa);
         if !cleaned.is_empty() && cleaned != raw_aa {
@@ -931,4 +961,261 @@ fn sanitize_filename_part(s: &str) -> String {
         })
         .collect();
     collapse_ws(&cleaned).trim_matches('.').trim().to_string()
+}
+
+/// Artist/title after YouTube-rip and uploader-channel cleanup.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct CleanIdentity {
+    pub artist: String,
+    pub title: String,
+}
+
+/// Cleans artist/title for catalogue search and for the proposed tag plan.
+pub(crate) fn preclean_identity(insp: &TrackInspection) -> CleanIdentity {
+    preclean_parts(
+        insp.artist.as_deref().unwrap_or(""),
+        insp.title.as_deref().unwrap_or(""),
+        &insp.path,
+    )
+}
+
+/// Search text built from the cleaned artist and title.
+pub(crate) fn identity_search_query(identity: &CleanIdentity) -> String {
+    match (identity.artist.is_empty(), identity.title.is_empty()) {
+        (false, false) => format!("{} {}", identity.artist, identity.title),
+        (true, false) => identity.title.clone(),
+        (false, true) => identity.artist.clone(),
+        (true, true) => String::new(),
+    }
+}
+
+/// Cleaned filename stem, with Artist/Title separators turned into spaces.
+pub(crate) fn filename_search_query(path: &Path) -> String {
+    let stem = cleaned_filename_stem(path);
+    if let Some((artist, title)) = split_dash(&stem) {
+        format!("{artist} {title}")
+    } else {
+        stem
+    }
+}
+
+fn preclean_parts(artist: &str, title: &str, path: &Path) -> CleanIdentity {
+    let mut artist = strip_topic_suffix(artist);
+    let (title_clean, _) = clean_title(title);
+    let mut title = strip_youtube_noise(&title_clean);
+
+    if let Some((left, right)) = split_dash(&title) {
+        let artist_empty = artist.trim().is_empty();
+        let channel = is_channel_artist(&artist, Some(left));
+        let duplicate = !compact_key(left).is_empty() && compact_key(left) == compact_key(&artist);
+        if artist_empty || channel || duplicate {
+            artist = left.to_string();
+            title = strip_youtube_noise(right);
+        }
+    }
+
+    let title_left = split_dash(&title).map(|(left, _)| left.to_string());
+    let artist_unusable =
+        artist.trim().is_empty() || is_channel_artist(&artist, title_left.as_deref());
+    let title_unusable = title.trim().is_empty();
+    if artist_unusable || title_unusable {
+        let stem = cleaned_filename_stem(path);
+        if let Some((file_artist, file_title)) = split_dash(&stem) {
+            let file_artist = strip_topic_suffix(file_artist);
+            let file_title = strip_youtube_noise(file_title);
+            if artist_unusable && !file_artist.is_empty() && !is_channel_artist(&file_artist, None)
+            {
+                artist = file_artist;
+            }
+            if title_unusable && !file_title.is_empty() {
+                title = file_title;
+            }
+        } else if title_unusable && !stem.is_empty() {
+            title = stem;
+        }
+    }
+
+    CleanIdentity {
+        artist: collapse_ws(&artist),
+        title: collapse_ws(&title),
+    }
+}
+
+fn cleaned_filename_stem(path: &Path) -> String {
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+    let spaced = stem.replace(['_', '.'], " ");
+    let collapsed = collapse_ws(&spaced);
+    let (without_track, _) = strip_leading_track_number(&collapsed);
+    strip_youtube_noise(without_track)
+}
+
+fn split_dash(s: &str) -> Option<(&str, &str)> {
+    let mut best: Option<(usize, usize)> = None;
+    for sep in [" - ", " – ", " — "] {
+        if let Some(idx) = s.find(sep) {
+            if best.is_none_or(|(best_idx, _)| idx < best_idx) {
+                best = Some((idx, sep.len()));
+            }
+        }
+    }
+    let (idx, sep_len) = best?;
+    let left = s[..idx].trim();
+    let right = s[idx + sep_len..].trim();
+    if left.is_empty() || right.is_empty() {
+        None
+    } else {
+        Some((left, right))
+    }
+}
+
+fn strip_youtube_noise(input: &str) -> String {
+    let mut current = collapse_ws(input);
+    loop {
+        let trimmed = current.trim_end();
+        let Some(close) = trimmed.chars().last() else {
+            break;
+        };
+        let open = match close {
+            ')' => '(',
+            ']' => '[',
+            _ => break,
+        };
+        let Some(open_idx) = trimmed.rfind(open) else {
+            break;
+        };
+        let inner = trimmed[open_idx + open.len_utf8()..trimmed.len() - close.len_utf8()].trim();
+        if !is_youtube_noise_label(inner) {
+            break;
+        }
+        let next = trimmed[..open_idx].trim_end().to_string();
+        if next.is_empty() {
+            current.clear();
+            break;
+        }
+        current = next;
+    }
+    current
+}
+
+fn is_youtube_noise_label(inner: &str) -> bool {
+    matches!(
+        collapse_ws(inner).to_lowercase().as_str(),
+        "official video"
+            | "official music video"
+            | "official audio"
+            | "lyric video"
+            | "official lyric video"
+            | "lyrics"
+            | "audio"
+            | "hd"
+            | "hq"
+            | "4k"
+    )
+}
+
+fn strip_topic_suffix(artist: &str) -> String {
+    let trimmed = collapse_ws(artist);
+    let lower = trimmed.to_lowercase();
+    for suffix in [" - topic", " – topic", " — topic"] {
+        if lower.ends_with(suffix) && lower.len() == trimmed.len() {
+            let kept = trimmed[..trimmed.len() - suffix.len()].trim();
+            return kept.to_string();
+        }
+    }
+    trimmed
+}
+
+fn compact_key(s: &str) -> String {
+    s.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+fn is_channel_artist(artist: &str, title_left: Option<&str>) -> bool {
+    let artist = artist.trim();
+    if artist.is_empty() {
+        return false;
+    }
+    let lower = artist.to_lowercase();
+    if lower.ends_with("vevo") {
+        return true;
+    }
+    if lower.ends_with(" - topic") || lower.ends_with(" – topic") || lower.ends_with(" — topic")
+    {
+        return true;
+    }
+    let Some(left) = title_left else {
+        return false;
+    };
+    let artist_key = compact_key(artist);
+    let left_key = compact_key(left);
+    if left_key.is_empty() || !artist_key.starts_with(&left_key) {
+        return false;
+    }
+    matches!(
+        &artist_key[left_key.len()..],
+        "" | "official" | "music" | "records" | "vevo" | "topic" | "officialmusic"
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cleaned(artist: &str, title: &str, file: &str) -> CleanIdentity {
+        preclean_parts(artist, title, Path::new(file))
+    }
+
+    #[test]
+    fn vevo_channel_splits_artist_out_of_title() {
+        let identity = cleaned(
+            "ArianaGrandeVevo",
+            "Ariana Grande - breathin",
+            "Ariana Grande - breathin.mp3",
+        );
+        assert_eq!(identity.artist, "Ariana Grande");
+        assert_eq!(identity.title, "breathin");
+        assert_eq!(identity_search_query(&identity), "Ariana Grande breathin");
+    }
+
+    #[test]
+    fn topic_artist_and_official_video_are_stripped() {
+        let identity = cleaned(
+            "Artist - Topic",
+            "Track (Official Video)",
+            "Artist - Track (Official Video).mp3",
+        );
+        assert_eq!(identity.artist, "Artist");
+        assert_eq!(identity.title, "Track");
+    }
+
+    #[test]
+    fn duplicated_artist_prefix_is_removed_from_title() {
+        let identity = cleaned(
+            "Daft Punk",
+            "Daft Punk - Around the World",
+            "Daft Punk - Around the World.mp3",
+        );
+        assert_eq!(identity.artist, "Daft Punk");
+        assert_eq!(identity.title, "Around the World");
+    }
+
+    #[test]
+    fn mix_suffixes_are_preserved() {
+        let mayer = cleaned(
+            "Weval",
+            "Same Little Thing (Michael Mayer Mix)",
+            "Weval - Same Little Thing (Michael Mayer Mix).mp3",
+        );
+        assert_eq!(mayer.artist, "Weval");
+        assert_eq!(mayer.title, "Same Little Thing (Michael Mayer Mix)");
+
+        let extended = cleaned(
+            "Artist",
+            "Track (Extended Mix)",
+            "Artist - Track (Extended Mix).mp3",
+        );
+        assert_eq!(extended.title, "Track (Extended Mix)");
+    }
 }
