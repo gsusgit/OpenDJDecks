@@ -2,7 +2,7 @@
 //! Art Archive, iTunes Search) and safe artwork download via `ureq 3`.
 
 use crate::tag_cleaner::creds::Credentials;
-use crate::tag_cleaner::engine::TrackInspection;
+use crate::tag_cleaner::engine::{self, TrackInspection};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashSet;
@@ -48,28 +48,20 @@ pub(crate) fn search_candidates(
     insp: &TrackInspection,
     creds: &Credentials,
 ) -> Vec<CatalogCandidate> {
-    let query = build_search_query(insp);
+    let cleaned = engine::preclean_identity(insp);
+    let mut query = engine::identity_search_query(&cleaned);
+    let filename_query = engine::filename_search_query(&insp.path);
+    if query.is_empty() {
+        query = filename_query.clone();
+    }
     if query.is_empty() {
         return Vec::new();
     }
 
-    let mut out = Vec::new();
-
-    if creds.has_discogs_token() {
-        match search_discogs(&query, creds.discogs_token.trim()) {
-            Ok(items) => out.extend(items),
-            Err(e) => tracing::debug!(error = %e, "discogs lookup failed"),
-        }
-    }
-
-    match search_musicbrainz(&query) {
-        Ok(items) => out.extend(items),
-        Err(e) => tracing::debug!(error = %e, "musicbrainz lookup failed"),
-    }
-
-    match search_itunes(&query) {
-        Ok(items) => out.extend(items),
-        Err(e) => tracing::debug!(error = %e, "itunes lookup failed"),
+    let mut out = search_all_sources(&query, creds);
+    if out.is_empty() && !filename_query.is_empty() && !filename_query.eq_ignore_ascii_case(&query)
+    {
+        out = search_all_sources(&filename_query, creds);
     }
 
     let ref_tokens = tokenize(&reference_text(insp));
@@ -82,6 +74,28 @@ pub(crate) fn search_candidates(
             .unwrap_or(std::cmp::Ordering::Equal)
     });
     out.truncate(12);
+    out
+}
+
+fn search_all_sources(query: &str, creds: &Credentials) -> Vec<CatalogCandidate> {
+    let mut out = Vec::new();
+
+    if creds.has_discogs_token() {
+        match search_discogs(query, creds.discogs_token.trim()) {
+            Ok(items) => out.extend(items),
+            Err(e) => tracing::debug!(error = %e, "discogs lookup failed"),
+        }
+    }
+
+    match search_musicbrainz(query) {
+        Ok(items) => out.extend(items),
+        Err(e) => tracing::debug!(error = %e, "musicbrainz lookup failed"),
+    }
+
+    match search_itunes(query) {
+        Ok(items) => out.extend(items),
+        Err(e) => tracing::debug!(error = %e, "itunes lookup failed"),
+    }
     out
 }
 
@@ -443,25 +457,6 @@ fn webp_bytes_to_jpeg(webp: &[u8]) -> Result<Vec<u8>, String> {
         return Err(format!("WebP conversion failed: {}", err.trim()));
     }
     Ok(out.stdout)
-}
-
-fn build_search_query(insp: &TrackInspection) -> String {
-    let artist = insp.artist.as_deref().unwrap_or("").trim();
-    let title = insp.title.as_deref().unwrap_or("").trim();
-    if !artist.is_empty() && !title.is_empty() {
-        return format!("{artist} {title}");
-    }
-    if !title.is_empty() {
-        return title.to_string();
-    }
-    if !artist.is_empty() {
-        return artist.to_string();
-    }
-    insp.path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .map(sanitize_stem_for_query)
-        .unwrap_or_default()
 }
 
 fn sanitize_stem_for_query(stem: &str) -> String {
