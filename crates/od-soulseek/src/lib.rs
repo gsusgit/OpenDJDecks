@@ -11,6 +11,7 @@
 //! across clients, so a daemon restart costs nothing.
 
 mod model;
+mod presence;
 #[cfg(unix)]
 mod rpc;
 
@@ -206,6 +207,78 @@ fn is_socket_path(p: &Path) -> bool {
     p.extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("sock"))
         || p.components().count() > 1
+}
+
+
+pub use presence::{leave as leave_daemon, register as register_client};
+
+/// Whether soulseek-rs has an account saved on this machine: a username in
+/// its config.toml and that account's password in the keychain (or a
+/// password_cmd). Only then is the daemon started on its own; without an
+/// account it would run logged out. The password itself is never kept nor
+/// logged: only whether one is stored.
+#[must_use]
+pub fn saved_account() -> bool {
+    let Some(text) = config_file().and_then(|p| std::fs::read_to_string(p).ok()) else {
+        return false;
+    };
+    let Some(user) = config_string(&text, "username").filter(|u| !u.is_empty()) else {
+        return false;
+    };
+    if config_string(&text, "password_cmd").is_some_and(|c| !c.is_empty()) {
+        return true;
+    }
+    // The keychain entry soulseek-rs writes: service "soulseek-rs", account =
+    // the username. secret-tool exits non-zero when there is none.
+    std::process::Command::new("secret-tool")
+        .args(["lookup", "service", "soulseek-rs", "username", &user])
+        .stderr(std::process::Stdio::null())
+        .output()
+        .is_ok_and(|o| o.status.success() && !o.stdout.iter().all(u8::is_ascii_whitespace))
+}
+
+/// A top-level string key of soulseek-rs's config.toml, trimmed. Only the
+/// plain form soulseek-rs writes is read: key = "value", before any table.
+fn config_string(text: &str, key: &str) -> Option<String> {
+    for line in text.lines().map(str::trim) {
+        if line.starts_with('[') {
+            return None;
+        }
+        let Some(rest) = line.strip_prefix(key) else {
+            continue;
+        };
+        let Some(value) = rest.trim_start().strip_prefix('=') else {
+            continue;
+        };
+        let value = value.trim();
+        let value = value
+            .strip_prefix('"')
+            .and_then(|v| v.strip_suffix('"'))
+            .or_else(|| value.strip_prefix('\'').and_then(|v| v.strip_suffix('\'')))?;
+        return Some(value.trim().to_string());
+    }
+    None
+}
+
+/// soulseek-rs's config file, where it keeps it.
+fn config_file() -> Option<PathBuf> {
+    if let Some(dir) = std::env::var_os("SOULSEEK_CONFIG_DIR").filter(|d| !d.is_empty()) {
+        return Some(PathBuf::from(dir).join("config.toml"));
+    }
+    let dir = std::env::var_os("XDG_CONFIG_HOME")
+        .filter(|d| !d.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))?;
+    Some(dir.join("soulseek-rs").join("config.toml"))
+}
+
+impl Client {
+    /// Ask the daemon to stop, as soulseek-rs daemon stop does.
+    pub fn stop(&self) -> Result<(), Error> {
+        let mut c = self.connect()?;
+        c.call("daemon.stop", json!({}))?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]
