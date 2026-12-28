@@ -695,7 +695,9 @@ pub(crate) fn connect(app: &App, start: bool) {
     let tx = app.soulseek.borrow().tx.clone();
     let spawned = spawn("od-soulseek", move || {
         let client = Client::from_setting(&socket);
-        let answer = connect_daemon(&client, auto);
+        // On demand: the daemon is only started when soulseek-rs has an
+        // account saved; otherwise it would sit there logged out.
+        let answer = connect_daemon(&client, auto && od_soulseek::saved_account());
         let _ = tx.send(Msg::Status(answer.map_err(|e| e.to_string())));
     });
     if let Err(e) = spawned {
@@ -1631,6 +1633,24 @@ pub(crate) fn wire(app: &Rc<App>) {
     ui.on_soulseek_clear(handler!(app, |a, row: i32| clear(&a, row)));
     ui.on_soulseek_clear_completed(handler!(app, |a| clear_completed(&a)));
     ui.on_soulseek_clear_all(handler!(app, |a| clear_all(&a)));
+}
+
+/// The app is open: count it as a client of the daemon, so the soulseek-rs
+/// window does not stop the daemon while this app runs (even if the daemon
+/// is only started later, from soulseek-rs).
+pub(crate) fn opened_app(app: &App) {
+    let client = Client::from_setting(&socket(app));
+    od_soulseek::register_client(client.socket());
+}
+
+/// The app is closing: stop counting it as a client of the daemon and, when
+/// no other client (the soulseek-rs window) is left, stop the daemon, whatever
+/// it is transferring. It starts again when a client opens.
+pub(crate) fn shutdown(app: &App) {
+    let client = Client::from_setting(&socket(app));
+    if od_soulseek::leave_daemon(client.socket()) {
+        let _ = client.stop();
+    }
 }
 
 #[cfg(test)]

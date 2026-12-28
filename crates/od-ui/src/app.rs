@@ -232,6 +232,7 @@ impl App {
         crate::lighting_remote::autostart(&app);
         if !app.state.borrow().config.headless {
             // The Soulseek daemon starts with the app when it is not running.
+            crate::soulseek::opened_app(&app);
             crate::soulseek::connect(&app, true);
             // A stored Beatport token is renewed once, so a session that
             // expired is found out here and not the first time it is used.
@@ -287,6 +288,9 @@ impl App {
 
     pub fn run(self: &Rc<Self>) -> anyhow::Result<()> {
         self.ui.run()?;
+        if !self.state.borrow().config.headless {
+            crate::soulseek::shutdown(self);
+        }
         // Does not wait: the watcher thread ends on its own.
         crate::folder_watch::stop_folder_watcher();
         crate::restore::clean_exit(self);
