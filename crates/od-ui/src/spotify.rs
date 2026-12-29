@@ -106,6 +106,12 @@ pub(crate) struct Runtime {
     /// Lists already read this session, so going back is instant.
     cache: HashMap<Source, Vec<Track>>,
     tracks: Vec<Track>,
+    /// Filter of the albums and playlists in the tree.
+    tree_query: String,
+    /// Filter of the tracks of the list on screen.
+    track_query: String,
+    /// Screen row → index in `tracks` (the filter hides the rest).
+    shown: Vec<usize>,
     busy: bool,
     /// The line under the title: how many, what is loading, or what failed.
     line: String,
@@ -134,12 +140,15 @@ impl Default for Runtime {
             albums: Vec::new(),
             library_loaded: false,
             albums_open: false,
-            playlists_open: true,
+            playlists_open: false,
             node: -1,
             open: None,
             title: String::new(),
             cache: HashMap::new(),
             tracks: Vec::new(),
+            tree_query: String::new(),
+            track_query: String::new(),
+            shown: Vec::new(),
             busy: false,
             line: String::new(),
             selected: -1,
@@ -338,16 +347,24 @@ fn forget_session(app: &App) {
     rt.playlists.clear();
     rt.albums.clear();
     rt.library_loaded = false;
+    rt.albums_open = false;
+    rt.playlists_open = false;
     rt.node = -1;
     rt.open = None;
     rt.title.clear();
     rt.cache.clear();
     rt.tracks.clear();
+    rt.tree_query.clear();
+    rt.track_query.clear();
+    rt.shown.clear();
     rt.busy = false;
     rt.line.clear();
     rt.selected = -1;
     rt.waiting.clear();
     rt.retried = false;
+    drop(rt);
+    app.ui.set_spotify_tree_query("".into());
+    app.ui.set_spotify_query("".into());
 }
 
 /// The Client ID field. Another app's session cannot go on: it is forgotten.
@@ -369,13 +386,23 @@ pub(crate) fn set_client_id(app: &App, text: &str) {
 
 /// The section was opened: the session is picked up and the tree read, the
 /// first time only, so coming back from Soulseek leaves things as they were.
+/// The first visit opens Liked Songs instead of unfolding the playlists.
 pub(crate) fn opened(app: &App) {
     if matches!(app.spotify.borrow().phase, Phase::SignedOut | Phase::Failed(_)) {
         resume(app);
     }
+    let open_liked = {
+        let rt = app.spotify.borrow();
+        rt.open.is_none() && matches!(rt.phase, Phase::SignedIn { .. } | Phase::Working)
+    };
+    if open_liked {
+        select_node(app, LIKED);
+    }
     let loaded = app.spotify.borrow().library_loaded;
     if loaded {
-        refresh(app);
+        if !open_liked {
+            refresh(app);
+        }
     } else {
         want(app, Want::Library);
     }
@@ -426,6 +453,7 @@ pub(crate) fn select_node(app: &App, id: i32) {
         rt.open = Some(source.clone());
         rt.title.clone_from(&title);
         rt.selected = -1;
+        rt.track_query.clear();
         let cached = rt.cache.get(&source).cloned();
         rt.tracks = cached.clone().unwrap_or_default();
         if let Some(tracks) = &cached {
@@ -433,6 +461,7 @@ pub(crate) fn select_node(app: &App, id: i32) {
         }
         cached.is_some()
     };
+    app.ui.set_spotify_query("".into());
     if cached {
         refresh(app);
     } else {
@@ -453,11 +482,34 @@ pub(crate) fn toggle_node(app: &App, id: i32) {
     refresh(app);
 }
 
+/// Filters the albums and the playlists of the tree. Liked Songs stays put.
+pub(crate) fn filter_tree(app: &App, query: &str) {
+    app.spotify.borrow_mut().tree_query = query.to_string();
+    refresh(app);
+}
+
+/// Filters the tracks of the list on screen by title, artist or album.
+pub(crate) fn filter_tracks(app: &App, query: &str) {
+    {
+        let mut rt = app.spotify.borrow_mut();
+        rt.track_query = query.to_string();
+        if !rt.busy {
+            let shown = visible_count(&rt.tracks, &rt.track_query);
+            rt.line = track_line(shown, rt.tracks.len(), &rt.track_query);
+        }
+    }
+    refresh(app);
+}
+
 pub(crate) fn select_row(app: &App, index: i32) {
     if index < 0 {
         return;
     }
-    app.spotify.borrow_mut().selected = index;
+    let track = app.spotify.borrow().shown.get(index as usize).copied();
+    let Some(track) = track else {
+        return;
+    };
+    app.spotify.borrow_mut().selected = track as i32;
     refresh(app);
 }
 
@@ -465,10 +517,10 @@ pub(crate) fn select_row(app: &App, index: i32) {
 /// written, with Soulseek's search on screen. Nothing is searched or
 /// downloaded here.
 pub(crate) fn handoff_row(app: &App, index: i32) {
-    if index < 0 {
+    if index < 0 || app.spotify.borrow().shown.get(index as usize).is_none() {
         return;
     }
-    app.spotify.borrow_mut().selected = index;
+    select_row(app, index);
     handoff(app);
 }
 
@@ -580,6 +632,53 @@ fn count_line(n: usize) -> String {
     }
 }
 
+fn track_line(shown: usize, total: usize, query: &str) -> String {
+    if query.trim().is_empty() {
+        count_line(total)
+    } else if shown == 0 {
+        od_i18n::tr("No tracks match.").to_string()
+    } else {
+        od_i18n::trf("{} of {} tracks", &[&shown, &total])
+    }
+}
+
+/// Folded, literal: every query word is a part of the text. A wrong letter
+/// does not match.
+fn matches(query: &str, text: &str) -> bool {
+    let q = crate::browser::fuzzy::fold(query.trim());
+    if q.is_empty() {
+        return true;
+    }
+    let hay = crate::browser::fuzzy::fold(text);
+    q.split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .all(|w| hay.contains(w))
+}
+
+fn track_matches(query: &str, track: &Track) -> bool {
+    matches(
+        query,
+        &format!("{} {} {}", track.name, track.artists_line(), track.album),
+    )
+}
+
+fn visible_count(tracks: &[Track], query: &str) -> usize {
+    tracks.iter().filter(|t| track_matches(query, t)).count()
+}
+
+fn rebuild_shown(rt: &mut Runtime) {
+    rt.shown = rt
+        .tracks
+        .iter()
+        .enumerate()
+        .filter(|(_, t)| track_matches(&rt.track_query, t))
+        .map(|(i, _)| i)
+        .collect();
+    if rt.selected >= 0 && !rt.shown.contains(&(rt.selected as usize)) {
+        rt.selected = -1;
+    }
+}
+
 fn apply(app: &App, want: Want, fetched: Fetched) {
     let mut rt = app.spotify.borrow_mut();
     rt.busy = false;
@@ -598,7 +697,8 @@ fn apply(app: &App, want: Want, fetched: Fetched) {
         }
         (Want::Tracks(source, _), Fetched::Tracks(tracks)) => {
             if rt.open.as_ref() == Some(&source) {
-                rt.line = count_line(tracks.len());
+                let shown = visible_count(&tracks, &rt.track_query);
+                rt.line = track_line(shown, tracks.len(), &rt.track_query);
                 rt.tracks.clone_from(&tracks);
                 rt.selected = -1;
             }
@@ -710,12 +810,14 @@ fn spawn(name: &'static str, work: impl FnOnce() + Send + 'static) -> std::io::R
 }
 
 /// The tree: Liked Songs, then the albums and the playlists, each heading
-/// with its lists under it while unfolded.
+/// with its lists under it while unfolded. A filter keeps the original ids,
+/// so a click still opens the album or the playlist it names.
 fn tree_rows(
     playlists: &[Playlist],
     albums: &[Album],
     albums_open: bool,
     playlists_open: bool,
+    filter: &str,
 ) -> Vec<crate::SpotifyNode> {
     let node = |id: i32, name: String, kind: &str, depth: i32, count: u32, kids: bool, open: bool| {
         crate::SpotifyNode {
@@ -727,6 +829,27 @@ fn tree_rows(
             has_children: kids,
             expanded: open,
         }
+    };
+    let filtering = !filter.trim().is_empty();
+    let albums_shown: Vec<(usize, &Album)> = albums
+        .iter()
+        .enumerate()
+        .filter(|(_, a)| matches(filter, &a.label()))
+        .collect();
+    let playlists_shown: Vec<(usize, &Playlist)> = playlists
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| matches(filter, &p.name))
+        .collect();
+    let albums_open = if filtering {
+        !albums_shown.is_empty()
+    } else {
+        albums_open
+    };
+    let playlists_open = if filtering {
+        !playlists_shown.is_empty()
+    } else {
+        playlists_open
     };
     let mut out = vec![node(
         LIKED,
@@ -742,12 +865,20 @@ fn tree_rows(
         od_i18n::tr("Albums").to_string(),
         "albums",
         0,
-        albums.len() as u32,
-        !albums.is_empty(),
+        if filtering {
+            albums_shown.len() as u32
+        } else {
+            albums.len() as u32
+        },
+        if filtering {
+            !albums_shown.is_empty()
+        } else {
+            !albums.is_empty()
+        },
         albums_open,
     ));
     if albums_open {
-        for (i, a) in albums.iter().enumerate() {
+        for (i, a) in albums_shown {
             out.push(node(ALBUM_BASE + i as i32, a.label(), "album", 1, a.total, false, false));
         }
     }
@@ -756,12 +887,20 @@ fn tree_rows(
         od_i18n::tr("Playlists").to_string(),
         "playlists",
         0,
-        playlists.len() as u32,
-        !playlists.is_empty(),
+        if filtering {
+            playlists_shown.len() as u32
+        } else {
+            playlists.len() as u32
+        },
+        if filtering {
+            !playlists_shown.is_empty()
+        } else {
+            !playlists.is_empty()
+        },
         playlists_open,
     ));
     if playlists_open {
-        for (i, p) in playlists.iter().enumerate() {
+        for (i, p) in playlists_shown {
             out.push(node(
                 PLAYLIST_BASE + i as i32,
                 p.name.clone(),
@@ -784,27 +923,38 @@ pub(crate) fn wire(app: &Rc<App>) {
     ui.on_spotify_select_row(handler!(app, |a, row: i32| select_row(&a, row)));
     ui.on_spotify_handoff(handler!(app, |a, row: i32| handoff_row(&a, row)));
     ui.on_spotify_reload(handler!(app, |a| reload(&a)));
+    ui.on_spotify_filter_tree(handler!(app, |a, q: slint::SharedString| filter_tree(&a, q.as_str())));
+    ui.on_spotify_filter(handler!(app, |a, q: slint::SharedString| filter_tracks(&a, q.as_str())));
 }
 
 /// Pushes the tree, the lines and the page's state into the window.
 fn refresh(app: &App) {
     crate::preferences::refresh_spotify(app);
+    rebuild_shown(&mut app.spotify.borrow_mut());
     let rt = app.spotify.borrow();
     let lines: Vec<crate::SpotifyRow> = rt
-        .tracks
+        .shown
         .iter()
-        .enumerate()
-        .map(|(i, t)| crate::SpotifyRow {
-            title: t.name.clone().into(),
-            artist: t.artists_line().into(),
-            album: t.album.clone().into(),
-            length: t.length().into(),
-            search: t.search_text().into(),
-            selected: rt.selected == i as i32,
+        .map(|&i| {
+            let t = &rt.tracks[i];
+            crate::SpotifyRow {
+                title: t.name.clone().into(),
+                artist: t.artists_line().into(),
+                album: t.album.clone().into(),
+                length: t.length().into(),
+                search: t.search_text().into(),
+                selected: rt.selected == i as i32,
+            }
         })
         .collect();
     rt.rows.sync_eq(lines);
-    let tree = tree_rows(&rt.playlists, &rt.albums, rt.albums_open, rt.playlists_open);
+    let tree = tree_rows(
+        &rt.playlists,
+        &rt.albums,
+        rt.albums_open,
+        rt.playlists_open,
+        &rt.tree_query,
+    );
     let (node, title, line, busy, signed_in) = (
         rt.node,
         rt.title.clone(),
@@ -846,22 +996,62 @@ mod tests {
     fn the_tree_folds_its_headings() {
         let (playlists, albums) = lists();
         let ids = |rows: Vec<crate::SpotifyNode>| rows.iter().map(|n| n.id).collect::<Vec<_>>();
-        // Albums folded, playlists open (how it starts).
-        let rows = tree_rows(&playlists, &albums, false, true);
-        assert_eq!(ids(rows.clone()), [LIKED, ALBUMS, PLAYLISTS, PLAYLIST_BASE, PLAYLIST_BASE + 1]);
+        // Albums and playlists folded: how the section starts.
+        let rows = tree_rows(&playlists, &albums, false, false, "");
+        assert_eq!(ids(rows.clone()), [LIKED, ALBUMS, PLAYLISTS]);
         assert_eq!(rows[1].count, 1);
         assert!(rows[1].has_children && !rows[1].expanded);
+        assert!(rows[2].has_children && !rows[2].expanded);
+        // Playlists open: they sit under the heading.
+        let rows = tree_rows(&playlists, &albums, false, true, "");
+        assert_eq!(ids(rows.clone()), [LIKED, ALBUMS, PLAYLISTS, PLAYLIST_BASE, PLAYLIST_BASE + 1]);
         assert_eq!(rows[3].name, "Warm up");
         assert_eq!(rows[3].depth, 1);
         // Both open: the album sits under its heading.
-        let rows = tree_rows(&playlists, &albums, true, true);
+        let rows = tree_rows(&playlists, &albums, true, true, "");
         assert_eq!(rows[2].id, ALBUM_BASE);
         assert_eq!(rows[2].name, "Laurent Garnier – Unexpected");
         // Both folded, and an empty library: only the three headings.
-        assert_eq!(ids(tree_rows(&playlists, &albums, false, false)), [LIKED, ALBUMS, PLAYLISTS]);
-        let empty = tree_rows(&[], &[], true, true);
+        assert_eq!(ids(tree_rows(&playlists, &albums, false, false, "")), [LIKED, ALBUMS, PLAYLISTS]);
+        let empty = tree_rows(&[], &[], true, true, "");
         assert_eq!(empty.len(), 3);
         assert!(!empty[2].has_children);
+    }
+
+    #[test]
+    fn the_tree_filter_keeps_the_original_ids() {
+        let (playlists, albums) = lists();
+        // "Peak" is the second playlist: its id stays PLAYLIST_BASE + 1.
+        let rows = tree_rows(&playlists, &albums, false, false, "peak");
+        let ids: Vec<i32> = rows.iter().map(|n| n.id).collect();
+        assert_eq!(ids, [LIKED, ALBUMS, PLAYLISTS, PLAYLIST_BASE + 1]);
+        assert_eq!(rows[2].count, 1);
+        assert!(rows[2].expanded);
+        assert_eq!(rows[3].name, "Peak");
+        // An album match opens that heading and keeps the album id.
+        let rows = tree_rows(&playlists, &albums, false, false, "garnier");
+        assert_eq!(rows[1].id, ALBUMS);
+        assert!(rows[1].expanded);
+        assert_eq!(rows[2].id, ALBUM_BASE);
+        assert_eq!(rows[2].name, "Laurent Garnier – Unexpected");
+        // A wrong letter matches nothing under the headings.
+        let rows = tree_rows(&playlists, &albums, true, true, "peek");
+        assert_eq!(rows.iter().map(|n| n.id).collect::<Vec<_>>(), [LIKED, ALBUMS, PLAYLISTS]);
+        assert!(!rows[2].has_children);
+    }
+
+    #[test]
+    fn the_track_filter_is_literal() {
+        let t = Track {
+            name: "Kink".into(),
+            artists: vec!["Surgeon".into()],
+            album: "Basictonal".into(),
+            ..Default::default()
+        };
+        assert!(track_matches("kink", &t));
+        assert!(track_matches("surgeon basic", &t));
+        assert!(!track_matches("wink", &t));
+        assert!(!track_matches("kinq", &t));
     }
 
     #[test]

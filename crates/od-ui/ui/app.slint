@@ -232,11 +232,15 @@ export component AppWindow inherits Window {
     in property <string> spotify-line;
     in property <bool> spotify-busy;
     in property <bool> spotify-signed-in;
+    in-out property <string> spotify-query;
+    in-out property <string> spotify-tree-query;
     callback spotify-select-node(int);
     callback spotify-toggle-node(int);
     callback spotify-select-row(int);
     callback spotify-handoff(int);
     callback spotify-reload();
+    callback spotify-filter(string);
+    callback spotify-filter-tree(string);
     // The table says which rows it is showing (previews and covers for those).
     callback rows-visible(int, int);
     // Selected track.
@@ -1082,8 +1086,10 @@ export component AppWindow inherits Window {
                         beatport-load(l) => { root.beatport-load(l); }
                         spotify-tree: root.spotify-tree;
                         spotify-node: root.spotify-node;
+                        spotify-tree-query <=> root.spotify-tree-query;
                         spotify-select-node(id) => { root.spotify-select-node(id); }
                         spotify-toggle-node(id) => { root.spotify-toggle-node(id); }
+                        spotify-filter-tree(q) => { root.spotify-filter-tree(q); }
                     }
                     if !root.lists-yield && !root.lists-collapsed && !Theme.touch-mode: Splitter {
                         accessible-id: "browser.splitter"; accessible-role: slider;
@@ -1549,9 +1555,11 @@ export component AppWindow inherits Window {
                             signed-in: root.spotify-signed-in;
                             rows: root.spotify-rows;
                             sent: root.soulseek-query;
+                            query <=> root.spotify-query;
                             select-row(i) => { root.spotify-select-row(i); }
                             handoff(i) => { root.spotify-handoff(i); }
                             reload => { root.spotify-reload(); }
+                            filter(q) => { root.spotify-filter(q); }
                         }
                         // ── Soulseek section ──
                         if root.section == "soulseek" && root.soulseek-view != "downloads": SoulseekPage {

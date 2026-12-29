@@ -12978,3 +12978,33 @@ msgstr ""
 " marcha (salvo que lo pongas en off). Si el daemon no tiene la sesión "
 "iniciada, inicia sesión una vez con soulseek-rs en el terminal, o gestiona "
 "la cuenta con soulseek-rs account, y pulsa PROBAR CONEXIÓN."
+
+#: ui/spotify.slint
+msgctxt "SpotifyPage"
+msgid "TITLE, ARTIST, ALBUM…"
+msgstr "TÍTULO, ARTISTA, ÁLBUM…"
+
+#: ui/spotify.slint
+msgctxt "SpotifyPage"
+msgid "NO TRACKS MATCH"
+msgstr "NINGÚN TRACK"
+
+#: ui/spotify.slint
+msgctxt "SpotifyPage"
+msgid "THIS LIST IS EMPTY"
+msgstr "ESTA LISTA ESTÁ VACÍA"
+
+#: ui/spotify.slint
+msgctxt "SpotifyPage"
+msgid "Clear the search to see the whole list."
+msgstr "Borra la búsqueda para ver la lista entera."
+
+#: ui/spotify.slint
+msgctxt "SpotifyPage"
+msgid "Liked Songs, an album or a playlist on the left opens here."
+msgstr "Liked Songs, un álbum o una playlist de la izquierda se abre aquí."
+
+#: ui/sidebar.slint
+msgctxt "Sidebar"
+msgid "FILTER LISTS"
+msgstr "FILTRAR LISTAS"

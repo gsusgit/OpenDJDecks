@@ -2455,4 +2455,6 @@ pub(super) const ES: &[(&str, &str)] = &[
         "soulseek-rs no está instalado (buscado en PATH y ~/.cargo/bin).",
     ),
     ("Search stopped.", "Búsqueda detenida."),
+    ("{} of {} tracks", "{} de {} tracks"),
+    ("No tracks match.", "Ningún track coincide."),
 ];

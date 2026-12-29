@@ -6,7 +6,7 @@
 
 import { Theme } from "tokens.slint";
 import { HLine } from "lines.slint";
-import { Caps, Toggle, PlateButton, Glyph, TipArea, TooltipState, Stepper, Disclosure, KeyFocus } from "controls.slint";
+import { Caps, Field, Toggle, PlateButton, Glyph, TipArea, TooltipState, Stepper, Disclosure, KeyFocus } from "controls.slint";
 import { TreeItem } from "rail.slint";
 import { TreeRow, ExplorerRow, SpotifyNode } from "structs.slint";
 import { Queue } from "queue.slint";
@@ -322,8 +322,10 @@ export component Sidebar inherits Rectangle {
     // node on screen.
     in property <[SpotifyNode]> spotify-tree;
     in property <int> spotify-node: -1;
+    in-out property <string> spotify-tree-query;
     callback spotify-select-node(int);
     callback spotify-toggle-node(int);
+    callback spotify-filter-tree(string);
     // Source rail: the kind of the open list and the sampler source.
     in property <string> node-kind;
     // A controller's browse encoder moves through the tree.
@@ -528,6 +530,22 @@ export component Sidebar inherits Rectangle {
                 icon: "prev"; iconic: true;
                 tooltip: @tr("Fold the lists away: more room for the tracks");
                 clicked => { root.toggle-collapsed(); }
+            }
+        }
+        if root.section == "spotify": HorizontalLayout {
+            padding-left: Theme.s2; padding-right: Theme.s2; padding-bottom: Theme.s1;
+            Field {
+                accessible-id: "spotify.tree-query"; accessible-role: AccessibleRole.text-input;
+                accessible-value: self.text;
+                accessible-placeholder-text: self.placeholder;
+                placeholder: @tr("FILTER LISTS");
+                text <=> root.spotify-tree-query;
+                enabled: root.spotify-signed-in;
+                min-width: 0px;
+                horizontal-stretch: 1;
+                height: Theme.touch ? 44px : 28px;
+                edited(t) => { root.spotify-filter-tree(t); }
+                cancelled => { self.text = ""; root.spotify-filter-tree(""); }
             }
         }
         tree := Flickable {
