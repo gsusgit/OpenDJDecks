@@ -7,11 +7,12 @@
 //! it ages out — and Beatport rotates that refresh token on every use, so the
 //! new one is stored every time.
 //!
-//! The page (`BP-02`): one list, three lenses. CHARTS lists Beatport's charts,
-//! GENRES the genres it sells, and TRACKS whatever came from opening a chart, a
-//! genre or a track search. A search on CHARTS asks for charts, and a hit
-//! opens like any other chart. Nothing here needs the `soulseek-rs` daemon:
-//! the catalogue is read over HTTPS with the app's own TLS.
+//! The page (`BP-02`): one list, four lenses. TOP 100 is the landing
+//! list, CHARTS lists Beatport's charts, GENRES the genres it sells, and
+//! TRACKS whatever came from opening a chart, a genre or a track search. A
+//! search on CHARTS asks for charts, and a hit opens like any other chart.
+//! Nothing here needs the `soulseek-rs` daemon: the catalogue is read over
+//! HTTPS with the app's own TLS.
 
 use crate::app::{App, handler};
 use crossbeam_channel::{Receiver, Sender};
@@ -35,6 +36,8 @@ pub(crate) enum Phase {
 /// What the list is showing.
 #[derive(Clone, PartialEq)]
 pub(crate) enum Lens {
+    /// Beatport's global top hundred, the page's landing list.
+    Top,
     Charts,
     Genres,
     /// The DJ's own lists, read with his session.
@@ -45,9 +48,10 @@ pub(crate) enum Lens {
 }
 
 impl Lens {
-    /// `charts` · `genres` · `tracks`, for the page's chips.
+    /// `top` · `charts` · `genres` · `tracks`, for the page's chips.
     pub fn key(&self) -> &'static str {
         match self {
+            Lens::Top => "top",
             Lens::Charts => "charts",
             Lens::Genres => "genres",
             Lens::Playlists => "lists",
@@ -60,6 +64,7 @@ impl Lens {
 /// A fetch, kept so it can be replayed when the session finishes renewing.
 #[derive(Clone)]
 enum Want {
+    TopTracks,
     Charts,
     Genres,
     Playlists,
@@ -129,6 +134,9 @@ pub(crate) struct Runtime {
     playlists: Vec<Playlist>,
     /// The genre whose lenses the chips offer, while inside one.
     genre: Option<GenreView>,
+    /// The global top hundred, kept apart from the tracks of a chart, a genre
+    /// or a search so landing back on TOP does not show one of those.
+    top_tracks: Vec<Track>,
     tracks: Vec<Track>,
     records: Vec<Record>,
     /// A fetch waiting for a session that is being renewed.
@@ -150,8 +158,8 @@ impl Default for Runtime {
             access: None,
             tx,
             rx,
-            lens: Lens::Charts,
-            parent: Lens::Charts,
+            lens: Lens::Top,
+            parent: Lens::Top,
             query: String::new(),
             busy: false,
             line: String::new(),
@@ -164,6 +172,7 @@ impl Default for Runtime {
             genres: Vec::new(),
             playlists: Vec::new(),
             genre: None,
+            top_tracks: Vec::new(),
             tracks: Vec::new(),
             records: Vec::new(),
             waiting: None,
@@ -281,6 +290,7 @@ pub(crate) fn sign_out(app: &App) {
         rt.genres.clear();
         rt.playlists.clear();
         rt.genre = None;
+        rt.top_tracks.clear();
         rt.tracks.clear();
         rt.records.clear();
         rt.line.clear();
@@ -306,7 +316,8 @@ pub(crate) fn opened(app: &App) {
     }
     let loaded = {
         let rt = app.beatport.borrow();
-        !rt.charts.is_empty()
+        !rt.top_tracks.is_empty()
+            || !rt.charts.is_empty()
             || !rt.genres.is_empty()
             || !rt.playlists.is_empty()
             || !rt.tracks.is_empty()
@@ -315,7 +326,7 @@ pub(crate) fn opened(app: &App) {
     if loaded {
         refresh(app);
     } else {
-        load(app, Lens::Charts);
+        load(app, Lens::Top);
     }
 }
 
@@ -343,6 +354,7 @@ pub(crate) fn load(app: &App, lens: Lens) {
         }
     }
     match &lens {
+        Lens::Top if app.beatport.borrow().top_tracks.is_empty() => want(app, Want::TopTracks),
         Lens::Charts if app.beatport.borrow().charts.is_empty() => want(app, Want::Charts),
         Lens::Genres if app.beatport.borrow().genres.is_empty() => want(app, Want::Genres),
         Lens::Playlists if app.beatport.borrow().playlists.is_empty() => want(app, Want::Playlists),
@@ -462,7 +474,7 @@ pub(crate) fn select_row(app: &App, index: i32) {
                 want(app, Want::Playlist(id, name));
             }
         }
-        Lens::Tracks { .. } => {
+        Lens::Top | Lens::Tracks { .. } => {
             app.beatport.borrow_mut().selected = index;
             refresh(app);
         }
@@ -588,6 +600,13 @@ fn apply(app: &App, want: Want, fetched: Fetched) {
     let mut rt = app.beatport.borrow_mut();
     rt.busy = false;
     match (want, fetched) {
+        (Want::TopTracks, Fetched::Tracks(tracks)) => {
+            rt.line = od_i18n::trf("TOP 100 · {} tracks", &[&tracks.len()]);
+            rt.from = "TOP 100".to_string();
+            rt.top_tracks = tracks;
+            rt.lens = Lens::Top;
+            rt.parent = Lens::Top;
+        }
         (Want::Charts, Fetched::Charts(charts)) => {
             rt.line = od_i18n::trf("{} charts", &[&charts.len()]);
             rt.charts = charts;
@@ -725,6 +744,7 @@ fn fire(app: &App, want: Want) {
     let asked = want.clone();
     let spawned = spawn("od-beatport-fetch", move || {
         let answer = match &asked {
+            Want::TopTracks => client.top_tracks(&access, 100).map(Fetched::Tracks),
             Want::Charts => client.charts(&access, 1, 60).map(Fetched::Charts),
             Want::Genres => client.genres(&access).map(Fetched::Genres),
             Want::Playlists => client.my_playlists(&access).map(Fetched::Playlists),
@@ -791,10 +811,15 @@ fn set_failed(app: &App, why: String) {
 /// What the selected track asks Soulseek for.
 fn pick(app: &App) -> Option<String> {
     let rt = app.beatport.borrow();
-    if !matches!(rt.lens, Lens::Tracks { .. }) || rt.selected < 0 {
+    if !matches!(rt.lens, Lens::Top | Lens::Tracks { .. }) || rt.selected < 0 {
         return None;
     }
-    rt.tracks.get(rt.selected as usize).map(|t| t.search_text())
+    let tracks = if matches!(rt.lens, Lens::Top) {
+        &rt.top_tracks
+    } else {
+        &rt.tracks
+    };
+    tracks.get(rt.selected as usize).map(|t| t.search_text())
 }
 
 /// A line's own button: that row is selected and its search goes to Soulseek
@@ -834,6 +859,7 @@ pub(crate) fn wire(app: &Rc<App>) {
     }));
     ui.on_beatport_load(handler!(app, |a, lens: SharedString| {
         match lens.as_str() {
+            "top" => load(&a, Lens::Top),
             "genres" => load(&a, Lens::Genres),
             "lists" => load(&a, Lens::Playlists),
             _ => {
@@ -894,6 +920,30 @@ fn spawn(name: &'static str, work: impl FnOnce() + Send + 'static) -> std::io::R
         .name(name.into())
         .spawn(work)
         .map(|_| ())
+}
+
+/// One track line, shared by the global top and the other track lists.
+fn track_row(t: &Track, selected: bool) -> crate::BeatportRow {
+    crate::BeatportRow {
+        kind: "track".into(),
+        title: t.title().into(),
+        sub: t.artists_line().into(),
+        meta: t.label().into(),
+        bpm: t.bpm.map(|b| b.to_string()).unwrap_or_default().into(),
+        key: t.key_line().into(),
+        length: t.length().into(),
+        price: t
+            .price
+            .as_ref()
+            .map(|p| p.display.clone())
+            .unwrap_or_default()
+            .into(),
+        year: t.year().into(),
+        page: t.page().into(),
+        search: t.search_text().into(),
+        count: 0,
+        selected,
+    }
 }
 
 /// Rebuilds the lines on screen and pushes the page's state into the window.
@@ -984,28 +1034,14 @@ fn refresh(app: &App) {
                 });
             }
         }
+        Lens::Top => {
+            for (i, t) in rt.top_tracks.iter().enumerate() {
+                lines.push(track_row(t, selected == i as i32));
+            }
+        }
         Lens::Tracks { .. } => {
             for (i, t) in rt.tracks.iter().enumerate() {
-                lines.push(crate::BeatportRow {
-                    kind: "track".into(),
-                    title: t.title().into(),
-                    sub: t.artists_line().into(),
-                    meta: t.label().into(),
-                    bpm: t.bpm.map(|b| b.to_string()).unwrap_or_default().into(),
-                    key: t.key_line().into(),
-                    length: t.length().into(),
-                    price: t
-                        .price
-                        .as_ref()
-                        .map(|p| p.display.clone())
-                        .unwrap_or_default()
-                        .into(),
-                    year: t.year().into(),
-                    page: t.page().into(),
-                    search: t.search_text().into(),
-                    count: 0,
-                    selected: selected == i as i32,
-                });
+                lines.push(track_row(t, selected == i as i32));
             }
         }
     }

@@ -444,6 +444,17 @@ impl crate::Client {
         )
     }
 
+    /// Beatport's global top tracks, by popularity. The endpoint takes the
+    /// count in the path (1 to 100), and the page size caps what comes back.
+    pub fn top_tracks(&self, access: &str, per_page: u32) -> Result<Vec<Track>, Error> {
+        let per_page = clamp(per_page);
+        self.list(
+            &format!("/catalog/tracks/top/100/?per_page={per_page}"),
+            access,
+            "results",
+        )
+    }
+
     /// Every genre the shop has (47 on 2026-12-10).
     pub fn genres(&self, access: &str) -> Result<Vec<Genre>, Error> {
         self.list("/catalog/genres/?per_page=100", access, "results")
