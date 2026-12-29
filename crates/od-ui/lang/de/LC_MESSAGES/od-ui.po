@@ -12449,3 +12449,33 @@ msgctxt "BeatportPage"
 msgid "Sort by this column"
 msgstr "Nach dieser Spalte sortieren"
 
+#: ui/spotify.slint
+msgctxt "SpotifyPage"
+msgid "TITLE, ARTIST, ALBUM…"
+msgstr "TITEL, ARTIST, ALBUM…"
+
+#: ui/spotify.slint
+msgctxt "SpotifyPage"
+msgid "NO TRACKS MATCH"
+msgstr "KEINE TRACKS PASSEN"
+
+#: ui/spotify.slint
+msgctxt "SpotifyPage"
+msgid "THIS LIST IS EMPTY"
+msgstr "DIESE LISTE IST LEER"
+
+#: ui/spotify.slint
+msgctxt "SpotifyPage"
+msgid "Clear the search to see the whole list."
+msgstr "Die Suche leeren, um die ganze Liste zu sehen."
+
+#: ui/spotify.slint
+msgctxt "SpotifyPage"
+msgid "Liked Songs, an album or a playlist on the left opens here."
+msgstr "Liked Songs, ein Album oder eine Playlist links öffnet sich hier."
+
+#: ui/sidebar.slint
+msgctxt "Sidebar"
+msgid "FILTER LISTS"
+msgstr "LISTEN FILTERN"
+

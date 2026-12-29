@@ -5,7 +5,7 @@
 
 import { ListView } from "std-widgets.slint";
 import { Theme } from "tokens.slint";
-import { Caps, PlateButton, PageTitle } from "controls.slint";
+import { Caps, Field, PlateButton, PageTitle } from "controls.slint";
 import { SpotifyRow } from "structs.slint";
 import { StatusLine, EmptyState, HandoffKey } from "library_kit.slint";
 
@@ -105,11 +105,14 @@ export component SpotifyPage inherits VerticalLayout {
     // The search waiting in Soulseek's field: the line it came from keeps
     // its SOULSEEK key lit.
     in property <string> sent;
+    // Filter of the tracks of the list on screen.
+    in-out property <string> query;
 
     callback select-row(int);
     // A line's button: that track's search goes to Soulseek written.
     callback handoff(int);
     callback reload();
+    callback filter(string);
 
     spacing: Theme.s3;
 
@@ -117,8 +120,25 @@ export component SpotifyPage inherits VerticalLayout {
         height: Theme.touch ? 44px : 32px;
         spacing: Theme.s2;
         alignment: start;
-        PageTitle { text: root.title != "" ? root.title : @tr("Spotify"); }
-        Rectangle { horizontal-stretch: 1; }
+        PageTitle {
+            text: root.title != "" ? root.title : @tr("Spotify");
+            min-width: 0px;
+            horizontal-stretch: 0;
+            overflow: elide;
+        }
+        Field {
+            accessible-id: "spotify.query"; accessible-role: AccessibleRole.text-input;
+            accessible-value: self.text;
+            accessible-placeholder-text: self.placeholder;
+            placeholder: @tr("TITLE, ARTIST, ALBUM…");
+            text <=> root.query;
+            enabled: root.signed-in && root.title != "";
+            min-width: 120px; preferred-width: 280px; max-width: 480px;
+            horizontal-stretch: 1;
+            height: Theme.touch ? 44px : 32px;
+            edited(t) => { root.filter(t); }
+            cancelled => { self.text = ""; root.filter(""); }
+        }
         PlateButton {
             accessible-id: "spotify.reload"; accessible-role: AccessibleRole.button;
             horizontal-stretch: 0;
@@ -155,10 +175,14 @@ export component SpotifyPage inherits VerticalLayout {
     if root.rows.length == 0: EmptyState {
         busy: root.busy;
         title: root.busy ? @tr("ASKING SPOTIFY…")
-            : root.signed-in ? @tr("PICK A LIST ON THE LEFT")
-            : @tr("CONNECT FROM PREFERENCES › SPOTIFY");
+            : !root.signed-in ? @tr("CONNECT FROM PREFERENCES › SPOTIFY")
+            : root.query != "" ? @tr("NO TRACKS MATCH")
+            : root.title != "" ? @tr("THIS LIST IS EMPTY")
+            : @tr("PICK A LIST ON THE LEFT");
         hint: root.busy ? ""
-            : root.signed-in ? @tr("Liked Songs, your albums and your playlists are on the left. SOULSEEK › on a track writes its search in Soulseek.")
-            : @tr("Paste your app's Client ID there and press CONNECT: Spotify opens in the browser to allow reading your library.");
+            : !root.signed-in ? @tr("Paste your app's Client ID there and press CONNECT: Spotify opens in the browser to allow reading your library.")
+            : root.query != "" ? @tr("Clear the search to see the whole list.")
+            : root.title != "" ? @tr("Liked Songs, an album or a playlist on the left opens here.")
+            : @tr("Liked Songs, your albums and your playlists are on the left. SOULSEEK › on a track writes its search in Soulseek.");
     }
 }

@@ -1795,6 +1795,8 @@ const DE: &[(&str, &str)] = &[
     ("Search stopped.", "Suche gestoppt."),
     ("No charts found for {}", "Keine Charts gefunden für {}"),
     ("{} charts for {}", "{} Charts für {}"),
+    ("{} of {} tracks", "{} von {} Tracks"),
+    ("No tracks match.", "Keine Tracks passen."),
 ];
 
 /// Whether `english` has a German translation (independent of the
