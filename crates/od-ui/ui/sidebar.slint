@@ -673,6 +673,12 @@ export component Sidebar inherits Rectangle {
                     accessible-role: list;
                     accessible-id: "beatport.nav";
                     NavRow {
+                        accessible-id: "beatport.lens.top";
+                        label: @tr("Top 100");
+                        selected: root.beatport-lens == "top";
+                        clicked => { root.beatport-load("top"); }
+                    }
+                    NavRow {
                         accessible-id: "beatport.lens.charts";
                         label: @tr("Charts");
                         selected: root.beatport-lens == "charts";

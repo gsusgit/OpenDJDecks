@@ -358,7 +358,7 @@ component HeaderCell inherits Rectangle {
 // The titles over the same geometry, so no column is ever a surprise. A chart
 // and a genre get their own set: the figures of a track mean nothing there.
 component HeaderLine inherits Rectangle {
-    // "tracks" · "charts" · "genres"
+    // "tracks" · "top" · "charts" · "genres"
     in property <string> lens: "tracks";
     in property <string> sort-column;
     in property <bool> sort-descending;
@@ -366,15 +366,15 @@ component HeaderLine inherits Rectangle {
     height: 24px;
     background: Theme.ground-band;
 
-    if root.lens == "tracks": Caps { x: BeatportCols.title-x(root.width); width: BeatportCols.title-w(root.width); height: parent.height; text: @tr("TITLE"); vertical-alignment: center; }
-    if root.lens == "tracks": Caps { x: BeatportCols.sub-x(root.width); width: BeatportCols.sub-w(root.width); height: parent.height; text: @tr("ARTIST"); vertical-alignment: center; }
-    if root.lens == "tracks": Caps { x: BeatportCols.meta-x(root.width); width: BeatportCols.meta-w(root.width); height: parent.height; text: @tr("LABEL"); vertical-alignment: center; }
-    if root.lens == "tracks": Caps { x: BeatportCols.bpm-x(root.width); width: BeatportCols.bpm-w(root.width); height: parent.height; text: "BPM"; horizontal-alignment: right; vertical-alignment: center; }
-    if root.lens == "tracks": Caps { x: BeatportCols.key-x(root.width); width: BeatportCols.key-w(root.width); height: parent.height; text: @tr("KEY"); vertical-alignment: center; }
-    if root.lens == "tracks": Caps { x: BeatportCols.time-x(root.width); width: BeatportCols.time-w(root.width); height: parent.height; text: @tr("TIME"); horizontal-alignment: right; vertical-alignment: center; }
-    if root.lens == "tracks": Caps { x: BeatportCols.price-x(root.width); width: BeatportCols.price-w(root.width); height: parent.height; text: @tr("PRICE"); horizontal-alignment: right; vertical-alignment: center; }
-    if root.lens == "tracks": Caps { x: BeatportCols.year-x(root.width); width: BeatportCols.year-w(root.width); height: parent.height; text: @tr("YEAR"); horizontal-alignment: right; vertical-alignment: center; }
-    if root.lens == "tracks": Caps { x: BeatportCols.count-x(root.width); width: BeatportCols.count-w(root.width); height: parent.height; text: ""; horizontal-alignment: right; vertical-alignment: center; }
+    if root.lens == "tracks" || root.lens == "top": Caps { x: BeatportCols.title-x(root.width); width: BeatportCols.title-w(root.width); height: parent.height; text: @tr("TITLE"); vertical-alignment: center; }
+    if root.lens == "tracks" || root.lens == "top": Caps { x: BeatportCols.sub-x(root.width); width: BeatportCols.sub-w(root.width); height: parent.height; text: @tr("ARTIST"); vertical-alignment: center; }
+    if root.lens == "tracks" || root.lens == "top": Caps { x: BeatportCols.meta-x(root.width); width: BeatportCols.meta-w(root.width); height: parent.height; text: @tr("LABEL"); vertical-alignment: center; }
+    if root.lens == "tracks" || root.lens == "top": Caps { x: BeatportCols.bpm-x(root.width); width: BeatportCols.bpm-w(root.width); height: parent.height; text: "BPM"; horizontal-alignment: right; vertical-alignment: center; }
+    if root.lens == "tracks" || root.lens == "top": Caps { x: BeatportCols.key-x(root.width); width: BeatportCols.key-w(root.width); height: parent.height; text: @tr("KEY"); vertical-alignment: center; }
+    if root.lens == "tracks" || root.lens == "top": Caps { x: BeatportCols.time-x(root.width); width: BeatportCols.time-w(root.width); height: parent.height; text: @tr("TIME"); horizontal-alignment: right; vertical-alignment: center; }
+    if root.lens == "tracks" || root.lens == "top": Caps { x: BeatportCols.price-x(root.width); width: BeatportCols.price-w(root.width); height: parent.height; text: @tr("PRICE"); horizontal-alignment: right; vertical-alignment: center; }
+    if root.lens == "tracks" || root.lens == "top": Caps { x: BeatportCols.year-x(root.width); width: BeatportCols.year-w(root.width); height: parent.height; text: @tr("YEAR"); horizontal-alignment: right; vertical-alignment: center; }
+    if root.lens == "tracks" || root.lens == "top": Caps { x: BeatportCols.count-x(root.width); width: BeatportCols.count-w(root.width); height: parent.height; text: ""; horizontal-alignment: right; vertical-alignment: center; }
 
     if root.lens == "lists": Caps { x: BeatportCols.wide-title-x(root.width); width: BeatportCols.wide-title-w(root.width); height: parent.height; text: @tr("LIST"); vertical-alignment: center; }
     if root.lens == "lists": Caps { x: BeatportCols.wide-sub-x(root.width); width: BeatportCols.wide-sub-w(root.width); height: parent.height; text: @tr("GENRES"); vertical-alignment: center; }
@@ -560,7 +560,7 @@ export component BeatportPage inherits VerticalLayout {
             : root.signed-in ? @tr("PICK A CHART OR A GENRE, OR SEARCH")
             : @tr("SIGN IN FROM PREFERENCES › BEATPORT");
         hint: root.busy ? ""
-            : root.signed-in ? @tr("Charts, Genres and Lists are on the left. SOULSEEK › on a track writes its search in Soulseek.")
+            : root.signed-in ? @tr("Top 100, Charts, Genres and Lists are on the left. SOULSEEK › on a track writes its search in Soulseek.")
             : @tr("Use your own Beatport account: the catalogue is read with it, nothing is bought.");
     }
 }
