@@ -126,7 +126,7 @@ The line beside it follows the status grammar: solid green on time, dashed sodiu
 - The **tempo fader** changes the speed; up is slower, as on a player. The range key with the setup keys beside the fader cycles through **±6 %**, **±8 %**, **±10 %**, **±16 %** and **WIDE**. The default comes from **Preferences › Controller › Decks**, and you can type a BPM into the field on the platter.
 - **SYNC**, above **CUE** and **PLAY**, locks a deck to the **MASTER** deck by tempo and beat position. `⇧Q` and `⇧Y` make decks 1 and 2 master. Under **Preferences › Controller › Decks › Sync** you choose full beat sync, tempo only or phrase sync. A right click on **PLAY** starts a cued deck on the master's next phrase ([Phrases](phrases.md#mix-on-the-phrase)).
 - **Q** (quantize) makes cues, loops and jumps land on the beat.
-- **KEY SYNC** moves the deck to the key of the master deck.
+- **KEY SYNC** shifts the deck by at most two semitones to a key harmonically compatible with the **MASTER** deck (the same Camelot number or a neighbouring one); if it already is, nothing changes. Turning it off returns to the original key.
 - **‹ ±0 ›** in the deck header shifts the key a semitone at a time; click the value to reset.
 - **KEYLOCK** keeps the key the same when the tempo changes (also known as master tempo).
 - Keyboard bend: `W` / `E` and `U` / `I` while held.

@@ -148,7 +148,18 @@ report = 0x01
 byte = 0x02
 mask = 0x80
 deck = 1
+shift = false
 action = "deck.keylock"
+
+# SHIFT + KEYLOCK: key sync on / off.
+[[hid_input]]
+name = "Key sync (shift)"
+report = 0x01
+byte = 0x02
+mask = 0x80
+deck = 1
+shift = true
+action = "deck.key_sync"
 
 [[hid_input]]
 name = "Cue"
@@ -601,7 +612,18 @@ report = 0x01
 byte = 0x06
 mask = 0x20
 deck = 2
+shift = false
 action = "deck.keylock"
+
+# SHIFT + KEYLOCK: key sync on / off.
+[[hid_input]]
+name = "Key sync (shift)"
+report = 0x01
+byte = 0x06
+mask = 0x20
+deck = 2
+shift = true
+action = "deck.key_sync"
 
 [[hid_input]]
 name = "Cue"

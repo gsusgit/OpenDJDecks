@@ -204,10 +204,14 @@ pub enum DeckCommand {
     /// Band stretcher (without keylock the tempo pitch change is kept and the
     /// shift is added on top). Setting it switches key sync off.
     SetKeyShift(f32),
-    /// Key sync: continuously sets the key shift so that the deck's key
-    /// (incl. the tempo pitch change without keylock) matches the sync
-    /// master's key or its relative major/minor with the smallest shift
-    /// (−6..=6 semitones). Needs [`DeckCommand::SetTrackKey`] on both decks;
+    /// Key sync: sets the key shift to the smallest whole shift (at most
+    /// ±2 semitones) that makes the deck's key (incl. the tempo pitch change
+    /// without keylock) harmonically compatible with the sync master's key:
+    /// the same Camelot number or an adjacent one, whatever the letter. If
+    /// the key is already compatible, nothing changes. Computed when key
+    /// sync is turned on, when the track key changes and when the master's
+    /// key changes, and applied as a short ramp; turning it off ramps the
+    /// shift back to ±0. Needs [`DeckCommand::SetTrackKey`] on both decks;
     /// no effect on the master deck itself.
     SetKeySync(bool),
     /// Musical key of the loaded track (from analysis/library), used by key

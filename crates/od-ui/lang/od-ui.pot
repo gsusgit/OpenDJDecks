@@ -752,7 +752,7 @@ msgstr ""
 
 #: ui/perform.slint:505
 msgctxt "DeckPanel"
-msgid "Key sync: match the key of the master deck"
+msgid "Key sync: shift to a compatible key (±2 st max)"
 msgstr ""
 
 #: ui/perform.slint:512

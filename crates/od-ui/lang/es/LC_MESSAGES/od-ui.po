@@ -1706,8 +1706,8 @@ msgstr "TONALIDAD"
 
 #: ui/perform.slint:540
 msgctxt "DeckPanel"
-msgid "Key sync: match the key of the master deck"
-msgstr "Key sync: iguala la tonalidad del master deck"
+msgid "Key sync: shift to a compatible key (±2 st max)"
+msgstr "Key sync: lleva a una tonalidad compatible (±2 st máx.)"
 
 #: ui/perform.slint:550
 msgctxt "DeckPanel"
@@ -4899,8 +4899,8 @@ msgstr ""
 "restablecer"
 
 msgctxt "KioskDeck"
-msgid "Key sync: match the key of the master deck"
-msgstr "Key sync: iguala la tonalidad del master deck"
+msgid "Key sync: shift to a compatible key (±2 st max)"
+msgstr "Key sync: lleva a una tonalidad compatible (±2 st máx.)"
 
 msgctxt "KioskDeck"
 msgid "LOAD SELECTED"

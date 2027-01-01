@@ -1706,8 +1706,8 @@ msgstr "TONART"
 
 #: ui/perform.slint:540
 msgctxt "DeckPanel"
-msgid "Key sync: match the key of the master deck"
-msgstr "Key Sync: an die Tonart des Master-Decks anpassen"
+msgid "Key sync: shift to a compatible key (±2 st max)"
+msgstr "Key Sync: auf eine kompatible Tonart verschieben (±2 HT max.)"
 
 #: ui/perform.slint:550
 msgctxt "DeckPanel"
@@ -5010,8 +5010,8 @@ msgid "Key shift: down / up a semitone — click the value to reset"
 msgstr "Key Shift: einen Halbton tiefer / höher — Wert anklicken zum Zurücksetzen"
 
 msgctxt "KioskDeck"
-msgid "Key sync: match the key of the master deck"
-msgstr "Key Sync: an die Tonart des Master-Decks anpassen"
+msgid "Key sync: shift to a compatible key (±2 st max)"
+msgstr "Key Sync: auf eine kompatible Tonart verschieben (±2 HT max.)"
 
 msgctxt "KioskDeck"
 msgid "LOAD SELECTED"

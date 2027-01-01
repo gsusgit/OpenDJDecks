@@ -1334,10 +1334,11 @@ scope = "in"
 status = "done"
 prio = "P2"
 tests = [
-  "od-engine::deck_features::key_sync_matches_the_master_key",
+  "od-engine::deck_features::key_sync_shifts_to_the_nearest_compatible_key",
+  "od-engine::deck_features::key_sync_is_computed_once_and_reset_on_load",
 ]
 evidence = ["decks.rs::toggle_key_sync"]
-note = "KEY SYNC in the deck header, keyboard and controller (`deck.key_sync` with LED); the track key reaches the engine on load"
+note = "KEY SYNC in the deck header, keyboard and controller (`deck.key_sync` with LED, MX2: SHIFT + KEYLOCK); the track key reaches the engine on load; shifts by at most ±2 semitones to a harmonically compatible key (same or adjacent Camelot number, any letter), ramped, computed once per change"
 
 [[feature]]
 id = "deck-beat-sync"

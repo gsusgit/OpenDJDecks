@@ -261,6 +261,30 @@ fn reverse_flux_and_key_lock() {
     }
 }
 
+/// SHIFT + KEYLOCK toggles key sync; KEYLOCK alone still toggles key lock,
+/// on both decks.
+#[test]
+fn shift_and_key_lock_is_key_sync() {
+    // (shift, KEYLOCK) per deck.
+    let b = [[(0x02, 0x10), (0x02, 0x80)], [(0x06, 0x04), (0x06, 0x20)]];
+    let mut s = mx2();
+    assert!(s.handle_hid_report(&buttons(&[])).actions.is_empty());
+    for (d, [shift, kl]) in b.iter().enumerate() {
+        let dk = d as u8 + 1;
+        let a = s.handle_hid_report(&buttons(&[*kl])).actions;
+        assert_eq!(a, vec![deck(dk, DeckAction::KeyLock)]);
+        assert!(s.handle_hid_report(&buttons(&[])).actions.is_empty());
+        s.handle_hid_report(&buttons(&[*shift]));
+        let a = s.handle_hid_report(&buttons(&[*shift, *kl])).actions;
+        assert_eq!(a, vec![deck(dk, DeckAction::KeySync)], "{a:?}");
+        s.handle_hid_report(&buttons(&[*shift]));
+        s.handle_hid_report(&buttons(&[]));
+        let a = s.handle_hid_report(&buttons(&[*kl])).actions;
+        assert_eq!(a, vec![deck(dk, DeckAction::KeyLock)]);
+        assert!(s.handle_hid_report(&buttons(&[])).actions.is_empty());
+    }
+}
+
 /// The HOTCUE, STEM and FLUX LOOP buttons set the deck's pad mode; PATTERN
 /// is the Pattern Player step editor.
 #[test]

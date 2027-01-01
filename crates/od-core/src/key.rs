@@ -179,6 +179,70 @@ impl MusicalKey {
         Self::new((self.tonic as i32 + semitones).rem_euclid(12) as u8, self.mode)
     }
 
+    /// Fuzzy harmonic compatibility: the same Camelot number or an adjacent
+    /// one (12 wraps to 1), whatever the letter (major / minor). With this
+    /// rule every key can be made compatible with any other by a shift of at
+    /// most two semitones.
+    pub fn fuzzy_compatible(self, other: MusicalKey) -> bool {
+        let d = (i32::from(self.camelot_number()) - i32::from(other.camelot_number())).rem_euclid(12);
+        d.min(12 - d) <= 1
+    }
+
+    /// Key sync: the key shift (whole semitones, −2..=2) that brings this
+    /// key, already moved by `offset` semitones (the current key shift, plus
+    /// the tempo pitch change when keylock is off), into a key fuzzy
+    /// compatible with `master`, moved by `master_offset`.
+    ///
+    /// `None` when the key as it sounds now is already compatible (change
+    /// nothing). Otherwise the smallest shift by absolute value; between +n
+    /// and −n, the one whose result keeps this key's mode equal to the
+    /// master's, then the upward one.
+    pub fn key_sync_shift(
+        self,
+        offset: f64,
+        master: MusicalKey,
+        master_offset: f64,
+    ) -> Option<i8> {
+        let master = master.transpose(master_offset.round() as i32);
+        if self
+            .transpose(offset.round() as i32)
+            .fuzzy_compatible(master)
+        {
+            return None;
+        }
+        let mut best: Option<i8> = None;
+        for s in -2..=2i8 {
+            let k = self.transpose((offset + f64::from(s)).round() as i32);
+            if !k.fuzzy_compatible(master) {
+                continue;
+            }
+            let better = match best {
+                None => true,
+                Some(b) => {
+                    let (ds, db) = (s.abs(), b.abs());
+                    if ds != db {
+                        ds < db
+                    } else {
+                        let same = |x: i8| {
+                            self.transpose((offset + f64::from(x)).round() as i32)
+                                .mode
+                                == master.mode
+                        };
+                        match (same(s), same(b)) {
+                            (true, false) => true,
+                            (false, true) => false,
+                            _ => s > b,
+                        }
+                    }
+                }
+            };
+            if better {
+                best = Some(s);
+            }
+        }
+        best
+    }
+
     /// How this key sounds against `other` ([`KeyRelation`]).
     pub fn relation(self, other: MusicalKey) -> KeyRelation {
         let a = self.camelot_number() as i32;
@@ -305,5 +369,45 @@ mod tests {
         assert_eq!(am.camelot_distance(MusicalKey::parse("8B").unwrap()), 1);
         assert_eq!(am.camelot_distance(MusicalKey::parse("2A").unwrap()), 6);
         assert!(am.compatible().contains(&MusicalKey::parse("7A").unwrap()));
+    }
+
+    #[test]
+    fn fuzzy_compatibility_ignores_the_letter() {
+        let k = |s: &str| MusicalKey::parse(s).unwrap();
+        assert!(k("8B").fuzzy_compatible(k("8A")));
+        assert!(k("8B").fuzzy_compatible(k("9A")));
+        assert!(k("8B").fuzzy_compatible(k("7B")));
+        assert!(k("1A").fuzzy_compatible(k("12B")), "the wheel wraps");
+        assert!(!k("8B").fuzzy_compatible(k("10B")));
+        assert!(!k("8B").fuzzy_compatible(k("3A")));
+    }
+
+    #[test]
+    fn key_sync_takes_the_smallest_compatible_shift() {
+        let k = |s: &str| MusicalKey::parse(s).unwrap();
+        let m = k("8B"); // C major
+        // Already compatible: same, relative, neighbours of either letter.
+        for f in ["8B", "8A", "9B", "9A", "7B", "7A"] {
+            assert_eq!(k(f).key_sync_shift(0.0, m, 0.0), None, "{f}");
+        }
+        // Otherwise at most two semitones (the old key sync moved G to C by +5).
+        assert_eq!(k("10B").key_sync_shift(0.0, m, 0.0), Some(-2)); // D → C
+        assert_eq!(k("3B").key_sync_shift(0.0, m, 0.0), Some(-1)); // Db → C
+        assert_eq!(k("5A").key_sync_shift(0.0, m, 0.0), Some(2)); // Cm: +2 → Dm = 7A
+        assert_eq!(k("2B").key_sync_shift(0.0, m, 0.0), Some(1)); // F# → G = 9B
+        for f in 0..12u8 {
+            for mode in [Mode::Major, Mode::Minor] {
+                let s = MusicalKey::new(f, mode).key_sync_shift(0.0, m, 0.0);
+                assert!(s.is_none_or(|s| s.abs() <= 2));
+            }
+        }
+        // The current shift counts: D shifted −2 is C, compatible.
+        assert_eq!(k("10B").key_sync_shift(-2.0, m, 0.0), None);
+        // Without keylock the tempo pitch counts: D at about −1.9 st is ~C.
+        assert_eq!(k("10B").key_sync_shift(-1.9, m, 0.0), None);
+        // D at +1.01 st sounds as ~Eb (5B): +2 → ~F (7B).
+        assert_eq!(k("10B").key_sync_shift(1.01, m, 0.0), Some(2));
+        // ... and so does the master's.
+        assert_eq!(k("8B").key_sync_shift(0.0, m, 2.0), Some(2));
     }
 }
