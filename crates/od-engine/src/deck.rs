@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use od_core::{Mode, MusicalKey};
+use od_core::MusicalKey;
 
 use crate::command::{DeckCommand, JogMode, MemoryCueJump, SlicerCommand, TempoRange};
 use crate::config::{HOT_CUE_BANKS, HOT_CUES, Profile, SLICER_SLICES};
@@ -52,18 +52,18 @@ pub(crate) struct SyncTarget {
     /// Master beat position (fractional) at the start of the block.
     pub beat: f64,
     pub playing: bool,
-    /// Master's sounding key as a major-equivalent pitch class in semitones
-    /// (fractional), for key sync.
-    pub key: Option<f64>,
+    /// The master deck, its track key and its audible pitch offset in
+    /// semitones (key shift, plus the tempo pitch change without keylock).
+    pub master_key: Option<(usize, MusicalKey, f64)>,
+    /// The master deck's own key shift (without the tempo pitch change).
+    pub master_shift: f32,
 }
 
-/// Major-equivalent tonic (relative major for minor keys), 0..12.
-fn major_tonic(k: MusicalKey) -> f64 {
-    match k.mode {
-        Mode::Major => k.tonic as f64,
-        Mode::Minor => ((k.tonic + 3) % 12) as f64,
-    }
-}
+/// Key sync moves the key shift to its target over this time (seconds for
+/// the full ±2 semitones; shorter moves are proportionally quicker).
+const KEY_SYNC_RAMP_S: f64 = 0.1;
+/// Ramp speed in semitones per second.
+const KEY_SYNC_RAMP_RATE: f64 = 2.0 / KEY_SYNC_RAMP_S;
 
 /// Slicer domain.
 #[derive(Clone, Copy, Debug)]
@@ -151,7 +151,18 @@ pub(crate) struct Deck {
 
     keylock: bool,
     key_shift: f32,
+    /// Key shift heard now: follows `key_shift` at once, except after a key
+    /// sync change, which ramps it to `key_shift` ([`KEY_SYNC_RAMP_S`]).
+    key_shift_now: f32,
+    /// A key sync ramp is running.
+    key_shift_ramping: bool,
     key_sync: bool,
+    /// Key sync: compute the shift on the next block (turned on, key or
+    /// master changed).
+    key_sync_pending: bool,
+    /// Key sync: the master deck, its track key and its own key shift the
+    /// shift was computed for (tempo changes alone do not recompute).
+    key_sync_ref: Option<(usize, MusicalKey, f32)>,
     track_key: Option<MusicalKey>,
     gain_adjust_db: f32,
     stretcher: Option<Stretcher>,
@@ -330,7 +341,11 @@ impl Deck {
             speed: 0.0,
             keylock: false,
             key_shift: 0.0,
+            key_shift_now: 0.0,
+            key_shift_ramping: false,
             key_sync: false,
+            key_sync_pending: false,
+            key_sync_ref: None,
             track_key: None,
             gain_adjust_db: 0.0,
             stretcher,
@@ -1017,9 +1032,11 @@ impl Deck {
                 DeckCommand::SetKeylock(on) => self.keylock = on,
                 DeckCommand::SetKeyShift(s) => {
                     self.key_shift = s.clamp(-12.0, 12.0);
+                    self.key_shift_now = self.key_shift;
+                    self.key_shift_ramping = false;
                     self.key_sync = false;
                 }
-                DeckCommand::SetKeySync(on) => self.key_sync = on,
+                DeckCommand::SetKeySync(on) => self.set_key_sync(on),
                 DeckCommand::SetAutoCue(on) => self.auto_cue = on,
                 DeckCommand::SetMetronome { on, level, cue } => self.set_metronome(on, level, cue),
                 DeckCommand::SetBeatJumpSize(b) => self.beat_jump_size = b.clamp(1.0 / 32.0, 512.0),
@@ -1089,10 +1106,17 @@ impl Deck {
             }
             DeckCommand::SetKeyShift(s) => {
                 self.key_shift = s.clamp(-12.0, 12.0);
+                self.key_shift_now = self.key_shift;
+                self.key_shift_ramping = false;
                 self.key_sync = false;
             }
-            DeckCommand::SetKeySync(on) => self.key_sync = on,
-            DeckCommand::SetTrackKey(k) => self.track_key = k,
+            DeckCommand::SetKeySync(on) => self.set_key_sync(on),
+            DeckCommand::SetTrackKey(k) => {
+                if k != self.track_key && self.key_sync {
+                    self.key_sync_pending = true;
+                }
+                self.track_key = k;
+            }
             DeckCommand::SetGainAdjust(db) => self.gain_adjust_db = db.clamp(-12.0, 12.0),
             DeckCommand::SetMetronome { on, level, cue } => self.set_metronome(on, level, cue),
             DeckCommand::SetAutoCue(on) => self.auto_cue = on,
@@ -1161,6 +1185,8 @@ impl Deck {
                 if pressed {
                     self.key_sync = false;
                     self.key_shift = semitones.clamp(-12.0, 12.0);
+                    self.key_shift_now = self.key_shift;
+                    self.key_shift_ramping = false;
                 }
                 self.hot_cue_pad(slot, pressed, false, ctx);
             }
@@ -1473,6 +1499,16 @@ impl Deck {
         self.cancel_smooth();
         self.kl_active = false;
         self.sync_tempo = None;
+        // A new track (or none): key sync ends and the shift it applied goes
+        // back to ±0. A manual key shift is kept, as before.
+        if self.key_sync {
+            self.key_sync = false;
+            self.key_shift = 0.0;
+        }
+        self.key_sync_pending = false;
+        self.key_sync_ref = None;
+        self.key_shift_now = self.key_shift;
+        self.key_shift_ramping = false;
         if self.track.is_none() {
             self.hot_cues = [[None; HOT_CUES]; HOT_CUE_BANKS];
             self.track_key = None;
@@ -1996,13 +2032,103 @@ impl Deck {
         } else {
             12.0 * self.tempo().max(1e-6).log2()
         };
-        self.key_shift as f64 + tempo
+        f64::from(self.key_shift_now) + tempo
     }
 
-    /// Sounding key (major-equivalent pitch class, fractional semitones).
-    pub fn key_pitch(&self) -> Option<f64> {
+    /// The loaded track's key and this deck's audible pitch offset in
+    /// semitones, from the target key shift (not a key sync ramp in
+    /// progress), for key sync.
+    pub fn key_shift_target(&self) -> f32 {
+        self.key_shift
+    }
+
+    pub fn key_reference(&self) -> Option<(MusicalKey, f64)> {
+        let tempo = if self.keylock {
+            0.0
+        } else {
+            12.0 * self.tempo().max(1e-6).log2()
+        };
         self.track_key
-            .map(|k| major_tonic(k) + self.pitch_semitones())
+            .map(|k| (k, f64::from(self.key_shift) + tempo))
+    }
+
+    fn set_key_sync(&mut self, on: bool) {
+        if on == self.key_sync {
+            return;
+        }
+        self.key_sync = on;
+        self.key_sync_ref = None;
+        if on {
+            self.key_sync_pending = true;
+        } else {
+            // Back to the original key, ramped.
+            self.key_sync_pending = false;
+            self.key_shift = 0.0;
+            self.key_shift_ramping = self.key_shift_now != 0.0;
+        }
+    }
+
+    /// Key sync, once per change rather than every block: when it is turned
+    /// on, when the track key changes, or when the master's key changes
+    /// (another master, another track or key on it), move the key shift to
+    /// the smallest whole shift (≤ 2 semitones) that makes the key heard on
+    /// this deck fuzzy compatible with the master's. Already compatible:
+    /// nothing changes.
+    fn update_key_sync(&mut self, sync: Option<SyncTarget>, is_master: bool) {
+        if !self.key_sync || is_master || self.track.is_none() {
+            return;
+        }
+        let Some(t) = sync else {
+            return;
+        };
+        let Some((md, mk, mo)) = t.master_key else {
+            return;
+        };
+        let Some(k) = self.track_key else {
+            return;
+        };
+        let changed = self
+            .key_sync_ref
+            .is_none_or(|(rd, rk, rs)| rd != md || rk != mk || rs != t.master_shift);
+        if !self.key_sync_pending && !changed {
+            return;
+        }
+        self.key_sync_pending = false;
+        self.key_sync_ref = Some((md, mk, t.master_shift));
+        let tempo = if self.keylock {
+            0.0
+        } else {
+            12.0 * self.tempo().max(1e-6).log2()
+        };
+        if let Some(s) = k.key_sync_shift(f64::from(self.key_shift) + tempo, mk, mo) {
+            // `s` is a change from the current shift.
+            let target = (self.key_shift + f32::from(s)).clamp(-12.0, 12.0);
+            if target != self.key_shift {
+                self.key_shift = target;
+                self.key_shift_ramping = self.key_shift_now != target;
+            }
+        }
+    }
+
+    /// Advances a key sync ramp by one block. A ramp away from ±0 with
+    /// keylock off waits until the stretcher plays, so the resampler (and
+    /// the crossfade into the stretcher) never carries a half-done shift.
+    fn advance_key_shift_ramp(&mut self, frames: usize) {
+        if !self.key_shift_ramping {
+            return;
+        }
+        let shifted = self.keylock || self.key_shift != 0.0 || self.key_shift_now != 0.0;
+        if !self.kl_active && shifted && self.stretcher.is_some() {
+            return;
+        }
+        let step = (KEY_SYNC_RAMP_RATE * frames as f64 / self.sr) as f32;
+        let d = self.key_shift - self.key_shift_now;
+        if d.abs() <= step {
+            self.key_shift_now = self.key_shift;
+            self.key_shift_ramping = false;
+        } else {
+            self.key_shift_now += step * d.signum();
+        }
     }
 
     fn beat_jump(&mut self, beats: f64) {
@@ -2053,18 +2179,8 @@ impl Deck {
             self.jog_bend = 0.0;
         }
 
-        if self.key_sync
-            && !is_master
-            && let (Some(t), Some(k)) = (sync.and_then(|t| t.key), self.track_key)
-        {
-            let tempo = if self.keylock {
-                0.0
-            } else {
-                12.0 * self.tempo().max(1e-6).log2()
-            };
-            let d = (t - major_tonic(k) - tempo + 6.0).rem_euclid(12.0) - 6.0;
-            self.key_shift = d as f32;
-        }
+        self.update_key_sync(sync, is_master);
+        self.advance_key_shift_ramp(frames);
 
         self.phase_correction = 0.0;
         if self.sync && !is_master && self.track.is_some() {
@@ -2161,7 +2277,7 @@ impl Deck {
     }
 
     fn use_keylock(&self) -> bool {
-        (self.keylock || self.key_shift != 0.0)
+        (self.keylock || self.key_shift != 0.0 || self.key_shift_now != 0.0)
             && self.search == 0.0
             && self.stretcher.is_some()
             && self.playing
@@ -2172,7 +2288,7 @@ impl Deck {
 
     /// Stretcher pitch scale: key shift, plus the speed without keylock.
     fn pitch_scale(&self) -> f64 {
-        let shift = 2f64.powf(self.key_shift as f64 / 12.0);
+        let shift = 2f64.powf(f64::from(self.key_shift_now) / 12.0);
         if self.keylock {
             shift
         } else {

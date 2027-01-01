@@ -52,39 +52,50 @@ fn key_shift_octave_doubles_the_pitch() {
     }
 }
 
+/// Deck 0 (master, C major = 8B) and deck 1 with key `k`, both playing.
+fn key_sync_rig(k: Option<MusicalKey>, keylock: bool, fader: f32) -> Rig {
+    let mut rig = Rig::new(2);
+    rig.deck(0, DeckCommand::Load(sine_track(1, 20.0, 500.0, 0.5, 120.0)));
+    rig.deck(
+        0,
+        DeckCommand::SetTrackKey(Some(MusicalKey::new(0, Mode::Major))),
+    );
+    rig.deck(1, DeckCommand::Load(sine_track(2, 20.0, 500.0, 0.5, 120.0)));
+    rig.deck(1, DeckCommand::SetTrackKey(k));
+    rig.deck(1, DeckCommand::SetKeylock(keylock));
+    rig.deck(1, DeckCommand::SetTempoFader(fader));
+    rig.send(Command::SetMasterDeck(Some(0)));
+    rig.deck(0, DeckCommand::Play);
+    rig.deck(1, DeckCommand::Play);
+    rig.send(Command::Channel(0, ChannelCommand::SetFader(0.0)));
+    rig
+}
+
 #[test]
-fn key_sync_matches_the_master_key() {
+fn key_sync_shifts_to_the_nearest_compatible_key() {
     if !keylock::Stretcher::AVAILABLE {
         return;
     }
     let key = |tonic, mode| Some(MusicalKey::new(tonic, mode));
-    // (follower key, follower keylock, fader, expected shift)
+    // (follower key, follower keylock, fader, expected shift); master C (8B).
     let cases = [
-        (key(2, Mode::Major), true, 0.0f32, -2.0f64), // D → C
-        (key(9, Mode::Minor), true, 0.0, 0.0),        // A minor = relative of C
-        (key(7, Mode::Major), true, 0.0, 5.0),        // G → C: +5 (smallest)
-        // Without keylock the +6 % tempo raises the pitch ~1.01 st first.
-        (
-            key(2, Mode::Major),
-            false,
-            0.6,
-            -2.0 - 12.0 * 1.06f64.log2(),
-        ),
+        (key(7, Mode::Major), true, 0.0f32, 0.0f64),  // G (9B): already compatible
+        (key(4, Mode::Minor), true, 0.0, 0.0),        // Em (9A): compatible
+        (key(5, Mode::Major), true, 0.0, 0.0),        // F (7B): compatible
+        (key(2, Mode::Minor), true, 0.0, 0.0),        // Dm (7A): compatible
+        (key(9, Mode::Minor), true, 0.0, 0.0),        // Am (8A): relative
+        (key(2, Mode::Major), true, 0.0, -2.0),       // D (10B) → C
+        (key(1, Mode::Major), true, 0.0, -1.0),       // Db (3B) → C
+        (key(0, Mode::Minor), true, 0.0, 2.0),        // Cm (5A) → Dm (7A)
+        (key(6, Mode::Major), true, 0.0, 1.0),        // F# (2B) → G (9B)
+        // Without keylock the +6 % tempo raises the pitch ~1.01 st: D sounds
+        // as ~Eb (5B); +2 st makes it ~F (7B), compatible with C (8B).
+        (key(2, Mode::Major), false, 0.6, 2.0),
     ];
     for (k, keylock, fader, shift) in cases {
-        let mut rig = Rig::new(2);
-        rig.deck(0, DeckCommand::Load(sine_track(1, 20.0, 500.0, 0.5, 120.0)));
-        rig.deck(0, DeckCommand::SetTrackKey(key(0, Mode::Major)));
-        rig.deck(1, DeckCommand::Load(sine_track(2, 20.0, 500.0, 0.5, 120.0)));
-        rig.deck(1, DeckCommand::SetTrackKey(k));
-        rig.deck(1, DeckCommand::SetKeylock(keylock));
-        rig.deck(1, DeckCommand::SetTempoFader(fader));
-        rig.send(Command::SetMasterDeck(Some(0)));
-        rig.deck(0, DeckCommand::Play);
-        rig.deck(1, DeckCommand::Play);
+        let mut rig = key_sync_rig(k, keylock, fader);
         rig.deck(1, DeckCommand::SetKeySync(true));
-        rig.send(Command::Channel(0, ChannelCommand::SetFader(0.0)));
-        rig.render(150);
+        rig.render(400);
         let st = rig.state().decks[1];
         assert!(st.key_sync);
         assert!(
@@ -92,17 +103,58 @@ fn key_sync_matches_the_master_key() {
             "{k:?}: shift {}",
             st.key_shift
         );
-        // The audible pitch now sits on a key compatible with the master.
+        // The audible pitch moved by the shift (plus the tempo without keylock).
         let out = rig.render(300);
         let tempo_st = if keylock { 0.0 } else { 12.0 * 1.06f64.log2() };
         let want = semis(500.0, shift + tempo_st);
         let f = peak_freq(&out, want * 0.85, want * 1.15);
         assert!((f - want).abs() / want < 0.005, "{k:?}: {f} vs {want}");
+        // Turning key sync off ramps back to ±0.
+        rig.deck(1, DeckCommand::SetKeySync(false));
+        rig.render(400);
+        let st = rig.state().decks[1];
+        assert!(!st.key_sync);
+        assert_eq!(st.key_shift, 0.0, "{k:?}: off");
         // Setting a shift by hand ends key sync.
-        rig.deck(1, DeckCommand::SetKeyShift(0.0));
+        rig.deck(1, DeckCommand::SetKeySync(true));
+        rig.deck(1, DeckCommand::SetKeyShift(1.0));
         rig.render(1);
         assert!(!rig.state().decks[1].key_sync);
     }
+}
+
+#[test]
+fn key_sync_is_computed_once_and_reset_on_load() {
+    if !keylock::Stretcher::AVAILABLE {
+        return;
+    }
+    let key = |tonic, mode| Some(MusicalKey::new(tonic, mode));
+    // D, key sync on: −2.
+    let mut rig = key_sync_rig(key(2, Mode::Major), true, 0.0);
+    rig.deck(1, DeckCommand::SetKeySync(true));
+    rig.render(400);
+    assert_eq!(rig.state().decks[1].key_shift, -2.0);
+    // The master moves to G (9B): D shifted −2 is C (8B), compatible, so
+    // the shift stays.
+    rig.deck(0, DeckCommand::SetTrackKey(key(7, Mode::Major)));
+    rig.render(400);
+    assert_eq!(rig.state().decks[1].key_shift, -2.0);
+    // Follower tempo changes do not recompute while key sync stays on.
+    rig.deck(1, DeckCommand::SetTempoFader(0.3));
+    rig.render(100);
+    assert_eq!(rig.state().decks[1].key_shift, -2.0);
+    // Loading a new track ends key sync and resets its shift.
+    rig.deck(1, DeckCommand::Load(sine_track(3, 20.0, 500.0, 0.5, 120.0)));
+    rig.render(1);
+    let st = rig.state().decks[1];
+    assert!(!st.key_sync);
+    assert_eq!(st.key_shift, 0.0);
+
+    // A manual key shift survives loading another track.
+    rig.deck(1, DeckCommand::SetKeyShift(3.0));
+    rig.deck(1, DeckCommand::Load(sine_track(4, 20.0, 500.0, 0.5, 120.0)));
+    rig.render(1);
+    assert_eq!(rig.state().decks[1].key_shift, 3.0);
 }
 
 #[test]

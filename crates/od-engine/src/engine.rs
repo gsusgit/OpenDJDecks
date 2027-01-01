@@ -825,12 +825,16 @@ impl EngineProcessor {
         let pattern_clock = self.pattern_clock(master_info, bpf, n);
         self.run_pending_swap(&clock, n, matches!(master_info, Some((_, true))));
         self.run_pending_starts(&clock, n, matches!(master_info, Some((_, true))));
-        let master_key = self.master.and_then(|m| self.decks[m].key_pitch());
+        let master_reference = self
+            .master
+            .and_then(|m| self.decks[m].key_reference().map(|(k, o)| (m, k, o)));
+        let master_shift = self.master.map_or(0.0, |m| self.decks[m].key_shift_target());
         let target = master_info.map(|(beat, playing)| SyncTarget {
             bpm: self.master_bpm,
             beat,
             playing,
-            key: master_key,
+            master_key: master_reference,
+            master_shift,
         });
         // Per-channel FX clocks: the channel's own deck if it plays a track
         // with a grid, else the master clock.

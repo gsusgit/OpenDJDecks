@@ -1544,7 +1544,7 @@ component KioskDeck inherits Rectangle {
                 accessible-role: checkbox; accessible-checkable: true; accessible-checked: root.deck.key-sync;
                 accessible-id: "deck\{root.deck.deck}.key-sync";
                 size: root.key; width: root.tight ? self.min-width : 44px; label-size: root.legend; tracking: root.tracking; label: "KEY"; on: root.deck.key-sync; tone: Theme.w436;
-                tooltip: @tr("Key sync: match the key of the master deck");
+                tooltip: @tr("Key sync: shift to a compatible key (±2 st max)");
                 clicked => { root.key-sync(); }
             } }
             if !root.two-rows: VerticalLayout { alignment: center; Stepper {
@@ -1567,7 +1567,7 @@ component KioskDeck inherits Rectangle {
                 accessible-role: checkbox; accessible-checkable: true; accessible-checked: root.deck.key-sync;
                 accessible-id: "deck\{root.deck.deck}.key-sync";
                 size: root.key; width: root.tight ? self.min-width : 44px; label-size: root.legend; tracking: root.tracking; label: "KEY"; on: root.deck.key-sync; tone: Theme.w436;
-                tooltip: @tr("Key sync: match the key of the master deck");
+                tooltip: @tr("Key sync: shift to a compatible key (±2 st max)");
                 clicked => { root.key-sync(); }
             }
             Stepper {
@@ -1976,7 +1976,7 @@ export component DeckPanel inherits Rectangle {
                     accessible-role: checkbox; accessible-checkable: true; accessible-checked: root.deck.key-sync;
                     accessible-id: "deck\{root.deck.deck}.key-sync";
                     size: 24px; label: root.four ? "KEY" : "KEY SYNC"; on: root.deck.key-sync; tone: Theme.w436;
-                    tooltip: @tr("Key sync: match the key of the master deck");
+                    tooltip: @tr("Key sync: shift to a compatible key (±2 st max)");
                     command: "deck" + root.deck.deck + ".keysync";
                     clicked => { root.key-sync(); }
                 }

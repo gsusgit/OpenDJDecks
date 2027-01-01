@@ -154,7 +154,7 @@ Priority (gaps only): **P1** = an experienced DJ hits it in the first session an
 | Tempo fader, ranges ±6/8/10/16/WIDE, reset | DONE | `TempoRange`; the range key above CUE (and on compact decks) and the controller cycle ±6 / ±8 / ±10 / ±16 % / WIDE; the platter shows the range | 3 |  |
 | Master tempo / key lock (Rubber Band) | DONE | `od-engine/src/keylock`, UI toggle + controller | 4 |  |
 | Key shift (±semitones) | DONE | `decks.rs::key_shift`; ‹ ±0 › in the deck header (click resets), Key Shift pad mode, keyboard | 2 | P2 |
-| Key sync | DONE | `decks.rs::toggle_key_sync`; KEY SYNC in the deck header, keyboard and controller (`deck.key_sync` with LED); the track key reaches the engine on load | 1 | P2 |
+| Key sync | DONE | `decks.rs::toggle_key_sync`; KEY SYNC in the deck header, keyboard and controller (`deck.key_sync` with LED, MX2: SHIFT + KEYLOCK); the track key reaches the engine on load; shifts by at most ±2 semitones to a harmonically compatible key (same or adjacent Camelot number, any letter), ramped, computed once per change | 1 | P2 |
 | Beat sync + master deck | DONE | `SetSync`, `SetMasterDeck`; UI + controller | 1 |  |
 | Quantize | DONE | `Command::SetQuantize`; UI + controller | 1 |  |
 | Slip | DONE | `SetSlip`; UI + controller | 1 |  |
