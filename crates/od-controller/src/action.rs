@@ -36,6 +36,8 @@ pub enum ControlAction {
     SplitCue,
     /// Crossfader in use or not (off: every channel plays as THRU).
     CrossfaderToggle,
+    /// Tempo Blend on / off (crossfader glides tempo between A and B decks).
+    TempoBlendToggle,
     /// Crossfader curve by name (`constant_power`, `linear`, `cut`), or the
     /// next one when `None`.
     CrossfaderCurve(Option<String>),

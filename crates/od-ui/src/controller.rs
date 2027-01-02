@@ -497,6 +497,7 @@ pub(crate) fn handle_action(app: &App, action: ControlAction) {
         ControlAction::FxPanic => fx::panic(app),
         ControlAction::SplitCue => crate::mixer::toggle_split_cue(app),
         ControlAction::CrossfaderToggle => crate::mixer::toggle_crossfader(app),
+        ControlAction::TempoBlendToggle => crate::mixer::toggle_tempo_blend(app),
         ControlAction::CrossfaderCurve(c) => crate::mixer::set_crossfader_curve(app, c.as_deref()),
         ControlAction::MasterCue => {
             let on = engine::snapshot(app).map(|s| s.master_cue).unwrap_or(false);

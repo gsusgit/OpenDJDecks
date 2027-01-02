@@ -134,6 +134,10 @@ pub(crate) struct Deck {
     sync_mode: crate::command::SyncMode,
     /// Tempo factor imposed by sync while following a master.
     sync_tempo: Option<f64>,
+    /// Tempo factor imposed by Tempo Blend (separate from sync and fader).
+    blend_tempo: Option<f64>,
+    /// Seconds left of a Tempo Blend ramp back to the fader tempo.
+    blend_ramp_left: f64,
     sync_snap_pending: bool,
     phase_correction: f64,
     bend: f64,
@@ -327,6 +331,8 @@ impl Deck {
             sync: false,
             sync_mode: crate::command::SyncMode::Beat,
             sync_tempo: None,
+            blend_tempo: None,
+            blend_ramp_left: 0.0,
             sync_snap_pending: false,
             phase_correction: 0.0,
             bend: 0.0,
@@ -446,13 +452,28 @@ impl Deck {
         grid.beats.get(i).map(|b| b.bpm).filter(|b| *b > 0.0)
     }
 
-    fn fader_tempo(&self) -> f64 {
+    pub(crate) fn fader_tempo(&self) -> f64 {
         (1.0 + self.tempo_fader as f64 * self.tempo_range.fraction()).max(0.0)
     }
 
-    /// Tempo factor from fader or sync (without bends).
+    /// Base BPM (track BPM × pitch fader), ignoring sync and Tempo Blend.
+    pub(crate) fn base_bpm(&self) -> Option<f64> {
+        self.track_bpm().map(|b| b * self.fader_tempo())
+    }
+
+    /// Requests a beat-phase snap on the next block (used when Tempo Blend
+    /// auto-starts a deck on a downbeat).
+    pub(crate) fn request_sync_snap(&mut self) {
+        if self.sync_mode == crate::command::SyncMode::Beat {
+            self.sync_snap_pending = true;
+        }
+    }
+
+    /// Tempo factor from Tempo Blend, sync or fader (without bends).
     pub fn tempo(&self) -> f64 {
-        self.sync_tempo.unwrap_or_else(|| self.fader_tempo())
+        self.blend_tempo
+            .or(self.sync_tempo)
+            .unwrap_or_else(|| self.fader_tempo())
     }
 
     /// Effective BPM (track BPM × tempo), if the track has a grid.
@@ -1076,6 +1097,8 @@ impl Deck {
             DeckCommand::Pause => {
                 self.stop_spin_out();
                 self.playing = false;
+                self.blend_tempo = None;
+                self.blend_ramp_left = 0.0;
                 self.cue_preview = false;
                 self.hot_preview = None;
                 self.pending_jump = None;
@@ -1086,6 +1109,8 @@ impl Deck {
                 self.stop_spin_out();
                 if self.playing && !self.cue_preview && self.hot_preview.is_none() {
                     self.playing = false;
+                    self.blend_tempo = None;
+                    self.blend_ramp_left = 0.0;
                     self.pending_jump = None;
                     self.pending_reverse = None;
                     self.cancel_smooth();
@@ -1499,6 +1524,8 @@ impl Deck {
         self.cancel_smooth();
         self.kl_active = false;
         self.sync_tempo = None;
+        self.blend_tempo = None;
+        self.blend_ramp_left = 0.0;
         // A new track (or none): key sync ends and the shift it applied goes
         // back to ±0. A manual key shift is kept, as before.
         if self.key_sync {
@@ -1537,6 +1564,8 @@ impl Deck {
             if self.playing && !self.cue_preview {
                 // Back cue.
                 self.playing = false;
+                self.blend_tempo = None;
+                self.blend_ramp_left = 0.0;
                 self.hot_preview = None;
                 self.pending_jump = None;
                 let c = self.cue_point;
@@ -2078,6 +2107,11 @@ impl Deck {
         if !self.key_sync || is_master || self.track.is_none() {
             return;
         }
+        // Keylock off mid-blend: do not recompute key sync from gliding tempo
+        // so it never introduces semitone jumps mid-transition.
+        if !self.keylock && self.blend_tempo.is_some() {
+            return;
+        }
         let Some(t) = sync else {
             return;
         };
@@ -2152,8 +2186,14 @@ impl Deck {
 
     // ----- per-block processing -----------------------------------------
 
-    /// Updates sync tempo/phase correction and computes the block's speed.
-    pub fn prepare(&mut self, frames: usize, sync: Option<SyncTarget>, is_master: bool) {
+    /// Updates sync/blend tempo, phase correction and computes the block's speed.
+    pub fn prepare(
+        &mut self,
+        frames: usize,
+        sync: Option<SyncTarget>,
+        is_master: bool,
+        blend_bpm: Option<f64>,
+    ) {
         let block_s = frames as f64 / self.sr;
         if let Some(left) = self.censor_left {
             let left = left - block_s;
@@ -2183,54 +2223,142 @@ impl Deck {
         self.advance_key_shift_ramp(frames);
 
         self.phase_correction = 0.0;
-        if self.sync && !is_master && self.track.is_some() {
-            if let (Some(t), Some(my_bpm)) = (sync, self.track_bpm()) {
-                // Choose half/double tempo multiples so the ratio stays near 1.
-                let mut k = 1.0;
-                let mut ratio = t.bpm / my_bpm;
+        let was_blending = self.blend_tempo.is_some() && self.blend_ramp_left == 0.0;
+        if let Some(target_bpm) = blend_bpm
+            && self.track.is_some()
+            && self.playing
+        {
+            if let Some(my_bpm) = self.track_bpm() {
+                let mut ratio = target_bpm / my_bpm;
                 if ratio > 1.5 {
-                    k = 0.5;
                     ratio *= 0.5;
                 } else if ratio < 0.75 {
-                    k = 2.0;
                     ratio *= 2.0;
                 }
-                self.sync_tempo = Some(ratio);
-                let bending = self.bend != 0.0 || self.jog_bend != 0.0 || self.jog_touched;
-                if t.playing
-                    && self.playing
-                    && self.sync_mode == crate::command::SyncMode::Beat
-                    && !bending
-                    && !self.reverse
-                    && let Some(my_beat) = self.beat_at(self.pos)
+                self.blend_tempo = Some(ratio);
+                self.blend_ramp_left = 0.0;
+                if !is_master
+                    && let Some(t) = sync
                 {
-                    let target_phase = (t.beat * k).rem_euclid(1.0);
-                    let my_phase = my_beat.rem_euclid(1.0);
-                    let mut err = target_phase - my_phase;
-                    if err >= 0.5 {
-                        err -= 1.0;
-                    } else if err < -0.5 {
-                        err += 1.0;
+                    if !was_blending && self.sync_mode == crate::command::SyncMode::Beat {
+                        self.sync_snap_pending = true;
                     }
-                    let period = self.beat_len_frames();
-                    let err_frames = err * period;
-                    if self.sync_snap_pending {
-                        let target = self.pos + err_frames;
-                        self.jump_to(target.max(0.0));
-                        self.sync_snap_pending = false;
-                    } else if err_frames.abs() > 0.5 {
-                        // Remove the error over ~50 ms.
-                        let c = err_frames / (self.sr * 0.05) / ratio;
-                        self.phase_correction =
-                            c.clamp(-MAX_PHASE_CORRECTION, MAX_PHASE_CORRECTION);
+                    let k = {
+                        let r = t.bpm / my_bpm;
+                        if r > 1.5 {
+                            0.5
+                        } else if r < 0.75 {
+                            2.0
+                        } else {
+                            1.0
+                        }
+                    };
+                    let bending = self.bend != 0.0 || self.jog_bend != 0.0 || self.jog_touched;
+                    if t.playing
+                        && self.playing
+                        && self.sync_mode == crate::command::SyncMode::Beat
+                        && !bending
+                        && !self.reverse
+                        && let Some(my_beat) = self.beat_at(self.pos)
+                    {
+                        let target_phase = (t.beat * k).rem_euclid(1.0);
+                        let my_phase = my_beat.rem_euclid(1.0);
+                        let mut err = target_phase - my_phase;
+                        if err >= 0.5 {
+                            err -= 1.0;
+                        } else if err < -0.5 {
+                            err += 1.0;
+                        }
+                        let period = self.beat_len_frames();
+                        let err_frames = err * period;
+                        if self.sync_snap_pending {
+                            let target = self.pos + err_frames;
+                            self.jump_to(target.max(0.0));
+                            self.sync_snap_pending = false;
+                        } else if err_frames.abs() > 0.5 {
+                            // Remove the error over ~50 ms.
+                            let c = err_frames / (self.sr * 0.05) / ratio;
+                            self.phase_correction =
+                                c.clamp(-MAX_PHASE_CORRECTION, MAX_PHASE_CORRECTION);
+                        }
                     }
                 }
             }
-        } else if let Some(t) = self.sync_tempo.take() {
-            // Became master (or lost the master): keep the synced tempo by
-            // moving the virtual fader there.
-            let r = self.tempo_range.fraction();
-            self.tempo_fader = (((t - 1.0) / r) as f32).clamp(-1.0, 1.0);
+        } else {
+            if self.sync && !is_master && self.track.is_some() {
+                if let (Some(t), Some(my_bpm)) = (sync, self.track_bpm()) {
+                    // Choose half/double tempo multiples so the ratio stays near 1.
+                    let mut k = 1.0;
+                    let mut ratio = t.bpm / my_bpm;
+                    if ratio > 1.5 {
+                        k = 0.5;
+                        ratio *= 0.5;
+                    } else if ratio < 0.75 {
+                        k = 2.0;
+                        ratio *= 2.0;
+                    }
+                    self.sync_tempo = Some(ratio);
+                    let bending = self.bend != 0.0 || self.jog_bend != 0.0 || self.jog_touched;
+                    if t.playing
+                        && self.playing
+                        && self.sync_mode == crate::command::SyncMode::Beat
+                        && !bending
+                        && !self.reverse
+                        && let Some(my_beat) = self.beat_at(self.pos)
+                    {
+                        let target_phase = (t.beat * k).rem_euclid(1.0);
+                        let my_phase = my_beat.rem_euclid(1.0);
+                        let mut err = target_phase - my_phase;
+                        if err >= 0.5 {
+                            err -= 1.0;
+                        } else if err < -0.5 {
+                            err += 1.0;
+                        }
+                        let period = self.beat_len_frames();
+                        let err_frames = err * period;
+                        if self.sync_snap_pending {
+                            let target = self.pos + err_frames;
+                            self.jump_to(target.max(0.0));
+                            self.sync_snap_pending = false;
+                        } else if err_frames.abs() > 0.5 {
+                            // Remove the error over ~50 ms.
+                            let c = err_frames / (self.sr * 0.05) / ratio;
+                            self.phase_correction =
+                                c.clamp(-MAX_PHASE_CORRECTION, MAX_PHASE_CORRECTION);
+                        }
+                    }
+                }
+            } else if let Some(t) = self.sync_tempo.take() {
+                // Became master (or lost the master): keep the synced tempo by
+                // moving the virtual fader there.
+                let r = self.tempo_range.fraction();
+                self.tempo_fader = (((t - 1.0) / r) as f32).clamp(-1.0, 1.0);
+            }
+
+            if let Some(cur) = self.blend_tempo {
+                if !self.playing || self.track.is_none() {
+                    self.blend_tempo = None;
+                    self.blend_ramp_left = 0.0;
+                } else {
+                    const BLEND_RAMP_S: f64 = 0.1;
+                    if self.blend_ramp_left <= 0.0 {
+                        self.blend_ramp_left = BLEND_RAMP_S;
+                    }
+                    let target = if self.sync && !is_master {
+                        self.sync_tempo.unwrap_or_else(|| self.fader_tempo())
+                    } else {
+                        self.fader_tempo()
+                    };
+                    if block_s >= self.blend_ramp_left || (cur - target).abs() < 1e-5 {
+                        self.blend_tempo = None;
+                        self.blend_ramp_left = 0.0;
+                    } else {
+                        let frac = block_s / self.blend_ramp_left;
+                        self.blend_tempo = Some(cur + (target - cur) * frac);
+                        self.blend_ramp_left -= block_s;
+                    }
+                }
+            }
         }
 
         // A spinning-out platter hands back once it nears the play speed

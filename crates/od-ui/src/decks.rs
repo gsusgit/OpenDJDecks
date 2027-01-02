@@ -1154,6 +1154,12 @@ pub(crate) fn receive_prepared(app: &App) {
         let restore = app.decks.borrow_mut().restore[deck].take_if(|r| Some(r.track) == on_deck);
         if let Some(r) = restore {
             crate::restore::apply_deck(app, deck, &r);
+        } else if play_from.is_none()
+            && deck != PREVIEW_DECK
+            && engine::snapshot(app).is_some_and(|s| s.tempo_blend)
+            && let Some(secs) = tempo_blend_entry_point(app, deck)
+        {
+            engine::deck_cmd(app, deck, DeckCommand::Seek { seconds: secs });
         }
         engine::show_message(app);
         if warn {
@@ -1167,6 +1173,25 @@ pub(crate) fn receive_prepared(app: &App) {
 /// [66] Where the parts of the track on `deck` come from: the DJ's own
 /// files (said on the status line with their folder), or why they were not
 /// used.
+/// Entry point when loading a track with Tempo Blend active:
+/// stored MIX IN point (Mix Preview) > start of the Intro phrase > first beat of the grid.
+fn tempo_blend_entry_point(app: &App, deck: usize) -> Option<f64> {
+    let d = app.decks.borrow();
+    let meta = d.loaded(deck)?;
+    if let Some(t) = crate::mix_preview::load(&app.state.borrow().lib, meta.id).mix_in {
+        return Some(t);
+    }
+    if let Some(intro) = meta
+        .phrases
+        .iter()
+        .find(|p| p.kind == od_core::PhraseKind::Intro)
+        && let Some(t) = meta.grid.time_of_beat(intro.start_beat as f64)
+    {
+        return Some(t);
+    }
+    meta.grid.beats.first().map(|b| b.time)
+}
+
 fn note_own_stems(app: &App, deck: usize, own: Option<&Result<PathBuf, String>>) {
     let title = app
         .decks

@@ -4298,3 +4298,14 @@ msgstr ""
 msgctxt "PreparePlayer"
 msgid "Track gain 0.5 dB higher (stored with the track)"
 msgstr ""
+
+#: ui/perform.slint
+msgctxt "GlobalBar"
+msgid "Tempo Blend: moving the crossfader glides the tempo between the A and B decks while keeping beats in phase"
+msgstr ""
+
+msgid "Tempo Blend on"
+msgstr ""
+
+msgid "Tempo Blend off"
+msgstr ""

@@ -230,6 +230,7 @@ pub(crate) fn project(app: &App, state: &EngineState) {
     auto_fader(app, state);
     let ui = &app.ui;
     let g = ui.global::<crate::MixerParts>();
+    g.set_tempo_blend(state.tempo_blend);
     let (a, b) = swap_pair(state, count);
     let pair = format!("{}/{}", a + 1, b + 1);
     if g.get_swap_pair() != pair.as_str() {
@@ -428,6 +429,19 @@ pub(crate) fn toggle_crossfader(app: &App) {
     });
 }
 
+/// Tempo Blend on / off (crossfader glides tempo between A and B decks).
+pub(crate) fn toggle_tempo_blend(app: &App) {
+    engine::ensure_engine(app);
+    let on = !engine::snapshot(app).is_some_and(|s| s.tempo_blend);
+    engine::send(app, Command::Mixer(MixerCommand::SetTempoBlend(on)));
+    app.ui.global::<crate::MixerParts>().set_tempo_blend(on);
+    app.status(if on {
+        od_i18n::tr("Tempo Blend on")
+    } else {
+        od_i18n::tr("Tempo Blend off")
+    });
+}
+
 /// The spoken name of a crossfader curve setting.
 pub(crate) fn curve_name(curve: &str) -> String {
     match curve {
@@ -579,6 +593,8 @@ pub(crate) fn wire(app: &Rc<App>) {
         .on_toggle_auto_fader(handler!(app, |a| toggle_auto_fader(&a)));
     ui.global::<crate::MixerParts>()
         .on_toggle_xf(handler!(app, |a| toggle_crossfader(&a)));
+    ui.global::<crate::MixerParts>()
+        .on_toggle_tempo_blend(handler!(app, |a| toggle_tempo_blend(&a)));
     ui.global::<crate::MixerParts>()
         .on_toggle(handler!(app, |a, c: i32| toggle_parts(
             &a,

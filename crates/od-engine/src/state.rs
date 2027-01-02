@@ -346,6 +346,8 @@ pub struct EngineState {
     pub split_cue: bool,
     /// The crossfader is in use ([`crate::MixerCommand::SetCrossfaderOn`]).
     pub crossfader_on: bool,
+    /// Tempo Blend active (crossfader glides tempo between A and B decks).
+    pub tempo_blend: bool,
     /// External mixer mode ([`crate::MixerCommand::SetExternalMixer`]).
     pub external_mixer: bool,
     pub quantize: bool,
@@ -400,6 +402,7 @@ impl Default for EngineState {
             master_cue: false,
             split_cue: false,
             crossfader_on: true,
+            tempo_blend: false,
             external_mixer: false,
             quantize: true,
             master_deck: None,
