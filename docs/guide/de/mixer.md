@@ -50,6 +50,8 @@ Unter dem Mixer blendet der Crossfader zwischen seinen Seiten. Die kleinen Taste
 
 **XF** über AUTO nimmt den Crossfader aus dem Spiel: Solange die Taste dunkel ist, spielt jeder Kanal, egal wo der Crossfader steht, als wäre jedes Deck durchgelegt. Ein erneuter Druck nimmt den Crossfader wieder in Betrieb; eine Controller-Taste schafft es mit `crossfader_toggle`.
 
+**BLEND** rechts neben der Crossfader-Kurve schaltet **Tempo Blend** ein: Der Crossfader zieht das Tempo linear zwischen Deck A und Deck B und hält die Beats in Phase (mit 4 % Totzone an beiden Enden, sauberer Master-Übergabe und automatischem, taktsynchronem Start, wenn das Ziel-Deck steht). Am MX2 schaltet **SHIFT + SYNC** um; eine Controller-Taste kann `tempo_blend` belegen.
+
 Die Taste rechts neben der Seite B zeigt die **Crossfader-Kurve** als kleine Zeichnung: zwei Bögen für konstante Leistung (weiche Übergänge), zwei gerade Linien für linear und zwei steile Ecken für Cut (Scratchen: beide Seiten voll bis auf die letzten Prozent). Ein Klick schaltet zur nächsten Kurve. Es ist dieselbe Einstellung wie die **Crossfader-Kurve** in **Einstellungen › Controller › Mixer**, wo auch die **Kanalfader-Kurve** (linear, weich, steil) liegt; eine Controller-Taste schafft es mit `crossfader_curve`. In schmalen Fenstern unter 1000 px bleibt die Kurve den Einstellungen überlassen.
 
 **CUT IN** an einem Deck (siehe [Perform](perform-basics.md#reverse-und-cut-in)) lässt einen Kanal durch, als stünde der Crossfader auf seiner Seite offen, solange du die Taste hältst.

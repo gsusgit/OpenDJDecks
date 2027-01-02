@@ -83,6 +83,28 @@ fn play_cue_and_sync_per_deck() {
 }
 
 #[test]
+fn shift_sync_toggles_tempo_blend_on_both_decks() {
+    let mut s = mx2();
+    assert!(s.handle_hid_report(&buttons(&[])).actions.is_empty());
+    for (dk, shift, sync) in [
+        (1u8, (0x02usize, 0x10u8), (0x02usize, 0x20u8)),
+        (2u8, (0x06usize, 0x04u8), (0x06usize, 0x08u8)),
+    ] {
+        let a = s.handle_hid_report(&buttons(&[sync])).actions;
+        assert_eq!(a, vec![deck(dk, DeckAction::Sync)], "deck {dk} plain sync");
+        assert!(s.handle_hid_report(&buttons(&[])).actions.is_empty());
+        s.handle_hid_report(&buttons(&[shift]));
+        let a = s.handle_hid_report(&buttons(&[shift, sync])).actions;
+        assert_eq!(a, vec![ControlAction::TempoBlendToggle], "deck {dk} shift+sync");
+        s.handle_hid_report(&buttons(&[shift]));
+        s.handle_hid_report(&buttons(&[]));
+        let a = s.handle_hid_report(&buttons(&[sync])).actions;
+        assert_eq!(a, vec![deck(dk, DeckAction::Sync)], "deck {dk} plain sync after shift");
+        assert!(s.handle_hid_report(&buttons(&[])).actions.is_empty());
+    }
+}
+
+#[test]
 fn a_button_held_while_connecting_is_no_press() {
     let mut s = mx2();
     assert!(

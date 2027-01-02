@@ -100,7 +100,17 @@ report = 0x01
 byte = 0x02
 mask = 0x20
 deck = 1
+shift = false
 action = "deck.sync"
+
+[[hid_input]]
+name = "Tempo Blend"
+report = 0x01
+byte = 0x02
+mask = 0x20
+deck = 1
+shift = true
+action = "tempo_blend"
 
 [[hid_input]]
 name = "Master"
@@ -564,7 +574,17 @@ report = 0x01
 byte = 0x06
 mask = 0x08
 deck = 2
+shift = false
 action = "deck.sync"
+
+[[hid_input]]
+name = "Tempo Blend"
+report = 0x01
+byte = 0x06
+mask = 0x08
+deck = 2
+shift = true
+action = "tempo_blend"
 
 [[hid_input]]
 name = "Master"

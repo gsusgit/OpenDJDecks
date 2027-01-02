@@ -50,6 +50,8 @@ Below the mixer, the crossfader blends between its sides. The small **1** / **2*
 
 **XF** above AUTO takes the crossfader out of use: while it is dark, every channel plays wherever the crossfader stands, as if each deck were put straight through. Press it again to use the crossfader; a controller button can do it with `crossfader_toggle`.
 
+**BLEND** right of the crossfader curve turns on **Tempo Blend**: moving the crossfader glides the tempo linearly between the A and B decks while keeping beats in phase (with a 4% dead zone at each end, clean master handover, and automatic quantized start on the next bar when the incoming deck is stopped). On the MX2, **SHIFT + SYNC** toggles it; a controller button can map `tempo_blend`.
+
 The key right of the B side shows the **crossfader curve** as a small drawing: two arcs for constant power (smooth blends), two straight lines for linear, and two steep corners for cut (scratching: both sides full until the last few percent). Click it to step to the next curve. It is the same setting as the **Crossfader curve** in **Preferences › Controller › Mixer**, where the **Channel fader curve** (linear, smooth, sharp) also lives; a controller button can do it with `crossfader_curve`.
 
 **CUT IN** on a deck (see [Perform](perform-basics.md#reverse-and-cut-in)) lets a channel through as if the crossfader were open on its side, for as long as you hold it.

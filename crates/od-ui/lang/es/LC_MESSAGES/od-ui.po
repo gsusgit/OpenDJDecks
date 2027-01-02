@@ -4272,6 +4272,17 @@ msgid ""
 "stands"
 msgstr "Crossfader on o off: off, cada canal suena esté donde esté el crossfader"
 
+#: ui/perform.slint
+msgctxt "GlobalBar"
+msgid "Tempo Blend: moving the crossfader glides the tempo between the A and B decks while keeping beats in phase"
+msgstr "Tempo Blend: mover el crossfader desliza el tempo entre los decks A y B manteniendo los beats en fase"
+
+msgid "Tempo Blend on"
+msgstr "Tempo Blend activado"
+
+msgid "Tempo Blend off"
+msgstr "Tempo Blend desactivado"
+
 msgctxt "AppWindow"
 msgid "Sub Browser"
 msgstr "Sub Browser"

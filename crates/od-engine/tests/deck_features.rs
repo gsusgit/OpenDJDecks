@@ -930,3 +930,245 @@ fn loading_a_track_leaves_the_playing_deck_as_master() {
     rig.render(4);
     assert_eq!(rig.state().master_deck, Some(0));
 }
+
+// ----- Tempo Blend -------------------------------------------------------
+
+fn blend_rig(bpm_a: f64, bpm_b: f64) -> Rig {
+    let mut rig = Rig::new(2);
+    rig.deck(0, DeckCommand::Load(sine_track(1, 30.0, 400.0, 0.3, bpm_a)));
+    rig.deck(1, DeckCommand::Load(sine_track(2, 30.0, 500.0, 0.3, bpm_b)));
+    rig.send(Command::Channel(0, ChannelCommand::SetCrossfaderAssign(XfAssign::A)));
+    rig.send(Command::Channel(1, ChannelCommand::SetCrossfaderAssign(XfAssign::B)));
+    rig
+}
+
+#[test]
+fn tempo_blend_linear_interp_dead_zones_and_fader_untouched() {
+    let mut rig = blend_rig(120.0, 140.0);
+    rig.send(Command::Mixer(MixerCommand::SetCrossfader(-1.0)));
+    rig.deck(0, DeckCommand::Play);
+    rig.deck(1, DeckCommand::Play);
+    rig.send(Command::Mixer(MixerCommand::SetTempoBlend(true)));
+    rig.render(60);
+
+    // Dead zone at A end (u = 0.035 <= 0.04): exact A BPM, fader untouched.
+    rig.send(Command::Mixer(MixerCommand::SetCrossfader(-0.93)));
+    rig.render(60);
+    let st = rig.state();
+    assert!((st.decks[0].bpm - 120.0).abs() < 0.05, "A dead zone: {}", st.decks[0].bpm);
+    assert!((st.decks[1].bpm - 120.0).abs() < 0.05, "B at A dead zone: {}", st.decks[1].bpm);
+    assert_eq!(st.decks[0].tempo_fader, 0.0);
+    assert_eq!(st.decks[1].tempo_fader, 0.0);
+    assert!(st.tempo_blend);
+
+    // Midpoint (u = 0.5, t = 0.5): 130.0 BPM.
+    rig.send(Command::Mixer(MixerCommand::SetCrossfader(0.0)));
+    rig.render(80);
+    let st = rig.state();
+    assert!((st.decks[0].bpm - 130.0).abs() < 0.05, "A mid: {}", st.decks[0].bpm);
+    assert!((st.decks[1].bpm - 130.0).abs() < 0.05, "B mid: {}", st.decks[1].bpm);
+    assert_eq!(st.decks[0].tempo_fader, 0.0);
+    assert_eq!(st.decks[1].tempo_fader, 0.0);
+
+    // Dead zone at B end (u = 0.97 >= 0.96): exact B BPM and master handover to B.
+    rig.send(Command::Mixer(MixerCommand::SetCrossfader(0.94)));
+    rig.render(80);
+    let st = rig.state();
+    assert!((st.decks[0].bpm - 140.0).abs() < 0.05, "A at B dead zone: {}", st.decks[0].bpm);
+    assert!((st.decks[1].bpm - 140.0).abs() < 0.05, "B dead zone: {}", st.decks[1].bpm);
+    assert_eq!(st.master_deck, Some(1), "master hands over cleanly to B");
+    assert_eq!(st.decks[0].tempo_fader, 0.0);
+    assert_eq!(st.decks[1].tempo_fader, 0.0);
+}
+
+#[test]
+fn tempo_blend_phase_lock() {
+    let mut rig = blend_rig(120.0, 130.0);
+    rig.send(Command::Mixer(MixerCommand::SetCrossfader(-1.0)));
+    rig.deck(0, DeckCommand::Play);
+    rig.render(35); // offset deck 0 by ~0.2 beats
+    rig.deck(1, DeckCommand::Play);
+    rig.send(Command::Mixer(MixerCommand::SetTempoBlend(true)));
+    rig.send(Command::Mixer(MixerCommand::SetCrossfader(0.0)));
+    rig.render(80);
+    let st = rig.state();
+    let p0 = st.decks[0].beat.rem_euclid(1.0);
+    let p1 = st.decks[1].beat.rem_euclid(1.0);
+    let mut err = (p0 - p1).abs();
+    if err > 0.5 {
+        err = 1.0 - err;
+    }
+    assert!(err < 0.05, "phase locked during blend: err={err:.4}");
+}
+
+#[test]
+fn tempo_blend_half_double_alignment() {
+    let mut rig = blend_rig(70.0, 150.0);
+    rig.send(Command::Mixer(MixerCommand::SetCrossfader(0.0)));
+    rig.deck(0, DeckCommand::Play);
+    rig.deck(1, DeckCommand::Play);
+    rig.send(Command::Mixer(MixerCommand::SetTempoBlend(true)));
+    rig.render(80);
+    let st = rig.state();
+    // 150 aligns to 75 relative to 70 -> midpoint 72.5 (A) and 145.0 (B).
+    assert!((st.decks[0].bpm - 72.5).abs() < 0.05, "A half/double: {}", st.decks[0].bpm);
+    assert!((st.decks[1].bpm - 145.0).abs() < 0.05, "B half/double: {}", st.decks[1].bpm);
+}
+
+#[test]
+fn tempo_blend_idle_cases() {
+    // 1. Crossfader off -> armed, idle.
+    let mut rig = blend_rig(120.0, 140.0);
+    rig.send(Command::Mixer(MixerCommand::SetCrossfader(0.0)));
+    rig.send(Command::Mixer(MixerCommand::SetCrossfaderOn(false)));
+    rig.send(Command::Mixer(MixerCommand::SetTempoBlend(true)));
+    rig.deck(0, DeckCommand::Play);
+    rig.deck(1, DeckCommand::Play);
+    rig.render(40);
+    let st = rig.state();
+    assert!((st.decks[0].bpm - 120.0).abs() < 0.05);
+    assert!((st.decks[1].bpm - 140.0).abs() < 0.05);
+
+    // 2. Deck B has no beatgrid -> idle.
+    let mut rig = Rig::new(2);
+    rig.deck(0, DeckCommand::Load(sine_track(1, 30.0, 400.0, 0.3, 120.0)));
+    let no_grid = TrackData::new(
+        TrackId(2),
+        DecodedAudio {
+            samples: vec![0.0; SR as usize * 10 * 2],
+            sample_rate: SR,
+            channels: 2,
+        },
+        SR,
+        Beatgrid::default(),
+        &[],
+        0.0,
+    );
+    rig.deck(1, DeckCommand::Load(no_grid));
+    rig.send(Command::Channel(0, ChannelCommand::SetCrossfaderAssign(XfAssign::A)));
+    rig.send(Command::Channel(1, ChannelCommand::SetCrossfaderAssign(XfAssign::B)));
+    rig.send(Command::Mixer(MixerCommand::SetCrossfader(0.0)));
+    rig.send(Command::Mixer(MixerCommand::SetTempoBlend(true)));
+    rig.deck(0, DeckCommand::Play);
+    rig.deck(1, DeckCommand::Play);
+    rig.render(40);
+    assert!((rig.state().decks[0].bpm - 120.0).abs() < 0.05);
+}
+
+#[test]
+fn tempo_blend_four_decks_and_thru() {
+    let mut rig = Rig::new(4);
+    rig.deck(0, DeckCommand::Load(sine_track(1, 30.0, 300.0, 0.2, 110.0)));
+    rig.deck(1, DeckCommand::Load(sine_track(2, 30.0, 400.0, 0.2, 130.0)));
+    rig.deck(2, DeckCommand::Load(sine_track(3, 30.0, 500.0, 0.2, 120.0)));
+    rig.deck(3, DeckCommand::Load(sine_track(4, 30.0, 600.0, 0.2, 100.0)));
+    rig.send(Command::Channel(0, ChannelCommand::SetCrossfaderAssign(XfAssign::A)));
+    rig.send(Command::Channel(2, ChannelCommand::SetCrossfaderAssign(XfAssign::A)));
+    rig.send(Command::Channel(1, ChannelCommand::SetCrossfaderAssign(XfAssign::B)));
+    rig.send(Command::Channel(3, ChannelCommand::SetCrossfaderAssign(XfAssign::Thru)));
+    // Deck 0 fader down, Deck 2 fader up -> main on A is Deck 2 (120 BPM).
+    rig.send(Command::Channel(0, ChannelCommand::SetFader(0.0)));
+    rig.send(Command::Channel(2, ChannelCommand::SetFader(1.0)));
+    rig.send(Command::Channel(1, ChannelCommand::SetFader(1.0)));
+    rig.send(Command::Channel(3, ChannelCommand::SetFader(1.0)));
+    rig.send(Command::SetMasterDeck(Some(1))); // B is master, so A picks by fader > 0
+    for d in 0..4 {
+        rig.deck(d, DeckCommand::Play);
+    }
+    rig.send(Command::Mixer(MixerCommand::SetCrossfader(0.0)));
+    rig.send(Command::Mixer(MixerCommand::SetTempoBlend(true)));
+    rig.render(80);
+    let st = rig.state();
+    assert!((st.decks[2].bpm - 125.0).abs() < 0.05, "main A (deck 2): {}", st.decks[2].bpm);
+    assert!((st.decks[1].bpm - 125.0).abs() < 0.05, "main B (deck 1): {}", st.decks[1].bpm);
+    assert!((st.decks[0].bpm - 110.0).abs() < 0.05, "non-main A (deck 0): {}", st.decks[0].bpm);
+    assert!((st.decks[3].bpm - 100.0).abs() < 0.05, "thru deck 3 untouched: {}", st.decks[3].bpm);
+
+    // Manually synced Thru deck follows blended master via SyncTarget.
+    rig.deck(3, DeckCommand::SetSync(true));
+    rig.render(40);
+    assert!(
+        (rig.state().decks[3].bpm - 125.0).abs() < 0.1,
+        "synced thru deck follows blended master: {}",
+        rig.state().decks[3].bpm
+    );
+}
+
+#[test]
+fn tempo_blend_ramp_off_mid_blend() {
+    let mut rig = blend_rig(120.0, 140.0);
+    rig.send(Command::Mixer(MixerCommand::SetCrossfader(0.0)));
+    rig.deck(0, DeckCommand::Play);
+    rig.deck(1, DeckCommand::Play);
+    rig.send(Command::Mixer(MixerCommand::SetTempoBlend(true)));
+    rig.render(80);
+    assert!((rig.state().decks[0].bpm - 130.0).abs() < 0.05);
+
+    // Turn off mid-mix: ramps back over ~100 ms instead of jumping in 1 block.
+    rig.send(Command::Mixer(MixerCommand::SetTempoBlend(false)));
+    rig.render(10); // ~27 ms
+    let mid_bpm = rig.state().decks[0].bpm;
+    assert!(
+        mid_bpm > 121.0 && mid_bpm < 129.0,
+        "ramping back smoothly at ~27 ms: {mid_bpm}"
+    );
+    rig.render(60); // > 100 ms total
+    let st = rig.state();
+    assert!((st.decks[0].bpm - 120.0).abs() < 0.05, "A back at 120: {}", st.decks[0].bpm);
+    assert!((st.decks[1].bpm - 140.0).abs() < 0.05, "B back at 140: {}", st.decks[1].bpm);
+}
+
+#[test]
+fn tempo_blend_pitch_fader_mid_blend() {
+    let mut rig = blend_rig(120.0, 130.0);
+    rig.send(Command::Mixer(MixerCommand::SetCrossfader(0.0)));
+    rig.deck(0, DeckCommand::SetTempoRange(TempoRange::Eight));
+    rig.deck(0, DeckCommand::Play);
+    rig.deck(1, DeckCommand::Play);
+    rig.send(Command::Mixer(MixerCommand::SetTempoBlend(true)));
+    rig.render(80);
+    assert!((rig.state().decks[0].bpm - 125.0).abs() < 0.05);
+
+    // Move deck 0 pitch fader to +4% (base_bpm = 124.8) -> target = (124.8 + 130.0) / 2 = 127.4.
+    rig.deck(0, DeckCommand::SetTempoFader(0.5));
+    rig.render(80);
+    let st = rig.state();
+    assert!((st.decks[0].bpm - 127.4).abs() < 0.05, "A re-targeted: {}", st.decks[0].bpm);
+    assert!((st.decks[1].bpm - 127.4).abs() < 0.05, "B re-targeted: {}", st.decks[1].bpm);
+}
+
+#[test]
+fn tempo_blend_auto_start_quantized_on_next_bar() {
+    let mut rig = blend_rig(120.0, 130.0);
+    rig.send(Command::Mixer(MixerCommand::SetCrossfader(-1.0)));
+    rig.deck(0, DeckCommand::Play);
+    rig.send(Command::Mixer(MixerCommand::SetTempoBlend(true)));
+    // Advance deck 0 into bar 1 (around beat 0.5) with crossfader in A dead zone.
+    rig.render(100);
+    assert!(rig.state().decks[0].playing);
+    assert!(!rig.state().decks[1].playing);
+
+    // Move crossfader out of A dead zone: deck 1 queues for the next bar (downbeat).
+    rig.send(Command::Mixer(MixerCommand::SetCrossfader(-0.5)));
+    rig.render(2);
+    let st = rig.state();
+    assert!(
+        !st.decks[1].playing,
+        "stopped destination waits for the next bar instead of starting mid-bar"
+    );
+    assert!(
+        st.decks[1].start_on_beat.is_some(),
+        "destination has a quantized start_on_beat queued"
+    );
+
+    // Render past the next downbeat (~2 s at 120 BPM = 750 blocks of 128 @ 48 kHz).
+    rig.render(800);
+    let st = rig.state();
+    assert!(st.decks[1].playing, "destination started automatically on next bar");
+    assert!(
+        (st.decks[0].bpm - st.decks[1].bpm).abs() < 0.1,
+        "both decks blending together: {} vs {}",
+        st.decks[0].bpm,
+        st.decks[1].bpm
+    );
+}

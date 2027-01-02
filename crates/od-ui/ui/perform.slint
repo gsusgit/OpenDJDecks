@@ -2286,6 +2286,9 @@ export global MixerParts {
     // The crossfader in use; off, every channel plays as if THRU.
     in property <bool> xf-on: true;
     callback toggle-xf();
+    // Tempo Blend: crossfader position glides tempo between the A and B decks.
+    in property <bool> tempo-blend;
+    callback toggle-tempo-blend();
     // Crossfader curve ("constant_power", "linear", "cut"), its spoken
     // name, and the step to the next.
     in property <string> xf-curve: "constant_power";
@@ -2853,6 +2856,15 @@ component GlobalBar inherits Rectangle {
             // zone stays at its right end.
             // Narrow windows leave it to Preferences (the record time keeps its room).
             if root.width >= 1000px: VerticalLayout { alignment: center; XfCurveKey { } }
+            VerticalLayout {
+                alignment: center;
+                Toggle {
+                    accessible-id: "global.tempo-blend";
+                    size: 22px; width: 58px; label: "BLEND"; on: MixerParts.tempo-blend; tone: Theme.setup-on;
+                    tooltip: @tr("Tempo Blend: moving the crossfader glides the tempo between the A and B decks while keeping beats in phase");
+                    clicked => { MixerParts.toggle-tempo-blend(); }
+                }
+            }
             Rectangle { horizontal-stretch: 1; }
             if root.show-rec: RecStrip { tall: root.touch-size; compact: root.width < 1000px; }
             // Recording, one click away.

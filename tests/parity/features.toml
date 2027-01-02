@@ -4898,6 +4898,13 @@ area = "mixer"
 name = "Crossfader on / off: off, every channel plays wherever the crossfader stands"
 scope = "in"
 status = "done"
+
+[[feature]]
+id = "mixer-tempo-blend"
+area = "mixer"
+name = "Tempo Blend: crossfader glides tempo between A and B decks in phase, with quantized auto-start"
+scope = "in"
+status = "done"
 prio = "P2"
 tests = [
   "od-engine::render::crossfader_assign_and_curves",

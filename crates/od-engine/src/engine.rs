@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use crate::tempofx::{BeatClock, FxUnit};
 use crate::command::{
     PendingSwap, SwapAt,
-    TempoFxCommand, Command, CrossfaderCurve, DeckCommand, FxTarget, MixerCommand,
+    TempoFxCommand, Command, CrossfaderCurve, DeckCommand, FxTarget, MixerCommand, XfAssign,
 };
 use crate::config::MAX_DECKS;
 use crate::config::{TEMPO_FX_SLOTS, TEMPO_FX_UNITS, EngineConfig, MAX_SENDERS};
@@ -33,6 +33,28 @@ const AUDIBLE_THRESHOLD: f32 = 0.01;
 const TEMPO_FX_SECONDS: f32 = 8.0;
 /// Same for the per-channel Hold FX units.
 const HOLD_FX_SECONDS: f32 = 4.0;
+/// Crossfader dead zone at each end for Tempo Blend (matches Cut curve).
+const BLEND_DEAD_ZONE: f64 = 0.04;
+/// Smoothing time constant (~17 ms) for Tempo Blend target BPM against HID steps.
+const BLEND_SMOOTH_S: f64 = 0.017;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BlendZone {
+    EndA,
+    Middle,
+    EndB,
+}
+
+fn align_bpm(bpm: f64, reference: f64) -> f64 {
+    let ratio = bpm / reference;
+    if ratio > 1.5 {
+        bpm * 0.5
+    } else if ratio < 0.75 {
+        bpm * 2.0
+    } else {
+        bpm
+    }
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum EngineError {
@@ -323,6 +345,11 @@ pub struct EngineProcessor {
     master_cue: bool,
     split_cue: bool,
     crossfader_on: bool,
+    tempo_blend: bool,
+    blend_bpm: Option<f64>,
+    blend_pair: Option<(usize, usize)>,
+    blend_zone: BlendZone,
+    blend_auto_pending: [bool; MAX_DECKS],
     external_mixer: bool,
     frames_total: u64,
     state: EngineState,
@@ -415,6 +442,11 @@ impl EngineProcessor {
             master_cue: false,
             split_cue: false,
             crossfader_on: true,
+            tempo_blend: false,
+            blend_bpm: None,
+            blend_pair: None,
+            blend_zone: BlendZone::Middle,
+            blend_auto_pending: [false; MAX_DECKS],
             external_mixer: false,
             frames_total: 0,
             state: EngineState {
@@ -539,6 +571,7 @@ impl EngineProcessor {
                 ) && d < MAX_DECKS
                 {
                     self.pending_start[d] = None;
+                    self.blend_auto_pending[d] = false;
                 }
                 // Read before `apply` takes the command.
                 let releases_master = matches!(c, DeckCommand::Load(_) | DeckCommand::Unload);
@@ -575,6 +608,7 @@ impl EngineProcessor {
                 MixerCommand::SetMasterCue(on) => self.master_cue = on,
                 MixerCommand::SetSplitCue(on) => self.split_cue = on,
                 MixerCommand::SetCrossfaderOn(on) => self.crossfader_on = on,
+                MixerCommand::SetTempoBlend(on) => self.tempo_blend = on,
                 MixerCommand::SetExternalMixer(on) => self.external_mixer = on,
                 MixerCommand::SetLimiter(on) => self.limiter_on = on,
                 MixerCommand::ResetClipIndicators => {
@@ -653,6 +687,7 @@ impl EngineProcessor {
             Command::StartOnBeat { deck, beat } => {
                 if deck < self.decks.len() {
                     self.pending_start[deck] = beat.filter(|b| b.is_finite());
+                    self.blend_auto_pending[deck] = false;
                 }
             }
             Command::Input(c) => {
@@ -743,10 +778,13 @@ impl EngineProcessor {
             };
             if self.decks[d].is_playing() {
                 self.pending_start[d] = None;
+                self.blend_auto_pending[d] = false;
                 continue;
             }
             if !master_playing || self.master == Some(d) || t <= end {
                 self.pending_start[d] = None;
+                let from_blend = self.blend_auto_pending[d];
+                self.blend_auto_pending[d] = false;
                 let mut ctx = RtCtx {
                     quantize: self.quantize,
                     events: &mut self.events,
@@ -754,6 +792,9 @@ impl EngineProcessor {
                     leaked: &mut self.leaked,
                 };
                 self.decks[d].apply(DeckCommand::Play, &mut ctx);
+                if from_blend {
+                    self.decks[d].request_sync_snap();
+                }
             }
         }
     }
@@ -799,9 +840,55 @@ impl EngineProcessor {
         }
     }
 
+    fn blend_side_deck(&self, side: XfAssign) -> Option<usize> {
+        (0..self.decks.len())
+            .filter(|&d| {
+                self.channels[d].xf == side
+                    && self.decks[d].is_loaded()
+                    && self.decks[d].track_bpm().is_some()
+            })
+            .min_by_key(|&d| (self.master != Some(d), !(self.channels[d].fader > 0.0), d))
+    }
+
     fn render_block(&mut self, n: usize) {
         self.select_master();
         let sr = self.sr;
+
+        let u = ((self.crossfader as f64 + 1.0) * 0.5).clamp(0.0, 1.0);
+        let zone = if u <= BLEND_DEAD_ZONE {
+            BlendZone::EndA
+        } else if u >= 1.0 - BLEND_DEAD_ZONE {
+            BlendZone::EndB
+        } else {
+            BlendZone::Middle
+        };
+        let prev_zone = self.blend_zone;
+        self.blend_zone = zone;
+
+        let blend_pair = if self.tempo_blend && self.crossfader_on {
+            self.blend_side_deck(XfAssign::A)
+                .zip(self.blend_side_deck(XfAssign::B))
+        } else {
+            None
+        };
+
+        // Clean master handover at the opposite dead zone (unless explicit).
+        if let Some((a, b)) = blend_pair
+            && self.explicit_master.is_none()
+        {
+            let handover = match zone {
+                BlendZone::EndA if self.decks[a].is_playing() && self.master != Some(a) => Some(a),
+                BlendZone::EndB if self.decks[b].is_playing() && self.master != Some(b) => Some(b),
+                _ => None,
+            };
+            if let Some(new_m) = handover {
+                self.master = Some(new_m);
+                let _ = self.events.push(Event::MasterDeckChanged { deck: Some(new_m) });
+                if let Some(bpm) = self.decks[new_m].bpm() {
+                    self.master_bpm = bpm;
+                }
+            }
+        }
 
         // Beat clock for sync and FX.
         let master_info = self.master.map(|m| {
@@ -823,8 +910,92 @@ impl EngineProcessor {
         };
         self.free_beat = clock.beat + bpf * n as f64;
         let pattern_clock = self.pattern_clock(master_info, bpf, n);
+
+        // Tempo Blend auto-start: leaving the playing side's dead zone queues
+        // the stopped destination deck on the master's next bar (downbeat).
+        if let Some((a, b)) = blend_pair {
+            if zone == BlendZone::EndA && self.blend_auto_pending[b] {
+                self.pending_start[b] = None;
+                self.blend_auto_pending[b] = false;
+            }
+            if zone == BlendZone::EndB && self.blend_auto_pending[a] {
+                self.pending_start[a] = None;
+                self.blend_auto_pending[a] = false;
+            }
+            if prev_zone == BlendZone::EndA
+                && zone != BlendZone::EndA
+                && self.decks[a].is_playing()
+                && !self.decks[b].is_playing()
+                && self.pending_start[b].is_none()
+            {
+                let bar = self.master.and_then(|m| self.decks[m].bar_position());
+                self.pending_start[b] = swap_beat(clock.beat, bar, SwapAt::Bar);
+                self.blend_auto_pending[b] = true;
+            } else if prev_zone == BlendZone::EndB
+                && zone != BlendZone::EndB
+                && self.decks[b].is_playing()
+                && !self.decks[a].is_playing()
+                && self.pending_start[a].is_none()
+            {
+                let bar = self.master.and_then(|m| self.decks[m].bar_position());
+                self.pending_start[a] = swap_beat(clock.beat, bar, SwapAt::Bar);
+                self.blend_auto_pending[a] = true;
+            }
+        } else {
+            for d in 0..self.decks.len() {
+                if self.blend_auto_pending[d] {
+                    self.pending_start[d] = None;
+                    self.blend_auto_pending[d] = false;
+                }
+            }
+        }
+
         self.run_pending_swap(&clock, n, matches!(master_info, Some((_, true))));
         self.run_pending_starts(&clock, n, matches!(master_info, Some((_, true))));
+
+        // Compute blended target BPM when both sides of the pair are playing.
+        let active_blend = blend_pair.and_then(|(a, b)| {
+            if !self.decks[a].is_playing() || !self.decks[b].is_playing() {
+                return None;
+            }
+            let bpm_a = self.decks[a].base_bpm()?;
+            let bpm_b = self.decks[b].base_bpm()?;
+            let bpm_b_aligned = align_bpm(bpm_b, bpm_a);
+            let t = ((u - BLEND_DEAD_ZONE) / (1.0 - 2.0 * BLEND_DEAD_ZONE)).clamp(0.0, 1.0);
+            let raw = bpm_a + (bpm_b_aligned - bpm_a) * t;
+            let block_s = n as f64 / sr;
+            let alpha = 1.0 - (-block_s / BLEND_SMOOTH_S).exp();
+            let smoothed = if self.blend_pair == Some((a, b)) {
+                match self.blend_bpm {
+                    Some(prev) => {
+                        let next = prev + (raw - prev) * alpha;
+                        if (t == 0.0 || t == 1.0) && (next - raw).abs() < 1e-4 {
+                            raw
+                        } else {
+                            next
+                        }
+                    }
+                    None => raw,
+                }
+            } else {
+                raw
+            };
+            self.blend_bpm = Some(smoothed);
+            self.blend_pair = Some((a, b));
+            Some((a, b, smoothed))
+        });
+        if active_blend.is_none() {
+            self.blend_bpm = None;
+            self.blend_pair = None;
+        }
+        if let Some((a, b, bpm)) = active_blend
+            && let Some(m) = self.master
+            && (m == a || m == b)
+            && let Some(my_bpm) = self.decks[m].track_bpm()
+        {
+            self.master_bpm = align_bpm(bpm, my_bpm);
+        }
+
         let master_reference = self
             .master
             .and_then(|m| self.decks[m].key_reference().map(|(k, o)| (m, k, o)));
@@ -862,7 +1033,9 @@ impl EngineProcessor {
             };
             for (i, deck) in self.decks.iter_mut().enumerate() {
                 let is_master = self.master == Some(i);
-                deck.prepare(n, if is_master { None } else { target }, is_master);
+                let blend_bpm = active_blend
+                    .and_then(|(a, b, bpm)| (i == a || i == b).then_some(bpm));
+                deck.prepare(n, if is_master { None } else { target }, is_master, blend_bpm);
                 deck.render(&mut self.deck_bufs[i], n, &mut ctx);
             }
         }
@@ -1158,6 +1331,7 @@ impl EngineProcessor {
         s.master_cue = self.master_cue;
         s.split_cue = self.split_cue;
         s.crossfader_on = self.crossfader_on;
+        s.tempo_blend = self.tempo_blend;
         s.external_mixer = self.external_mixer;
         s.quantize = self.quantize;
         s.master_deck = self.master;
